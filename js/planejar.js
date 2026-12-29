@@ -1,4 +1,5 @@
 // Telas novas: Planejamento do mês, Ferramentas, Como usar, Sobre e o passo a passo do primeiro acesso.
+import { FERR_EXTRAS } from './extras.js';
 import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
@@ -282,7 +283,8 @@ function ferramentas(app, t) {
   if (f === 'dividas') return dividas(app);
   if (f === 'semanas') return semanas(app);
   return [cab(t), h('div', { class: 'pilha' }, h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Calculadoras para decisões do dia a dia. Tudo é calculado neste aparelho, e o que você preencher fica salvo no seu cofre cifrado.'),
-    h('div', { class: 'metodos' }, FERRAMENTAS.map(([k, n, d]) => h('article', { class: 'metodo' }, h('h2', null, n), h('p', null, d), h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', onclick: () => app.ir('ferramentas', { ferramenta: k }) }, 'Abrir'), h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'))))))];
+    h('div', { class: 'metodos' }, FERRAMENTAS.map(([k, n, d]) => h('article', { class: 'metodo' }, h('h2', null, n), h('p', null, d), h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', onclick: () => app.ir('ferramentas', { ferramenta: k }) }, 'Abrir'), h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona')))),
+      FERR_EXTRAS.map(([tela, n, d, p]) => h('article', { class: 'metodo' }, h('h2', null, n), h('p', null, d), h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', onclick: () => app.ir(tela, p || {}) }, 'Abrir'))))))];
 }
 const voltarFerr = app => h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas');
 

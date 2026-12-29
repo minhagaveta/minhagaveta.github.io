@@ -6,6 +6,7 @@ import * as Drive from './drive.js';
 import { senhaValida, mostrarChave, recomecar } from './app.js';
 import { PLANEJAR } from './planejar.js';
 import { DIA, atalhos, avisosContas } from './dia.js';
+import { EXTRAS, avisosExtras, blocosVisao } from './extras.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -50,6 +51,7 @@ function visao(app, t) {
   for (const i of p.issuers.filter(i => i.fgc > R.FGC_LIMIT)) avisos.push([`${brl0(i.fgc)} em ${i.name}: acima dos R$ 250 mil cobertos pelo FGC por instituição.`, 'Ver carteira', () => app.ir('carteira')]);
   avisos.unshift(...avisosContas(app));
   const lembrete = lembreteCopia(app); if (lembrete) avisos.push([lembrete, 'Fazer cópia', () => app.ir('conta')]);
+  avisos.push(...avisosExtras(app));
   if (!s.tx.length) avisos.push(['Falta o extrato para calcular gastos e reserva.', 'Importar', () => app.ir('importar')]);
   if (!s.assets.length) avisos.push(['Falta a carteira para comparar com o perfil.', 'Adicionar', () => app.ir('carteira')]);
   if (!av) avisos.push(['Falta responder o perfil do investidor.', 'Responder', () => app.ir('perfil')]);
@@ -61,6 +63,7 @@ function visao(app, t) {
   if (s.tx.length) { const ms = F.months(s).filter(m => m <= app.mes).slice(-6); dir.append(folha('Receitas e gastos', colunas(ms.map(m => { const x = F.summary(s, m); return { ym: m, a: x.income, b: x.spend }; }), 'Receitas', 'Gastos'))); }
   if (s.assets.length) dir.append(folha('Carteira e perfil', h('p', null, `${brl(p.total)} investidos.`), medidor({ risco: p.risk, teto: av && R.PROFILES[av.id].cap, perfil: av && R.PROFILES[av.id].name }), tip.spend > 0 && h('p', { class: 'mudo' }, p.liquid ? `O que tem liquidez imediata cobre ${dec(p.liquid / tip.spend)} meses de gastos.` : 'Nenhum investimento marcado com liquidez imediata.'), h('div', null, irBt(app, 'relatorio', 'Ver relatório completo'))));
   pilha.append(h('div', { class: s.tx.length ? 'duas' : 'pilha' }, s.tx.length && folha('Gastos por centro de custo', sm.spend || Object.keys(sm.byCenter).length ? gastos(app, sm) : h('p', { class: 'mudo' }, 'Nenhum gasto neste mês.')), dir));
+  const extras = blocosVisao(app); if (extras.length) pilha.append(h('div', { class: 'duas' }, extras));
   return [...out.filter(Boolean), pilha];
 }
 
@@ -320,4 +323,4 @@ async function exemplo(app) {
   } catch { toast('Não consegui carregar o exemplo.', true); }
 }
 
-export const TELAS = { visao: ['Visão geral', visao], relatorio: ['Relatório', relatorio], lancamentos: ['Lançamentos', lancamentos], importar: ['Importar arquivos', importar], centros: ['Centros de custo', centros], carteira: ['Carteira', carteira], perfil: ['Perfil do investidor', perfil], conta: ['Segurança e dados', conta], ...PLANEJAR, ...DIA };
+export const TELAS = { visao: ['Visão geral', visao], relatorio: ['Relatório', relatorio], lancamentos: ['Lançamentos', lancamentos], importar: ['Importar arquivos', importar], centros: ['Centros de custo', centros], carteira: ['Carteira', carteira], perfil: ['Perfil do investidor', perfil], conta: ['Segurança e dados', conta], ...PLANEJAR, ...DIA, ...EXTRAS };
