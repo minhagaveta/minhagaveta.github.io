@@ -5,6 +5,8 @@ import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
 import { uid } from './state.js';
 import * as P from './plano.js';
+import { termo } from './glossario.js';
+const GID = { kakebo: 'kakebo', r503020: 'r503020', basezero: 'base-zero', envelopes: 'envelopes', potes: 'seis-potes' }; // método → verbete do glossário
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -137,7 +139,7 @@ function escolherMetodo(app, t) {
   const cartoes = P.ORDEM.map(k => {
     const m = P.METODOS[k];
     return h('article', { class: 'metodo' + (dor === k ? ' indicado' : '') + (atual === k ? ' atual' : ''), id: 'card-' + k },
-      h('div', { class: 'linha' }, h('h2', null, m.nome), dor === k && h('span', { class: 'etiqueta' }, 'Indicado para você'), atual === k && h('span', { class: 'etiqueta neutra' }, 'Em uso')),
+      h('div', { class: 'linha' }, h('h2', null, termo(GID[k], m.nome)), dor === k && h('span', { class: 'etiqueta' }, 'Indicado para você'), atual === k && h('span', { class: 'etiqueta neutra' }, 'Em uso')),
       h('p', null, m.resumo),
       divisao(k),
       h('dl', { class: 'fichas' },
@@ -267,7 +269,7 @@ function plano(app, t) {
   const origem = { informada: 'informada por você', mes: `receitas de ${mesNome(ym).toLowerCase()}`, tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' }[r.renda.origem];
   const seletor = mesesDados(s).length > 0 && h('div', { class: 'mes' }, (() => { const ms = mesesDados(s), i = ms.indexOf(app.mes), vai = x => { app.mes = x; app.tela(); }; return [h('button', { class: 'bt', 'aria-label': 'Mês anterior', disabled: i <= 0, onclick: () => vai(ms[i - 1]) }, '‹'), h('select', { 'aria-label': 'Mês', value: app.mes, onchange: e => vai(e.target.value) }, [...ms].reverse().map(x => h('option', { value: x }, mesNome(x)))), h('button', { class: 'bt', 'aria-label': 'Próximo mês', disabled: i < 0 || i >= ms.length - 1, onclick: () => vai(ms[i + 1]) }, '›')]; })());
   const topo = h('div', { class: 'faixa-metodo' },
-    h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, 'Método em uso'), h('h2', null, m.nome), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
+    h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, 'Método em uso'), h('h2', null, termo(GID[k], m.nome)), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
     h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, k === 'kakebo' ? 'Renda e meta' : 'Renda do mês'), h('button', { class: 'bt txt', onclick: () => { app.params = { escolher: true }; app.tela(); } }, 'Trocar método')));
   const corpo = k === 'kakebo' ? planoKakebo(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r);
   return [cab(t, seletor), h('div', { class: 'pilha' }, topo, !s.tx.length && h('p', { class: 'nota aviso' }, 'Importe seus lançamentos para comparar o plano com o que aconteceu.'), ...corpo)];
@@ -292,7 +294,7 @@ function editarDivida(app, d) {
   const T = app.state.tools;
   return janela(d ? 'Editar dívida' : 'Incluir dívida', h('div', { class: 'pilha' },
     campo('Nome', h('input', { name: 'n', required: true, maxlength: 60, value: d?.name || '', placeholder: 'Ex.: Cartão de crédito' })),
-    h('div', { class: 'grade' }, campo('Saldo devedor hoje', dinheiro('saldo', d?.balance)), campo('Juros ao mês (%)', h('input', { name: 'juros', inputmode: 'decimal', autocomplete: 'off', placeholder: '2,99', value: d ? dec(d.rate / 100, 2) : '' }), 'Use o CET mensal do contrato ou da fatura.'), campo('Parcela mínima', dinheiro('min', d?.min)))),
+    h('div', { class: 'grade' }, campo('Saldo devedor hoje', dinheiro('saldo', d?.balance)), campo('Juros ao mês (%)', h('input', { name: 'juros', inputmode: 'decimal', autocomplete: 'off', placeholder: '2,99', value: d ? dec(d.rate / 100, 2) : '' }), ['Use o ', termo('cet', 'CET'), ' mensal do contrato ou da fatura.']), campo('Parcela mínima', dinheiro('min', d?.min)))),
     { ok: d ? 'Salvar' : 'Incluir', onOk: f => {
       const saldo = lerValor(f.get('saldo'), 'Saldo'), min = lerValor(f.get('min'), 'Parcela mínima'), juros = parseMoney(String(f.get('juros') || '0').replace('%', ''));
       if (!saldo) throw new Error('Informe o saldo devedor.'); if (!min) throw new Error('Informe a parcela mínima.'); if (juros == null || juros < 0 || juros > 10000) throw new Error('Informe os juros ao mês, como 2,99.');
@@ -320,7 +322,7 @@ function dividas(app) {
       x.ok && h('ol', { class: 'passos-num' }, x.ordem.map(o => h('li', null, `${o.nome}: quitada no mês ${o.mes}`))));
     let veredito = '';
     if (bn.ok && av.ok) { const dj = bn.juros - av.juros, dm = bn.meses - av.meses; veredito = dj > 0 ? `A avalanche economiza ${brl(dj)} de juros${dm > 0 ? ` e termina ${plural(dm, 'mês', 'meses')} antes` : ''}. A bola de neve quita a primeira dívida mais cedo, o que ajuda a manter o ânimo.` : dj < 0 ? `Aqui a bola de neve sai mais barata, em ${brl(-dj)}.` : 'Com essas dívidas, os dois jeitos dão o mesmo resultado.'; }
-    out.push(veredito && h('p', { class: 'frase' }, veredito), h('div', { class: 'duas' }, bloco('Bola de neve', bn, 'Menor saldo primeiro.'), bloco('Avalanche', av, 'Maior juro primeiro.')), h('p', { class: 'mudo peq' }, 'Simulação com juros compostos mensais e pagamento total constante. Não considera multas, IOF nem mudanças de taxa.'));
+    out.push(veredito && h('p', { class: 'frase' }, veredito), h('div', { class: 'duas' }, bloco(termo('bola-de-neve', 'Bola de neve'), bn, 'Menor saldo primeiro.'), bloco(termo('avalanche', 'Avalanche'), av, 'Maior juro primeiro.')), h('p', { class: 'mudo peq' }, 'Simulação com juros compostos mensais e pagamento total constante. Não considera multas, IOF nem mudanças de taxa.'));
   }
   return out.filter(Boolean);
 }
@@ -335,7 +337,7 @@ function configDesafio(app) {
 }
 function semanas(app) {
   const D = app.state.tools.desafio, r = P.desafio(D), feitas = new Set(D.done);
-  const topo = [cab('Desafio das 52 semanas', voltarFerr(app), h('button', { class: 'bt', onclick: () => comoFunciona(app, 'semanas') }, 'Como funciona'), h('button', { class: 'bt', onclick: () => configDesafio(app) }, D.start ? 'Configurar' : 'Começar'))];
+  const topo = [cab(termo('desafio-52', 'Desafio das 52 semanas'), voltarFerr(app), h('button', { class: 'bt', onclick: () => comoFunciona(app, 'semanas') }, 'Como funciona'), h('button', { class: 'bt', onclick: () => configDesafio(app) }, D.start ? 'Configurar' : 'Começar'))];
   if (!D.start) return [...topo, folha(null, h('div', { class: 'vazio' }, h('p', null, `Com ${brl0(D.base)} de base, você junta ${brl(r.total)} em um ano.`), h('button', { class: 'bt pri', onclick: () => configDesafio(app) }, 'Começar o desafio')))];
   const marca = n => { if (feitas.has(n)) D.done = D.done.filter(x => x !== n); else D.done = [...D.done, n].sort((a, b) => a - b); app.salvar(); };
   return [...topo, h('div', { class: 'pilha' },
@@ -360,10 +362,11 @@ const AJUDA = [
   ['Segurança e celular', ['Seus dados são cifrados neste aparelho antes de serem gravados. Nem quem administra o app consegue lê-los.', 'Guarde a chave de recuperação e baixe uma cópia cifrada de vez em quando.', 'No Chrome do Android, toque em ⋮ e em Instalar app para ter a Gaveta na tela inicial.']],
 ];
 function ajuda(app, t) {
-  return [cab(t, h('button', { class: 'bt pri', onclick: () => passoAPasso(true) }, 'Ver o passo a passo')), h('div', { class: 'pilha', style: { maxWidth: '760px' } },
+  return [cab(t, h('button', { class: 'bt', onclick: () => app.ir('glossario') }, 'Glossário e guias'), h('button', { class: 'bt pri', onclick: () => passoAPasso(true) }, 'Ver o passo a passo')), h('div', { class: 'pilha', style: { maxWidth: '760px' } },
     h('p', { class: 'mudo' }, 'Toque num assunto para abrir.'),
     h('div', { class: 'sanfona' }, AJUDA.map(([n, itens], i) => h('details', { open: i === 0 || null }, h('summary', null, n), h('ul', null, itens.map(x => h('li', null, x)))))),
-    h('p', null, 'Quer entender um método de planejamento? Abra ', h('a', { href: '#plano', onclick: () => { app.params = { escolher: true }; } }, 'Planejamento do mês'), ' e toque em Como funciona.'))];
+    h('p', null, 'Quer entender um método de planejamento? Abra ', h('a', { href: '#plano', onclick: () => { app.params = { escolher: true }; } }, 'Planejamento do mês'), ' e toque em Como funciona.'),
+    h('p', null, 'Não conhece uma palavra, como CDI ou rotativo? Abra o ', h('a', { href: '#glossario', onclick: () => { app.params = {}; } }, 'Glossário e guias'), ': cada termo explicado de forma simples, com exemplo em reais, uma trilha do básico e um passo a passo de cada ferramenta.'))];
 }
 
 /* ---------- Passo a passo do primeiro acesso ---------- */

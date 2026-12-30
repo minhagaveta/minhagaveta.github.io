@@ -1,1 +1,7 @@
 /* Estilos de: cartoes */
+.cartoes-abas{overflow-x:auto;margin-bottom:18px;scrollbar-width:thin}.cartoes-abas button{white-space:nowrap;min-height:44px}
+.cartoes .frase{max-width:34ch;font-size:clamp(20px,2.6vw,26px)}
+.cartoes .item-lista p{margin:2px 0 0}
+.cartoes details>summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--tinta2)}
+.cartoes .grade input,.cartoes .grade select{width:100%}
+.cartoes .grade:has(>.campo:only-child){max-width:360px}

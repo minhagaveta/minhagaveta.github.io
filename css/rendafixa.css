@@ -1,1 +1,14 @@
 /* Estilos de: rendafixa */
+.rf-abas{overflow-x:auto;scrollbar-width:none}.rf-abas button{white-space:nowrap;min-height:44px}
+.rf-corpo{min-height:240px}
+.rf-taxas dd{font-variant-numeric:tabular-nums}.rf-taxas dd.mudo{font-weight:400;font-size:12px}
+.rf-prazos .bt{min-height:36px;padding:6px 12px}
+.rf-item h3{margin:0;font-size:16px}.rf-item p{margin:0}.rf-item{display:grid;gap:6px}
+.rf-primeiro{border-top:2px solid var(--traco)}
+.rf-premissas summary{cursor:pointer;font-weight:550;padding:6px 0}
+.rf-cai{color:var(--erro)}
+.rf-frase{max-width:none;font-size:clamp(20px,2.6vw,26px)}
+.rf-venc{list-style:none;margin:0;padding:0;display:grid;gap:10px}.rf-venc li{display:grid;gap:4px}
+.rf-perto strong{color:var(--tinta)}.rf-perto{border-left:3px solid var(--latao);padding-left:10px}
+.rf-rodape{border-top:1px solid var(--linha);padding-top:12px}.rf-rodape p{margin:0}
+@media (max-width:640px){.rf-taxas{gap:12px 22px}.rf-taxas>div{min-width:40%}.rf-abas{flex-wrap:wrap;overflow:visible}.rf-abas button{padding:8px 10px}}

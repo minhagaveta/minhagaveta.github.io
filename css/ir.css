@@ -1,1 +1,19 @@
-/* Estilos de: ir */
+/* Estilos de: ir (IR das ações) */
+.ir-meses{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.ir-mes{padding:14px 16px;border-radius:8px;background:var(--folha)}
+.ir-mes.pendente{border-color:var(--latao);box-shadow:inset 3px 0 0 var(--latao)}
+.ir-dl{display:grid;gap:4px}
+.ir-dl div{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:14px}
+.ir-dl dt{color:var(--tinta2)}.ir-dl dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.ir-dl .forte{border-top:1px solid var(--linha);padding-top:6px;margin-top:2px;font-size:15px}
+.ir-dl .forte dt,.ir-dl .forte dd{color:var(--tinta);font-weight:650}
+.ir-ops{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ir-ops li,.ir-pos{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ir-op{display:grid;min-width:0;flex:1 1 180px}.ir-op small{font-size:12px;overflow-wrap:anywhere}
+.ir-pos select{width:auto;min-width:150px}
+.ir-lado{font-size:12px;font-weight:650;padding:2px 8px;border-radius:99px;background:var(--claro);min-width:62px;text-align:center}
+.ir-lado.v{background:var(--aviso);border:1px solid var(--latao)}
+.ir-bem{border-left:3px solid var(--traco);padding:2px 0 2px 10px}
+.ir-regras li{line-height:1.5}
+@media (max-width:640px){.ir-meses{grid-template-columns:minmax(0,1fr)}.ir-pos select{width:100%}}
+#ir-ano{width:auto;min-width:96px}

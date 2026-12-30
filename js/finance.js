@@ -97,6 +97,7 @@ export function removeDemo(state) {
   const contas = new Set(imps.map(i => i.account)), usadas = new Set(state.tx.map(t => t.account));
   state.accounts = state.accounts.filter(a => usadas.has(a.name) || !(a.demo || contas.has(a.name)));
   if (state.profile && (state.profile.demo || (antigo && JSON.stringify(state.profile.answers) === JSON.stringify(DEMO_PROFILE)))) state.profile = null;
+  if (Array.isArray(state.snapshots)) state.snapshots = state.snapshots.filter(x => x.manual); // fotos do mês tiradas com o exemplo
   state.demo = false;
   return { tx: n.tx - state.tx.length, assets: n.assets - state.assets.length };
 }

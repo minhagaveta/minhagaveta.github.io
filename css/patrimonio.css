@@ -1,1 +1,22 @@
-/* Estilos de: patrimonio */
+/* Estilos de: patrimônio, resumo do mês e independência financeira */
+.conta-pat{display:grid;gap:2px;margin-top:4px}
+.conta-pat li{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:9px 0;border-top:1px solid var(--linha)}
+.conta-pat .sig{font-weight:700;color:var(--tinta2);text-align:center}
+.conta-pat .nome{display:grid}.conta-pat .nome small a{color:var(--traco)}
+.conta-pat li.total{border-top:2px solid var(--tinta);font-size:17px}.conta-pat li.total .sig{color:var(--tinta)}
+.frase-media{font-size:19px;line-height:1.3;font-weight:620;max-width:40ch}
+.frases-mes{display:grid;gap:10px}
+.frases-mes li{position:relative;padding-left:18px;max-width:62ch}
+.frases-mes li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--ouro)}
+.esperar li{flex-wrap:wrap;gap:4px 12px}
+.rodape-fire{border-top:1px solid var(--linha);padding-top:12px}
+/* Gráfico de linha */
+.graf.linhas .serie{fill:none;stroke:var(--traco);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.graf.linhas .ponto{fill:var(--folha);stroke:var(--traco);stroke-width:2}
+.graf.linhas .faixa{fill:var(--teto);opacity:.35}
+.graf.linhas .ref{stroke:var(--latao);stroke-width:1.5;stroke-dasharray:6 4}
+.graf.linhas rect:focus-visible{outline:none;fill:var(--claro);opacity:.5}
+.legenda i.pat-serie{background:var(--traco);height:3px;vertical-align:3px;border-radius:2px}
+.legenda i.pat-faixa{background:var(--teto);opacity:.6}
+.legenda i.pat-ref{background:none;border-top:2px dashed var(--latao);height:0;vertical-align:4px;border-radius:0}
+.duas.pat-topo{align-items:start}

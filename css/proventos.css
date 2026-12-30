@@ -1,1 +1,12 @@
 /* Estilos de: proventos */
+.prov-lista{list-style:none;margin:0;padding:0;display:grid}
+.prov-lista li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--linha)}
+.prov-lista li:first-child{border-top:0}
+.prov-lista li span{min-width:0;overflow-wrap:anywhere}
+.prov-lista small{display:block;font-size:12px}
+.prov-cenarios{gap:12px}.prov-cenarios>div{background:var(--claro);border-radius:8px;padding:12px 14px}
+.prov-cenarios dt{font-size:13px;color:var(--tinta2)}.prov-cenarios dd{margin:0;line-height:1.45}.prov-cenarios strong{font-size:20px}
+.prov-det>summary{font-weight:620;padding:10px 0;cursor:pointer}
+.prov-como ol{margin-top:8px}
+.prov-rodape{margin-top:8px;max-width:70ch}
+@media (max-width:640px){.prov-cenarios{grid-template-columns:minmax(0,1fr)}}

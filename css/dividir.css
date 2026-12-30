@@ -1,1 +1,14 @@
 /* Estilos de: dividir */
+.dv-regra{align-items:flex-start!important}
+.dv-regra input{margin-top:3px}
+.dv-item{display:grid;gap:6px}
+.dv-item.fora strong{text-decoration:line-through;color:var(--tinta2)}
+.dv-item select{width:auto;min-width:130px;max-width:60vw}
+.dv-lista summary{cursor:pointer;font-weight:600;padding:6px 0}
+.dv-lista ul{margin-top:8px}
+.dv-saldo{font-weight:620}.dv-saldo.pos{color:var(--ok)}.dv-saldo.neg{color:var(--errot)}
+.dv-transf p{margin:0}
+/* O QR fica preto no branco também no tema escuro: leitores precisam de contraste. */
+.dv-qr{background:#fff;padding:6px;border-radius:8px;width:min(260px,100%);justify-self:center;border:1px solid var(--linha)}
+.dv-qr svg{display:block;width:100%;height:auto}
+.dv-codigo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;line-height:1.35}

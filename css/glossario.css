@@ -1,1 +1,52 @@
 /* Estilos de: glossario */
+/* Termo com o botão "i": o círculo é pequeno, mas a área de toque é maior. */
+.termo{white-space:normal}
+.termo-i{position:relative;display:inline-grid;place-items:center;width:17px;height:17px;margin:0 0 0 4px;padding:0;border:1.5px solid var(--traco);border-radius:50%;background:none;color:var(--traco);font:700 11px/1 Georgia,serif;font-style:italic;vertical-align:2px;cursor:pointer}
+.termo-i::after{content:"";position:absolute;inset:-12px}
+.termo-i:hover,.termo-i:focus-visible{background:var(--traco);color:var(--folha)}
+dialog.glos-balao{width:min(420px,calc(100vw - 24px));display:grid;gap:10px}
+dialog.glos-balao h2{margin:0;font-size:21px}
+dialog.glos-balao>.mudo{text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+
+/* Tela */
+.glos-ic svg{width:26px;height:26px;vertical-align:-4px;margin-right:8px;color:var(--traco)}
+.glos-abas{overflow-x:auto}.glos-abas button{white-space:nowrap;min-height:44px}
+.glos-filtros{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.glos-filtros input,.glos-filtros select{width:100%}
+.glos-letras{display:flex;flex-wrap:wrap;gap:4px}
+.glos-letras button{min-width:34px;min-height:36px;border:1px solid var(--linha);border-radius:6px;background:var(--folha);color:var(--traco);font-weight:620;cursor:pointer}
+.glos-letras button:disabled{color:var(--linha);cursor:default;border-color:transparent}
+.glos-lista{display:grid;gap:18px}
+.glos-grupo h3{font-size:20px;color:var(--latao);margin:0 0 8px;scroll-margin-top:72px}
+.glos-lista details{scroll-margin-top:72px}
+.glos-lista summary small,.glos .sanfona summary small{display:block;font-weight:400;font-size:12.5px;margin-top:2px}
+.glos-verbete{padding:0 0 16px}
+.glos-camada h4{margin:0 0 3px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--tinta2)}
+.glos-camada p{margin:0;max-width:68ch}
+.glos-ex{background:var(--claro);border-left:3px solid var(--traco);padding:10px 14px;border-radius:0 6px 6px 0}
+.glos-rodape{border-top:1px solid var(--linha);padding-top:8px;margin:0}
+.glos-palavras .termo{font-weight:550}
+
+/* Trilha */
+.glos-modulos{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.glos-modulos li{align-items:center;gap:14px}.glos-modulos h3{margin:0}.glos-modulos p{margin:2px 0 0}
+.glos-modulos li.feito{border-color:var(--ok)}
+.glos-num{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--claro);color:var(--traco);font-weight:700;flex:none}
+.glos-modulos li.feito .glos-num{background:var(--okf);color:var(--ok)}
+.glos-mod-tit{margin:0;font-size:20px}
+.glos-passos{display:flex;gap:5px}.glos-passos i{flex:1;height:6px;border-radius:3px;background:var(--trilho)}
+.glos-passos i.on{background:var(--traco)}.glos-passos i.agora{background:var(--latao)}
+.glos-pergunta{border:0;padding:0;margin:0 0 6px;display:grid;gap:8px}
+.glos-pergunta legend{font-weight:620;margin-bottom:8px;padding:0}
+.glos-pergunta .opcoes label{min-height:44px}
+.glos-pergunta .opcoes label.certo{border-color:var(--ok);background:var(--okf)}
+.glos-pergunta .opcoes label.errado{border-color:var(--erro);background:var(--errof);color:var(--errot)}
+.glos-retorno:empty{display:none}.glos-retorno{margin:0}
+
+@media(max-width:640px){
+  .glos-filtros{grid-template-columns:1fr}
+  .glos-letras button{min-width:32px;min-height:40px}
+  .glos-modulos li{flex-wrap:wrap}
+}
+@media print{.termo-i{display:none}}
+@media(max-width:640px){.glos-abas button{padding:10px 12px}}

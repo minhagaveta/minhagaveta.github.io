@@ -2,6 +2,8 @@
 
 Controle financeiro e de investimentos: importa extrato e carteira, separa os gastos por centro de custo, ajuda a planejar o mês (kakebo, 50/30/20, base zero, envelopes e seis potes), simula a quitação de dívidas, calcula o perfil do investidor e gera um relatório imprimível.
 
+Também tem: reserva de emergência e cofrinhos com prazo, metas em ações e FIIs, cartões e parcelas futuras (melhor dia de compra, à vista ou parcelado, CET, portabilidade), proventos e renda passiva, IR das ações (preço médio, DARF, prejuízo a compensar e Bens e Direitos), renda fixa e CDI (taxas do Banco Central, comparador líquido, "ganhei do CDI?"), patrimônio mês a mês com resumo em frases, independência financeira, divisão de despesas com Pix copia e cola e um glossário com trilha do básico e guias passo a passo para leigos.
+
 Não usa bibliotecas externas nem etapa de compilação.
 
 ## Usar pelo navegador

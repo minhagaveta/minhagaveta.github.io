@@ -1,1 +1,19 @@
-/* Estilos de: metas */
+/* Estilos de: metas (reserva de emergência, cofrinhos, longo prazo) */
+.meses-cobertos{display:grid;grid-template-columns:repeat(auto-fit,minmax(22px,1fr));gap:5px;max-width:520px}
+.meses-cobertos span{position:relative;height:22px;border-radius:5px;background:var(--trilho);overflow:hidden}
+.meses-cobertos i{position:absolute;inset:0 auto 0 0;background:var(--traco)}
+.medidor.ok i{background:var(--ok)}
+.opcoes.duas-col{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.opcoes label small{font-size:13px}
+.cofrinhos>li{display:grid;gap:8px;padding:14px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.cofrinhos>li.feito{background:var(--claro)}
+.cofrinhos h3{font-size:16px}
+.hist li{padding:2px 0;border-bottom:1px solid var(--linha);gap:14px}.hist li:last-child{border-bottom:0}.hist .bt{min-height:32px}
+.frase.peq-frase{font-size:clamp(19px,2.4vw,24px)}
+.medalhas{display:grid;gap:10px}
+.medalhas li{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center;opacity:.62}
+.medalhas li.tem{opacity:1}
+.medalhas li div{display:grid}
+.medalhas .selo{width:30px;height:30px;border-radius:50%;border:2px dashed var(--linha);background:var(--trilho)}
+.medalhas li.tem .selo{border:3px solid var(--folha);background:var(--ouro);box-shadow:0 0 0 2px var(--latao)}
+.poupe-mais{border-left:4px solid var(--latao)}
