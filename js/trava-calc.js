@@ -64,6 +64,13 @@ export async function confereHash(pin, pinHash, pinSal, iter = PIN_ITER) {
 export function erro(n) { const e = Math.min(MAX_TENTATIVAS, (n | 0) + 1); return { erros: e, restam: MAX_TENTATIVAS - e, fim: e >= MAX_TENTATIVAS }; }
 export const restamTexto = r => r === 1 ? 'Resta 1 tentativa; se errar de novo, o app sai da conta e pede a senha.' : `Restam ${r} tentativas.`;
 
+/* ---------- Extensão PRF ---------- */
+/**
+ * O que o cadastro diz da PRF: true (o aparelho confirmou ou já devolveu a saída) ou null (não dá para saber ainda).
+ * Nunca false no cadastro: alguns aparelhos (como o Samsung Pass) não respondem no cadastro e respondem no primeiro pedido da digital.
+ */
+export function prfNoCadastro(r) { const p = r?.prf; return p?.enabled === true || !!p?.results?.first ? true : null; }
+
 /* ---------- Tempo fora da tela ---------- */
 /** Diz se o app deve trancar ao voltar. `graca`: o app foi para trás para escolher um arquivo ou usar a câmera (espera pelo menos 1 minuto). */
 export function deveTrancar(minutos, foraMs, graca = false) {

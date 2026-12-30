@@ -24,12 +24,13 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   await p.route('https://economia.awesomeapi.com.br/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(AWESOME) }));
   await p.route('https://api.coingecko.com/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(GECKO) }));
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
-  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
+  await p.route('https://olinda.bcb.gov.br/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({ value: [{ cotacaoCompra: 5.59, cotacaoVenda: 5.5906, dataHoraCotacao: new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) + ' 13:04:29.947', tipoBoletim: 'Fechamento' }] }) })); // PTAX (Banco Central)
+  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
 
   // 1. Páginas públicas, sem login.
   for (const n of ['privacidade', 'termos']) {
     await p.goto(url + n + '.html'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(200);
-    ok(await p.locator('h1').count() === 1 && /Versão 1\.0, em vigor desde 30\/12\/2026/.test(await p.locator('.versao').innerText()), `${n}: título e versão`);
+    ok(await p.locator('h1').count() === 1 && /Versão 1\.2, em vigor desde 30\/12\/2026/.test(await p.locator('.versao').innerText()), `${n}: título e versão`);
     const fontes = await p.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')));
     ok(fontes.includes('Fraunces') && fontes.includes('Manrope'), `${n}: fontes locais carregadas`);
     const itens = await p.locator('.sumario a').count(); ok(itens >= 12, `${n}: sumário com ${itens} itens`);
@@ -67,21 +68,21 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   ok(await main.getByRole('link', { name: 'Termos de uso' }).first().getAttribute('href') === 'termos.html', 'link para os termos');
   await lixo(); await foto('legal-antes');
   if (!jaAceito) {
-    await main.getByRole('button', { name: 'Aceitar a versão 1.0' }).click(); await p.waitForTimeout(200);
+    await main.getByRole('button', { name: 'Aceitar a versão 1.2' }).click(); await p.waitForTimeout(200);
     ok(await legal() === null, 'sem marcar as caixas, nada é gravado');
     for (const cb of await main.locator('form input[type=checkbox]').all()) await cb.check();
-    await main.getByRole('button', { name: 'Aceitar a versão 1.0' }).click(); await main.getByText(/Você aceitou a versão 1\.0 em/).waitFor();
-    const l = await legal(); ok(l && l.versao === '1.0' && /^\d{4}-\d{2}-\d{2}$/.test(l.aceito), 'aceite gravado no cofre: ' + JSON.stringify(l));
+    await main.getByRole('button', { name: 'Aceitar a versão 1.2' }).click(); await main.getByText(/Você aceitou a versão 1\.2 em/).waitFor();
+    const l = await legal(); ok(l && l.versao === '1.2' && /^\d{4}-\d{2}-\d{2}$/.test(l.aceito), 'aceite gravado no cofre: ' + JSON.stringify(l));
     await foto('legal-aceito');
     await ir('visao'); ok(!(await texto()).includes('Leia o resumo da Política de Privacidade'), 'aviso some depois do aceite');
   }
   // Versão antiga aceita: o aviso volta com "Ver as mudanças".
   await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.state.legal = { aceito: '2026-01-01', versao: '0.9' }; app.salvar(); });
-  await ir('visao'); await main.getByText(/mudaram \(versão 1\.0\)/).waitFor(); ok(true, 'aviso de versão nova');
-  await main.getByRole('button', { name: 'Ver as mudanças' }).click(); await main.getByText('O que mudou').waitFor(); await main.getByText(/Versão 1\.0, de 30\/12\/2026/).waitFor(); ok(true, 'lista das mudanças');
+  await ir('visao'); await main.getByText(/mudaram \(versão 1\.2\)/).waitFor(); ok(true, 'aviso de versão nova');
+  await main.getByRole('button', { name: 'Ver as mudanças' }).click(); await main.getByText('O que mudou').waitFor(); await main.getByText(/Versão 1\.2, de 30\/12\/2026/).waitFor(); ok(true, 'lista das mudanças');
   for (const cb of await main.locator('form input[type=checkbox]').all()) await cb.check();
-  await main.getByRole('button', { name: 'Aceitar a versão 1.0' }).click(); await main.getByText(/Você aceitou a versão 1\.0 em/).waitFor();
-  ok((await legal()).versao === '1.0', 'aceite atualizado');
+  await main.getByRole('button', { name: 'Aceitar a versão 1.2' }).click(); await main.getByText(/Você aceitou a versão 1\.2 em/).waitFor();
+  ok((await legal()).versao === '1.2', 'aceite atualizado');
   // Na Ferramentas, o cartão da tela.
   await ir('ferramentas'); ok((await texto()).includes('Privacidade e termos'), 'cartão em Ferramentas');
 
@@ -106,6 +107,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   ok(await main.getByRole('link', { name: 'Termos de uso' }).count() === 1 && await main.getByRole('link', { name: 'Política de Privacidade' }).count() === 1, 'links em Segurança e dados');
   ok(/aceitos em \d{2}\/\d{2}\/\d{4}/.test(await texto()), 'versão aceita em Segurança e dados');
   await foto('conta');
+  { const volta = await p.evaluate(() => location.hash); await ir('sobre'); ok((await texto()).includes('Criada e mantida por Victor Rodrigues Heringer Ferreira'), 'tela Sobre mostra o criador'); await foto('sobre'); await ir(volta.slice(1)); }
   await main.getByRole('button', { name: 'Excluir conta' }).click(); const dlg = p.locator('dialog[open]');
   await dlg.getByRole('checkbox').check(); await dlg.getByLabel('Para confirmar, digite APAGAR').fill('apagar'); await dlg.getByLabel('Senha atual').fill(PW);
   await dlg.getByRole('button', { name: 'Excluir conta' }).click(); await dlg.getByText('Digite APAGAR, em letras maiúsculas, para confirmar.').waitFor(); ok(true, 'recusa sem APAGAR');
@@ -116,6 +118,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   await dlg.getByLabel('Senha atual').fill(PW); await dlg.getByRole('button', { name: 'Excluir conta' }).click();
   await p.getByRole('tab', { name: 'Criar conta' }).waitFor({ timeout: 15000 });
   const cofres = await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('prumo.cofre.')).length); ok(cofres === 0, 'cofre local apagado');
+  await p.waitForTimeout(200); ok(await p.evaluate(() => sessionStorage.getItem('gaveta.sessao') === null), 'excluir a conta apaga o pacote da sessão');
 
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }

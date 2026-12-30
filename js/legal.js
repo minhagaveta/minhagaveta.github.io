@@ -27,11 +27,17 @@ export function horaCotacao(hora, agora = Date.now()) {
   const d = f(ms, { day: '2-digit', month: '2-digit' }), hm = f(ms, { hour: '2-digit', minute: '2-digit' });
   return d === f(agora, { day: '2-digit', month: '2-digit' }) ? `às ${hm}` : `de ${d} às ${hm}`;
 }
-/** Fonte das cotações, com o atraso e o horário. o.moedas e o.cripto acrescentam AwesomeAPI e CoinGecko (exige o "Powered by CoinGecko"). */
+/** Texto da fonte das moedas (também usado na tela Privacidade e termos). */
+export const FONTE_MOEDAS = 'Moedas: AwesomeAPI, cotação comercial atualizada no máximo a cada minuto (quase em tempo real, não é tick a tick).';
+export const FONTE_PTAX = 'PTAX: Banco Central do Brasil, dados abertos.';
+/**
+ * Fonte das cotações, com o atraso e o horário. o.moedas, o.ptax e o.cripto acrescentam AwesomeAPI, Banco Central (PTAX) e CoinGecko
+ * (exige o "Powered by CoinGecko"). o.soMoedas: sem a parte da brapi (tela só de moedas).
+ */
 export function fonteCotacoes(hora, o = {}) {
   const q = horaCotacao(hora);
-  return h('p', { class: 'mudo peq legal-fonte' }, `Cotações de brapi.dev com atraso de pelo menos 15 minutos${q ? `, cotação ${q} (horário de Brasília)` : ''}. Não é tempo real.`,
-    o.moedas ? ' Dólar e euro: AwesomeAPI.' : null, o.cripto ? [' Bitcoin e Ethereum: ', h('span', { class: 'legal-cg' }, 'Powered by CoinGecko'), '.'] : null,
+  return h('p', { class: 'mudo peq legal-fonte' }, o.soMoedas ? null : `Cotações de brapi.dev com atraso de pelo menos 15 minutos${q ? `, cotação ${q} (horário de Brasília)` : ''}. Não é tempo real.`,
+    o.moedas || o.soMoedas ? ' ' + FONTE_MOEDAS : null, o.ptax ? ' ' + FONTE_PTAX : null, o.cripto ? [' Bitcoin e Ethereum: ', h('span', { class: 'legal-cg' }, 'Powered by CoinGecko'), '.'] : null,
     ' Dados de terceiros, sem garantia de exatidão.');
 }
 
@@ -63,7 +69,8 @@ const RESUMO = [
 const FONTES = [
   ['brapi.dev', 'Cotações de ações, fundos imobiliários, ETFs e do Ibovespa, com atraso de pelo menos 15 minutos. Cada pessoa usa o próprio token gratuito; a brapi recebe os códigos consultados.'],
   ['Banco Central do Brasil (SGS)', 'Selic, CDI e IPCA, dados públicos do Sistema Gerenciador de Séries Temporais.'],
-  ['AwesomeAPI', 'Cotação do dólar e do euro.'],
+  ['Banco Central do Brasil (PTAX)', 'Taxa de câmbio oficial (PTAX) do dólar, do euro e de outras moedas, dados abertos do Banco Central.'],
+  ['AwesomeAPI', 'Cotação comercial do dólar, do euro e de outras moedas, atualizada no máximo a cada minuto. Sem chave; não é tick a tick.'],
   ['CoinGecko', 'Preço do Bitcoin e do Ethereum. Powered by CoinGecko.'],
 ];
 

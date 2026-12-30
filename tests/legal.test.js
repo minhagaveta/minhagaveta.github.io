@@ -47,3 +47,10 @@ test('páginas públicas: versão e vigência iguais às do app, CSP sem script,
   assert.match(p, /art\. 18/); assert.match(p, /ANPD/); assert.match(p, /São Paulo/);
   assert.match(te, /Resolução CVM nº 19/); assert.match(te, /Resolução CVM nº 20/); assert.match(te, /Powered by CoinGecko/); assert.match(te, /15 minutos/);
 });
+test('criador e controlador: Victor Rodrigues Heringer Ferreira nas duas páginas e na tela Sobre', () => {
+  const nome = 'Victor Rodrigues Heringer Ferreira', p = pagina('privacidade.html'), te = pagina('termos.html');
+  assert.ok(p.includes(nome) && te.includes(nome));
+  assert.match(p, /Controlador: Victor Rodrigues Heringer Ferreira/); assert.match(p, /gaveta\.financeira@gmail\.com/); assert.match(te, /criada e é mantida por <strong>Victor Rodrigues Heringer Ferreira<\/strong>, pessoa física/);
+  assert.match(pagina('js/planejar.js'), /'Criada e mantida por ', h\('strong', null, 'Victor Rodrigues Heringer Ferreira'\)/);
+  assert.match(p, /45 minutos/); assert.ok(L.MUDANCAS.at(-1)[2].some(t => t.includes(nome)));
+});

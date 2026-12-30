@@ -1,4 +1,5 @@
-// Tela "Cotações": preço e variação do dia dos ativos da carteira (brapi.dev, plano grátis), dólar, euro, Bitcoin e Ethereum,
+// Tela "Cotações": preço e variação do dia dos ativos da carteira (brapi.dev, plano grátis), moedas em reais (AwesomeAPI, ao vivo
+// a cada minuto com a tela aberta, e a PTAX do Banco Central como dado oficial e reserva), conversor, Bitcoin e Ethereum,
 // e o gráfico de 3 meses de cada ativo. As cotações ficam só na memória desta sessão (a lista de códigos revela a carteira);
 // o token e o contador de consultas ficam na chave `cot` do cofre cifrado.
 import { h, svg, brl, dec, dia, plural, toast, campo, janela, confirmar, tabela } from './ui.js';
@@ -7,7 +8,7 @@ import { termo } from './glossario.js';
 import * as C from './cotacoes-calc.js';
 import { avisoInvestimento, fonteCotacoes } from './legal.js';
 
-const API = 'https://brapi.dev/api/quote/', MOEDAS = 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL';
+const API = 'https://brapi.dev/api/quote/';
 const CRIPTO = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=brl&include_24hr_change=true&include_last_updated_at=true';
 const LIMITE_MS = 10000;
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -21,14 +22,21 @@ const classeVar = n => n > 0 ? 'cot-sobe' : n < 0 ? 'cot-cai' : 'cot-igual';
 const palavraVar = n => n > 0 ? 'subiu' : n < 0 ? 'caiu' : 'ficou estável';
 /** "às 14:30" (hoje) ou "de 26/12 às 17:55". */
 function quando(ms) { if (!ms) return ''; const b = C.brasilia(ms); return b.data === hojeISO() ? `às ${b.hora}` : `de ${dia(b.data).slice(0, 5)} às ${b.hora}`; }
-const cotDe = app => (app.state.cot ||= C.normaliza({}).cot);
+/** O app tem estado aberto? (depois de sair, ler app.state lança: a sessão some.) */
+const aberto = a => { try { return !!a?.state; } catch { return false; } };
+const cotDe = app => { const c = (app.state.cot ||= C.normaliza({}).cot); if (!Array.isArray(c.moedas) || !c.moedas.length) c.moedas = C.moedasOk(c.moedas); return c; };
 
 /* ---------- Memória da sessão (nada disto vai para o aparelho) ---------- */
-const mem = { viaUrl: false, dono: null, q: new Map(), serie: new Map(), err: new Map(), fx: null, fxAt: 0, cr: null, crAt: 0, fxErr: '', bloqueio: null, rodando: false, ibovFora: false };
-function confere(app) { if (mem.dono !== app.session) Object.assign(mem, { dono: app.session, q: new Map(), serie: new Map(), err: new Map(), fx: null, fxAt: 0, cr: null, crAt: 0, fxErr: '', bloqueio: null, ibovFora: false, viaUrl: false }); }
+const fxNovo = () => ({ at: 0, tent: 0, prox: 0, falhas: 0, status: 0, erro: '', rodando: false, dia: '', n: 0 });
+const mem = { viaUrl: false, dono: null, q: new Map(), serie: new Map(), err: new Map(), fx: {}, fxs: fxNovo(), ptax: new Map(), cr: null, crAt: 0, crErr: false, bloqueio: null, rodando: false, ibovFora: false, conv: { moeda: 'USD', base: 'com', fora: '', reais: '', lado: 'fora' } };
+function confere(app) { if (mem.dono !== app.session) Object.assign(mem, { dono: app.session, q: new Map(), serie: new Map(), err: new Map(), fx: {}, fxs: fxNovo(), ptax: new Map(), cr: null, crAt: 0, crErr: false, bloqueio: null, ibovFora: false, viaUrl: false }); }
+/** Moedas em memória ({ USD: { preco }, EUR: { preco }, ... }): a comercial; sem ela, a PTAX de venda. null se não houver nenhuma. */
+export function fxEmMemoria() {
+  const out = {};
+  for (const k of Object.keys(C.MOEDAS)) { const c = mem.fx[k], p = mem.ptax.get(k)?.d; if (c) out[k] = { ...c }; else if (p) out[k] = { preco: p.venda, hora: p.hora, ptax: true }; }
+  return Object.keys(out).length ? out : null;
+}
 /** Cotações já em memória (para outras telas lerem sem gastar consultas). Map ticker → cotação. */
-/** Dólar e euro em memória ({ USD: { preco }, EUR: { preco } }) ou null. */
-export const fxEmMemoria = () => mem.fx;
 export const emMemoria = () => new Map([...mem.q].map(([k, v]) => [k, v.d]));
 
 /* ---------- Rede ---------- */
@@ -68,13 +76,6 @@ function registra(ticker, res, agora) {
 }
 const bloqueado = agora => mem.bloqueio && agora < mem.bloqueio.ate;
 
-async function moedas(agora, forcar) {
-  const prazo = forcar ? 60000 : C.INTERVALO_FX_MS, falhas = [], tarefas = [];
-  if (C.velho(mem.fxAt, agora, prazo)) tarefas.push(pedir(MOEDAS).then(r => { const v = r.ok ? C.lerMoedas(r.j) : {}; if (Object.keys(v).length) { mem.fx = v; mem.fxAt = agora; } else falhas[0] = 'dólar e euro'; }));
-  if (C.velho(mem.crAt, agora, prazo)) tarefas.push(pedir(CRIPTO).then(r => { const v = r.ok ? C.lerCripto(r.j) : {}; if (Object.keys(v).length) { mem.cr = v; mem.crAt = agora; } else falhas[1] = 'Bitcoin e Ethereum'; }));
-  if (!tarefas.length) return;
-  await Promise.all(tarefas); mem.fxErr = falhas.filter(Boolean).join(', nem ');
-}
 /** Códigos que a brapi pode responder agora: sem token, só os liberados; o Ibovespa só com token. */
 function paraBuscar(app) {
   const cot = cotDe(app), tem = !!cot.token, l = C.acompanhados(app.state.assets, cot).map(i => i.ticker).filter(t => C.liberado(t, tem));
@@ -89,11 +90,11 @@ let fila = Promise.resolve();
 const vez = fn => (fila = fila.then(fn, fn)); // uma consulta de cada vez, inclusive entre a lista e o gráfico
 const pinta = () => { if (repinta && document.body.contains(repinta.el)) repinta.fn(); };
 function atualiza(app, { auto = false, so } = {}) {
-  if (mem.rodando || !app.state || app.session.active) return Promise.resolve(0);
+  if (mem.rodando || !aberto(app) || app.session.active) return Promise.resolve(0);
   if (auto) { // nada velho: nem redesenha
-    const agora = Date.now(), cot = cotDe(app), fx = C.velho(mem.fxAt, agora, C.INTERVALO_FX_MS) || C.velho(mem.crAt, agora, C.INTERVALO_FX_MS);
+    const agora = Date.now(), cot = cotDe(app);
     const bolsa = C.pregao(agora).auto && !(cot.token && C.usoMes(cot, agora) >= C.LIMITE_REQ) && paraBuscar(app).some(t => C.velho(Math.max(mem.q.get(t)?.at || 0, mem.err.get(t)?.at || 0), agora));
-    if (!fx && !bolsa) return Promise.resolve(0);
+    if (!bolsa) return Promise.resolve(0);
   }
   mem.rodando = true; pinta();
   return vez(() => rodada(app, auto, so));
@@ -102,14 +103,13 @@ async function rodada(app, auto, so) {
   let feitas = 0;
   try {
     const agora = Date.now(), cot = cotDe(app);
-    await moedas(agora, !auto); pinta();
     if (auto && (!C.pregao(agora).auto || (cot.token && C.usoMes(cot, agora) >= C.LIMITE_REQ))) return 0;
     const tem = !!cot.token, lista = (so || paraBuscar(app)).filter(t => C.liberado(t, tem) && C.velho(Math.max(mem.q.get(t)?.at || 0, mem.err.get(t)?.at || 0), agora));
     for (const t of lista) {
-      if (bloqueado(Date.now()) || !app.state || app.session !== mem.dono) break;
+      if (bloqueado(Date.now()) || !aberto(app) || app.session !== mem.dono) break;
       registra(t, await brapi(app, t, false), Date.now()); feitas++; pinta();
     }
-    if (feitas && cot.token && app.state && !app.session.active) app.session.save(); // grava só o contador, sem redesenhar
+    if (feitas && cot.token && aberto(app) && !app.session.active) app.session.save(); // grava só o contador, sem redesenhar
   } finally { mem.rodando = false; pinta(); }
   return feitas;
 }
@@ -117,7 +117,7 @@ const pedidosSerie = new Set();
 function buscaSerie(app, ticker) {
   if (pedidosSerie.has(ticker)) return fila; pedidosSerie.add(ticker);
   return vez(async () => {
-    try { if (!bloqueado(Date.now()) && app.state && app.session === mem.dono) { registra(ticker, await brapi(app, ticker, true), Date.now()); if (cotDe(app).token && !app.session.active) app.session.save(); } }
+    try { if (!bloqueado(Date.now()) && aberto(app) && app.session === mem.dono) { registra(ticker, await brapi(app, ticker, true), Date.now()); if (cotDe(app).token && !app.session.active) app.session.save(); } }
     finally { pedidosSerie.delete(ticker); pinta(); }
   });
 }
@@ -126,19 +126,182 @@ function buscaSerie(app, ticker) {
 let relogio = null, repinta = null, appRef = null;
 function tique() {
   const app = appRef;
-  if (!app?.state || location.hash !== '#cotacoes' || !repinta || !document.body.contains(repinta.el)) { clearInterval(relogio); relogio = null; return; }
+  if (!aberto(app) || location.hash !== '#cotacoes' || !repinta || !document.body.contains(repinta.el)) { clearInterval(relogio); relogio = null; return; }
   if (document.visibilityState === 'visible') atualiza(app, { auto: true });
 }
 function liga(app) { appRef = app; if (!relogio) relogio = setInterval(tique, 60000); }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (relogio && document.visibilityState === 'visible') tique(); });
 
+/* ---------- Moedas ao vivo: AwesomeAPI (comercial), PTAX do Banco Central e cripto ---------- */
+/**
+ * Uma rodada das moedas: uma consulta à AwesomeAPI com todas as moedas escolhidas; a PTAX de cada moeda que estiver velha
+ * (15 min nas janelas do Banco Central, 3 h fora delas) e o Bitcoin e o Ethereum a cada 10 min. Nunca lança.
+ * forcar: botão Atualizar agora (respeita só o minuto de cache da fonte). auto: conta no limite diário deste aparelho.
+ */
+async function rodadaFx(app, o = {}) {
+  const s = mem.fxs; if (!aberto(app)) return false;
+  if (s.rodando) { if (!o.forcar) return false; await s.vez; return rodadaFx(app, o); } // o botão espera a rodada em curso e depois faz a dele
+  let fim; s.vez = new Promise(k => { fim = k; });
+  try { return await umaRodadaFx(app, o); } finally { fim(); }
+}
+async function umaRodadaFx(app, { forcar = false, auto = false, cripto = querCripto() }) {
+  const s = mem.fxs;
+  const agora = Date.now(), cods = cotDe(app).moedas, falta = cods.some(k => !mem.fx[k]);
+  const espera = s.erro === 'limite' && s.prox > agora; // a fonte pediu para esperar: nem o botão passa por cima
+  const fxVez = !espera && (forcar ? agora - s.tent >= C.FX_VIVO_MS || falta : agora >= s.prox || falta && !s.erro && agora - s.tent >= 5000); // moeda nova escolhida: já busca
+  const ptaxVez = C.PTAX_TEM.filter(k => cods.includes(k) && agora - Math.max(mem.ptax.get(k)?.at || 0, mem.ptax.get(k)?.errAt || 0) >= (mem.ptax.get(k)?.errAt > (mem.ptax.get(k)?.at || 0) ? 10 * 60000 : C.intervaloPtax(agora)));
+  const crVez = cripto && C.velho(mem.crAt, agora, C.INTERVALO_FX_MS) && (!mem.crErr || C.velho(mem.crErrAt || 0, agora, C.INTERVALO_FX_MS));
+  if (!fxVez && !ptaxVez.length && !crVez) return false;
+  s.rodando = true; pintaVivos();
+  try {
+    const t = [];
+    if (fxVez) t.push((async () => {
+      s.tent = agora; if (auto) C.contaDia(s, agora);
+      const r = await pedir(C.urlMoedas(cods)), v = r.ok ? C.lerMoedas(r.j, cods) : {};
+      if (Object.keys(v).length) { Object.assign(mem.fx, v); Object.assign(s, { at: Date.now(), falhas: 0, status: 0, erro: '' }); s.prox = s.at + C.intervaloFx(s.at, s.n); }
+      else { s.falhas++; s.status = r.status || 0; s.erro = r.status === 429 ? 'limite' : r.status ? 'servidor' : 'rede'; s.prox = Date.now() + C.recuoFx(s.falhas, r.status, r.retry); }
+    })());
+    for (const k of ptaxVez) t.push(pedir(C.urlPtax(k, agora)).then(r => {
+      const d = r.ok ? C.lerPtax(r.j) : null, o = mem.ptax.get(k) || {};
+      mem.ptax.set(k, d ? { d, at: Date.now() } : { ...o, errAt: Date.now() });
+    }));
+    if (crVez) t.push(pedir(CRIPTO).then(r => { const v = r.ok ? C.lerCripto(r.j) : {}; if (Object.keys(v).length) { mem.cr = v; mem.crAt = Date.now(); mem.crErr = false; } else { mem.crErr = true; mem.crErrAt = Date.now(); } }));
+    await Promise.all(t);
+  } finally { s.rodando = false; pintaVivos(); if (crVez) pinta(); } // a cripto fica na parte da bolsa, que tem o próprio redesenho
+  return true;
+}
+/** Telas que mostram moedas e se atualizam sozinhas: { el, fn, nasc }. O relógio só corre com alguma delas na tela e o app visível. */
+const vivos = new Set();
+let fxTimer = null, fxApp = null;
+const naTela = v => document.body.contains(v.el) || Date.now() - v.nasc < 3000; // recém-montada: ainda não entrou na página
+function pintaVivos() { for (const v of vivos) { if (!naTela(v)) { vivos.delete(v); continue; } if (document.body.contains(v.el)) v.fn(); } }
+function vivo(app, el, fn, cripto = false) { fxApp = app; vivos.add({ el, fn, nasc: Date.now(), cripto }); agendaFx(0); return el; }
+/** Bitcoin e Ethereum só com a tela Cotações aberta (a Visão geral não os mostra). */
+const querCripto = () => [...vivos].some(v => v.cripto && naTela(v));
+const temVivo = () => { for (const v of vivos) if (!naTela(v)) vivos.delete(v); return vivos.size > 0; };
+export const fxAoVivo = () => !!fxTimer;
+/** Marca a próxima rodada: na hora em que a fonte libera (mem.fxs.prox) ou quando a PTAX ou a cripto vencem. Para com o app oculto. */
+function agendaFx(ms) {
+  clearTimeout(fxTimer); fxTimer = null;
+  if (!aberto(fxApp) || !temVivo() || document.visibilityState !== 'visible') return;
+  const espera = ms ?? Math.max(1000, Math.min(mem.fxs.prox || 0, querCripto() ? (mem.crAt || 0) + C.INTERVALO_FX_MS : Infinity, ...[...mem.ptax.values()].map(p => (p.at || 0) + C.intervaloPtax(Date.now()))) - Date.now());
+  fxTimer = setTimeout(async () => {
+    fxTimer = null;
+    if (!aberto(fxApp) || !temVivo() || document.visibilityState !== 'visible') return;
+    if (mem.dono === fxApp.session) await rodadaFx(fxApp, { auto: true });
+    agendaFx();
+  }, espera);
+  fxTimer?.unref?.(); // no Node (testes), não segura o processo
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') agendaFx(0); else { clearTimeout(fxTimer); fxTimer = null; pintaVivos(); } });
+
+const NOME100 = { JPY: 'ienes', ARS: 'pesos argentinos' };
+const fx$ = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: C.casasFx(v), maximumFractionDigits: C.casasFx(v) });
+/** Variação com sinal e seta: "+R$ 0,0312 (+0,56%)"; a seta para cima ou para baixo vem do estilo (.cot-sobe/.cot-cai) e o texto oculto diz subiu ou caiu. */
+function varFx(r, p, base) {
+  const n = p ?? r; if (n == null) return null;
+  const casas = C.casasFx(base || 1), txt = [r != null && `${sinal(r)}R$ ${Math.abs(r).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}`, p != null && `${r != null ? '(' : ''}${sinal(p)}${p2(Math.abs(p))}%${r != null ? ')' : ''}`].filter(Boolean).join(' ');
+  return h('span', { class: classeVar(n) }, h('span', { class: 'vh' }, `${palavraVar(n)} `), txt);
+}
+const segundos = ms => { const b = new Date(ms - 3 * 3600e3); return `${C.brasilia(ms).hora}:${String(b.getUTCSeconds()).padStart(2, '0')}`; };
+const ritmo = ms => ms < 120000 ? `${ms / 1000} segundos` : `${ms / 60000} minutos`;
+const quandoD = iso => iso === hojeISO() ? 'de hoje' : `de ${dia(iso).slice(0, 5)}`;
+/** Situação da atualização ao vivo, em uma frase. */
+function estadoFx() {
+  const s = mem.fxs, agora = Date.now();
+  if (document.visibilityState !== 'visible') return 'Atualização pausada enquanto o app está em segundo plano. Volta sozinha quando você abrir de novo.';
+  if (s.erro && s.prox > agora) return `${s.erro === 'limite' ? 'A AwesomeAPI pediu para esperar um pouco (limite de consultas).' : s.erro === 'rede' ? 'Sem resposta da AwesomeAPI (confira a internet).' : 'A AwesomeAPI está com problema agora.'} Tento de novo ${quando(s.prox)}. Enquanto isso, onde houver, vale a PTAX do Banco Central.`;
+  if (C.cambioParado(agora)) return 'Fim de semana: o câmbio comercial não negocia e a cotação fica a do fechamento de sexta. O app confere de novo a cada 30 minutos.';
+  const iv = C.intervaloFx(agora, s.n);
+  return `Atualizando ao vivo a cada ${ritmo(iv)} enquanto esta tela está aberta${iv > C.FX_VIVO_MS ? ` (mais devagar depois de ${C.FX_TETO_DIA} consultas hoje, para não sobrecarregar a fonte)` : ''}. A AwesomeAPI renova a cotação no máximo a cada minuto: é quase em tempo real, não é tick a tick.`;
+}
+/** Linha da PTAX de uma moeda. */
+function ptaxTxt(k) {
+  if (!C.PTAX_TEM.includes(k)) return 'O Banco Central não publica PTAX desta moeda.';
+  const p = mem.ptax.get(k);
+  if (!p?.d) return p?.errAt ? 'PTAX do Banco Central indisponível agora.' : 'Buscando a PTAX do Banco Central…';
+  const d = p.d;
+  return `Banco Central, PTAX de ${dia(d.data).slice(0, 5)}${d.data === hojeISO() ? ' (hoje)' : ''}: ${fx$(d.venda)} (venda) e ${fx$(d.compra)} (compra), ${d.final ? 'boletim de fechamento' : `boletim parcial das ${C.brasilia(d.hora).hora}; o fechamento sai depois das 13h`}.`;
+}
+function moedaItem(k) {
+  const [nome, simb] = C.MOEDAS[k], c = mem.fx[k], p = mem.ptax.get(k)?.d, usaPtax = !c && p, preco = c?.preco ?? p?.venda;
+  return h('li', { class: 'cot-item cot-moeda' },
+    h('div', { class: 'cot-topo' }, h('div', null, h('strong', null, nome), h('span', { class: 'mudo peq' }, `${k} · ${simb}`)),
+      preco ? h('div', { class: 'cot-preco' }, h('strong', null, fx$(preco)), c ? varFx(c.varR, c.varPct, c.preco) : varFx(null, p.varPct, p.venda)) : h('div', { class: 'cot-preco mudo peq' }, mem.fxs.rodando ? 'buscando…' : 'sem cotação agora')),
+    c && h('p', { class: 'mudo peq' }, [c.min && c.max && `Hoje: mínima ${fx$(c.min)} e máxima ${fx$(c.max)}.`, preco < 0.1 && `100 ${NOME100[k] || simb} = ${reaisDe(preco * 100)}.`].filter(Boolean).join(' ')),
+    c && h('p', { class: 'mudo peq cot-fonte' }, `AwesomeAPI, cotação comercial, ${quando(c.hora || mem.fxs.at)}.`),
+    usaPtax && h('p', { class: 'mudo peq cot-fonte' }, `Banco Central, PTAX de ${dia(p.data).slice(0, 5)} (a cotação comercial não respondeu; esta é a oficial do dia).`),
+    h('p', { class: 'peq cot-ptax' }, ptaxTxt(k)));
+}
+/** Folha das moedas (ao vivo). */
+function moedasFolha(app) {
+  const el = h('section', { class: 'folha pilha cot-moedas', 'aria-labelledby': 'cm-t' });
+  const fn = () => {
+    const cot = cotDe(app), s = mem.fxs, algum = cot.moedas.some(k => mem.fx[k] || mem.ptax.get(k)?.d);
+    el.replaceChildren(...[h('div', { class: 'cartao-cab' }, h('h2', { id: 'cm-t' }, 'Moedas em reais'), h('button', { class: 'bt txt', onclick: () => escolherMoedas(app) }, 'Escolher moedas')),
+      h('p', { class: 'cot-estado', role: 'status' }, estadoFx()),
+      h('div', { class: 'linha' }, h('button', { class: 'bt', disabled: s.rodando, onclick: async () => {
+        if (s.erro === 'limite' && s.prox > Date.now()) return toast(`A AwesomeAPI pediu para esperar. Tento de novo ${quando(s.prox)}.`, true);
+        if (Date.now() - s.tent < C.FX_VIVO_MS && !cot.moedas.some(k => !mem.fx[k])) return toast('As cotações já são as mais novas: a fonte renova a cada minuto.');
+        await rodadaFx(app, { forcar: true }); agendaFx();
+      } }, s.rodando ? 'Atualizando…' : 'Atualizar moedas'), s.at > 0 && h('span', { class: 'mudo peq' }, `Última atualização às ${segundos(s.at)} (horário de Brasília).`)),
+      h('ul', { class: 'cot-lista' }, cot.moedas.map(moedaItem)),
+      !algum && !s.rodando && h('p', { class: 'nota aviso' }, 'Não consegui buscar as moedas agora, nem na AwesomeAPI nem no Banco Central. Confira a internet; o app tenta de novo sozinho.'),
+      h('p', { class: 'mudo peq' }, 'A cotação comercial é a negociada entre bancos, a do noticiário. A ', termo('cambio', 'cotação de câmbio'), ' que você paga no cartão internacional ou na casa de câmbio é outra: a de turismo ou a do banco, mais alta, e ainda tem IOF. A PTAX é a média que o Banco Central calcula com quatro consultas aos bancos, das 10h às 13h, e é a referência oficial de contratos e do imposto.')].filter(Boolean));
+  };
+  fn(); return vivo(app, el, fn, true);
+}
+function escolherMoedas(app) {
+  const cot = cotDe(app), marcadas = new Set(cot.moedas);
+  return janela('Escolher moedas', h('div', { class: 'pilha' }, h('p', null, 'Marque as moedas que quer acompanhar. Todas vêm numa consulta só, então acompanhar mais moedas não deixa nada mais lento.'),
+    h('div', { class: 'opcoes' }, Object.entries(C.MOEDAS).map(([k, [n, sb]]) => h('label', { class: 'marca-linha' }, h('input', { type: 'checkbox', name: 'm', value: k, checked: marcadas.has(k) }), h('span', null, `${n} (${k}, ${sb})`))))),
+    { ok: 'Salvar', onOk: f => {
+      const l = f.getAll('m'); if (!l.length) throw new Error('Marque pelo menos uma moeda.');
+      cot.moedas = C.moedasOk(l); if (!cot.moedas.includes(mem.conv.moeda)) mem.conv.moeda = cot.moedas[0];
+      app.salvar(); setTimeout(async () => { await rodadaFx(app, { forcar: true }); agendaFx(); }, 0);
+    } });
+}
+/** Conversor: valor numa moeda para reais e de reais para a moeda, com a cotação comercial ou a PTAX. */
+function conversorFolha(app) {
+  const cot = cotDe(app), cv = mem.conv; if (!cot.moedas.includes(cv.moeda)) cv.moeda = cot.moedas[0];
+  const sel = h('select', { name: 'cv-moeda' }, cot.moedas.map(k => h('option', { value: k, selected: k === cv.moeda }, `${C.MOEDAS[k][0]} (${k})`)));
+  const base = h('select', { name: 'cv-base' }, h('option', { value: 'com', selected: cv.base === 'com' }, 'Comercial (AwesomeAPI)'), h('option', { value: 'ptax', selected: cv.base === 'ptax' }, 'PTAX (Banco Central)'));
+  const fora = h('input', { name: 'cv-fora', inputmode: 'decimal', autocomplete: 'off', value: cv.fora, placeholder: '100' }), reais = h('input', { name: 'cv-reais', inputmode: 'decimal', autocomplete: 'off', value: cv.reais, placeholder: '0,00' });
+  const lFora = h('span'), taxaP = h('p', { class: 'mudo peq', 'aria-live': 'polite' });
+  const num = v => { const t = String(v || '').trim(); if (!t) return null; const c = parseMoney(t.includes(',') || t.includes('.') ? t : t + ',00'); return c != null && c >= 0 ? c / 100 : NaN; };
+  const n2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const taxa = () => { const k = cv.moeda, p = mem.ptax.get(k)?.d, c = mem.fx[k];
+    if (cv.base === 'ptax') return p ? { v: p.venda, txt: `PTAX de venda ${quandoD(p.data)}, Banco Central` } : c ? { v: c.preco, txt: `comercial, AwesomeAPI ${quando(c.hora)} (sem PTAX desta moeda agora)` } : null;
+    return c ? { v: c.preco, txt: `comercial, AwesomeAPI ${quando(c.hora)}` } : p ? { v: p.venda, txt: `PTAX de venda ${quandoD(p.data)}, Banco Central (a comercial não respondeu)` } : null; };
+  const conta = () => {
+    cv.moeda = sel.value; cv.base = base.value; cv.fora = fora.value; cv.reais = reais.value;
+    const k = cv.moeda, t = taxa(), simb = C.MOEDAS[k][1]; lFora.textContent = `Valor em ${simb}`;
+    if (!t) { taxaP.textContent = 'Sem cotação desta moeda agora. Assim que chegar, a conta aparece.'; return; }
+    taxaP.textContent = `1 ${simb} = ${fx$(t.v)} (${t.txt}).`;
+    const de = cv.lado === 'fora' ? num(fora.value) : num(reais.value); if (de == null) { (cv.lado === 'fora' ? reais : fora).value = ''; return; }
+    if (!Number.isFinite(de)) { taxaP.textContent += ' Digite só números, como 100 ou 12,50.'; return; }
+    const r = C.converte(de, t.v, cv.lado === 'fora'); if (r == null) return;
+    if (cv.lado === 'fora') reais.value = cv.reais = n2(r); else fora.value = cv.fora = n2(r);
+  };
+  fora.addEventListener('input', () => { cv.lado = 'fora'; conta(); }); reais.addEventListener('input', () => { cv.lado = 'reais'; conta(); });
+  sel.addEventListener('change', conta); base.addEventListener('change', conta);
+  const el = h('section', { class: 'folha pilha cot-conv' }, h('h2', null, 'Conversor rápido'),
+    h('div', { class: 'grade' }, campo('Moeda', sel), campo('Cotação usada', base), campo(lFora, fora), campo('Em reais (R$)', reais)),
+    taxaP,
+    h('p', { class: 'nota aviso peq' }, 'Conta de referência. No cartão internacional ou na casa de câmbio o valor é outro: entra a cotação de turismo ou a do banco (com spread, a diferença que ele cobra) e o IOF de 3,5%. Para planejar uma viagem com IOF, use Viagens.'));
+  conta(); return vivo(app, el, conta);
+}
+
 /* ---------- Tela ---------- */
 function tela(app, t) {
   confere(app);
-  if (app.session.active) return [cab(t), folha(null, h('p', null, 'As cotações usam o seu token da brapi, que fica só no seu cofre pessoal. Para não dividir o token com o grupo, esta tela funciona apenas nas finanças pessoais.'),
-    h('div', null, h('button', { class: 'bt pri', onclick: () => app.trocaEspaco?.('') }, 'Ir para as finanças pessoais')))];
+  if (app.session.active) return [cab(t), moedasFolha(app), conversorFolha(app), folha(null, h('p', null, 'As moedas funcionam em qualquer espaço, sem token. As cotações de ações e fundos usam o seu token da brapi, que fica só no seu cofre pessoal; para não dividir o token com o grupo, essa parte funciona apenas nas finanças pessoais.'),
+    h('div', null, h('button', { class: 'bt', onclick: () => app.trocaEspaco?.('') }, 'Ir para as finanças pessoais'))), rodapeFx()];
   const corpo = h('div', { class: 'pilha cot-corpo' }), tk = app.params.ativo && C.tickerOk(app.params.ativo);
-  repinta = { el: corpo, fn: () => corpo.replaceChildren(...(tk ? detalhe(app, tk) : lista(app)).filter(Boolean)) };
+  // As moedas e o conversor ficam fora do redesenho das ações: o relógio deles é outro e o conversor não perde o que está sendo digitado.
+  const bolsa = h('div', { class: 'pilha' }), fx = tk ? null : [moedasFolha(app), conversorFolha(app)];
+  if (fx) corpo.append(...fx, bolsa);
+  repinta = { el: corpo, fn: () => (fx ? bolsa : corpo).replaceChildren(...(tk ? detalhe(app, tk) : lista(app)).filter(Boolean)) };
   repinta.fn(); liga(app);
   if (tk) { if (!mem.serie.has(tk) && !mem.err.has(tk) && C.liberado(tk, !!cotDe(app).token) && !bloqueado(Date.now())) setTimeout(() => buscaSerie(app, tk), 0); }
   else if (document.visibilityState === 'visible') setTimeout(() => atualiza(app, { auto: true }), 0);
@@ -193,17 +356,16 @@ function pedeToken(app) {
     { ok: 'Salvar token', onOk: f => { const t = C.tokenOk(f.get('token')); if (!t) throw new Error('Esse texto não parece um token da brapi. Copie de novo do painel, sem aspas.'); cot.token = t; mem.err.clear(); mem.bloqueio = null; mem.ibovFora = false; mem.viaUrl = false; app.salvar(); toast('Token guardado. Buscando as cotações…'); setTimeout(() => atualiza(app, {}), 0); } });
 }
 
-/** Ibovespa, dólar, euro, Bitcoin e Ethereum. */
+/** Ibovespa, Bitcoin e Ethereum. */
 function referencias(app) {
   const cot = cotDe(app), ib = mem.q.get(C.IBOV)?.d, cartoes = [];
   const cartao = (nome, valor, v, hora, extra) => h('div', { class: 'cot-ref' }, h('span', { class: 'mudo peq' }, nome), h('strong', null, valor), v != null ? h('span', { class: classeVar(v) }, v) : null, hora && h('span', { class: 'mudo peq' }, hora), extra);
   if (cot.token && cot.ibov && !mem.ibovFora) cartoes.push(ib ? cartao(termo('ibovespa', 'Ibovespa'), `${dec(ib.preco, 0)} pontos`, null, `${quando(ib.hora)}, com atraso`, h('span', { class: classeVar(ib.varPct) }, `${sinal(ib.varPct)}${p2(Math.abs(ib.varPct || 0))}% hoje`)) : cartao(termo('ibovespa', 'Ibovespa'), '—', null, mem.rodando ? 'buscando…' : 'sem cotação ainda'));
-  const fx = mem.fx || {}, cr = mem.cr || {};
-  for (const [k, n] of [['USD', 'Dólar comercial'], ['EUR', 'Euro comercial']]) if (fx[k]) cartoes.push(cartao(n, reaisDe(fx[k].preco), null, fx[k].hora && `atualizado ${quando(fx[k].hora)}`, h('span', { class: classeVar(fx[k].varPct) }, `${sinal(fx[k].varPct)}${p2(Math.abs(fx[k].varPct || 0))}% hoje`)));
+  const cr = mem.cr || {};
   for (const [k, n] of [['BTC', 'Bitcoin'], ['ETH', 'Ethereum']]) if (cr[k]) cartoes.push(cartao(n, reaisDe(cr[k].preco), null, cr[k].hora && `atualizado ${quando(cr[k].hora)}`, cr[k].varPct != null && h('span', { class: classeVar(cr[k].varPct) }, `${sinal(cr[k].varPct)}${p2(Math.abs(cr[k].varPct))}% em 24 horas`)));
-  return folha('Referências do dia', cartoes.length ? h('div', { class: 'cot-refs' }, cartoes) : h('p', { class: 'mudo' }, mem.fxErr ? `Não consegui buscar ${mem.fxErr} agora. Confira a internet e toque em Atualizar agora.` : 'Buscando…'),
-    mem.fxErr && cartoes.length > 0 && h('p', { class: 'mudo peq' }, `Não consegui buscar ${mem.fxErr} agora.`),
-    h('p', { class: 'mudo peq' }, 'Dólar e euro: AwesomeAPI (cotação comercial, não é o valor do cartão nem da casa de câmbio). Bitcoin e Ethereum: CoinGecko, mercado que funciona 24 horas por dia, então a variação é das últimas 24 horas.'),
+  return folha('Bolsa e cripto', cartoes.length ? h('div', { class: 'cot-refs' }, cartoes) : h('p', { class: 'mudo' }, mem.crErr ? 'Não consegui buscar o Bitcoin e o Ethereum agora. O app tenta de novo sozinho em alguns minutos.' : 'Buscando…'),
+    mem.crErr && cartoes.length > 0 && !mem.cr && h('p', { class: 'mudo peq' }, 'Não consegui buscar o Bitcoin e o Ethereum agora.'),
+    h('p', { class: 'mudo peq' }, 'Bitcoin e Ethereum: CoinGecko, mercado que funciona 24 horas por dia, então a variação é das últimas 24 horas.'),
     cot.token && h('label', { class: 'marca-linha' }, h('input', { type: 'checkbox', checked: cot.ibov, onchange: e => { cot.ibov = e.target.checked; mem.ibovFora = false; app.salvar(); } }), 'Mostrar o Ibovespa (gasta 1 consulta por atualização)'));
 }
 
@@ -285,9 +447,12 @@ async function atualizaCarteira(app, trocas) {
 /** Fonte, atraso e o horário da cotação mais nova em memória, com o aviso de conteúdo educativo (js/legal.js). */
 function rodape(tk) {
   const horas = tk ? [mem.q.get(tk)?.d?.hora] : [...mem.q.values()].map(v => v.d?.hora), hora = Math.max(0, ...horas.filter(Number.isFinite));
-  return h('footer', { class: 'pilha j cot-rodape' }, fonteCotacoes(hora || null, { moedas: !tk, cripto: !tk }),
+  return h('footer', { class: 'pilha j cot-rodape' }, fonteCotacoes(hora || null, { moedas: !tk, cripto: !tk, ptax: !tk }),
     h('p', { class: 'mudo peq' }, 'No plano grátis da brapi, os preços são atualizados a cada 30 minutos.'), avisoInvestimento());
 }
+
+/** Rodapé só das moedas (espaço de grupo). */
+const rodapeFx = () => h('footer', { class: 'pilha j cot-rodape' }, fonteCotacoes(null, { soMoedas: true, ptax: true }));
 
 /* ---------- Flutuação de um ativo ---------- */
 function detalhe(app, tk) {
@@ -330,20 +495,43 @@ function grafico(s, r, fmt, nome) {
 
 /* ---------- Visão geral ---------- */
 export function blocoVisao(app) {
-  if (!app.state || app.session?.active || mem.dono !== app.session || !mem.q.size) return null; // nada de consultas aqui: só o que já está na memória
+  if (!aberto(app)) return null;
+  confere(app);
+  const el = h('section', { class: 'folha pilha' }, h('h2', null, 'Cotações')), corpo = h('div', { class: 'pilha j' }), fim = h('div', null, h('button', { class: 'bt', onclick: () => app.ir('cotacoes') }, 'Ver cotações'));
+  el.append(corpo, fim);
+  const bolsa = acoesVisao(app);
+  const fn = () => corpo.replaceChildren(...[bolsa, moedasVisao(app)].filter(Boolean));
+  fn(); return vivo(app, el, fn);
+}
+/** Resumo das ações: só o que já está na memória (nenhuma consulta à brapi daqui). */
+function acoesVisao(app) {
+  if (app.session?.active || !mem.q.size) return null;
   const cot = cotDe(app), itens = C.acompanhados(app.state.assets, cot).filter(i => C.liberado(i.ticker, !!cot.token));
   const linhas = itens.map(i => ({ qtd: C.qtdDe(i, cot), q: mem.q.get(i.ticker)?.d })).filter(l => l.q), tot = C.total(linhas);
   if (!linhas.length) return null;
   const hora = Math.max(...linhas.map(l => l.q.hora || 0)), sobe = linhas.filter(l => l.q.varPct > 0).length, cai = linhas.filter(l => l.q.varPct < 0).length;
-  return h('section', { class: 'folha pilha' }, h('h2', null, 'Cotações'),
-    tot ? h('p', { class: 'cot-visao' }, 'Carteira acompanhada hoje: ', h('strong', { class: classeVar(tot.varDia) }, `${sinal(tot.pct)}${dec(Math.abs(tot.pct), 1)}% (${sinal(tot.varDia)}${brl(Math.abs(tot.varDia))})`))
+  return h('div', { class: 'pilha j' }, tot ? h('p', { class: 'cot-visao' }, 'Carteira acompanhada hoje: ', h('strong', { class: classeVar(tot.varDia) }, `${sinal(tot.pct)}${dec(Math.abs(tot.pct), 1)}% (${sinal(tot.varDia)}${brl(Math.abs(tot.varDia))})`))
       : h('p', null, `${plural(linhas.length, 'ativo acompanhado', 'ativos acompanhados')} hoje: ${sobe} em alta, ${cai} em queda.`),
-    h('p', { class: 'mudo peq' }, `${hora ? `Cotação ${quando(hora)}, ` : ''}com atraso de pelo menos 15 minutos. Não é tempo real.`),
-    h('div', null, h('button', { class: 'bt', onclick: () => app.ir('cotacoes') }, 'Ver cotações')));
+    h('p', { class: 'mudo peq' }, `${hora ? `Cotação ${quando(hora)}, ` : ''}com atraso de pelo menos 15 minutos. Não é tempo real.`));
+}
+/** Moedas escolhidas, em uma linha cada, com a fonte e o ritmo da atualização. */
+function moedasVisao(app) {
+  const cods = cotDe(app).moedas.slice(0, 4), s = mem.fxs, tem = cods.filter(k => mem.fx[k] || mem.ptax.get(k)?.d);
+  if (!tem.length) return h('p', { class: 'mudo peq' }, s.rodando || !s.tent ? 'Buscando as moedas…' : 'Moedas indisponíveis agora; o app tenta de novo sozinho.');
+  const ptaxSo = tem.every(k => !mem.fx[k]), p0 = mem.ptax.get(tem[0])?.d, aoVivo = document.visibilityState === 'visible' && !C.cambioParado(Date.now()) && !(s.erro && s.prox > Date.now());
+  return h('div', { class: 'pilha j' }, h('ul', { class: 'cot-mini' }, tem.map(k => { const c = mem.fx[k], p = mem.ptax.get(k)?.d, v = c?.preco ?? p.venda;
+    return h('li', null, h('span', null, C.MOEDAS[k][0]), h('strong', null, fx$(v)), c ? varFx(null, c.varPct, v) : varFx(null, p.varPct, v)); })),
+    h('p', { class: 'mudo peq' }, ptaxSo ? `Banco Central, PTAX de ${dia(p0.data).slice(0, 5)} (a cotação comercial não respondeu).`
+      : `AwesomeAPI, cotação comercial, ${quando(s.at)}.${aoVivo ? ` Atualiza ao vivo a cada ${ritmo(C.intervaloFx(Date.now(), s.n))} com esta tela aberta.` : ''}`));
 }
 export function avisos() { return []; }
 /** Busca o que estiver velho (respeita os 30 min por ativo). auto: só no horário do pregão. Usado também nos testes. */
 export const atualizar = (app, o = {}) => { confere(app); return atualiza(app, o); };
+/** Uma rodada das moedas (AwesomeAPI, PTAX e cripto), como o relógio faz. Usado também nos testes. */
+export const atualizarMoedas = (app, o = {}) => { confere(app); return rodadaFx(app, o); };
+/** Estado da atualização das moedas (cópia): { at, tent, prox, falhas, status, erro, n }. */
+export const estadoMoedas = () => ({ ...mem.fxs });
+export const ptaxEmMemoria = k => mem.ptax.get(k)?.d || null;
 /** Histórico de 3 meses de um ativo (1 consulta), guardado na memória da sessão. */
 export const buscarSerie = (app, tk) => { confere(app); return buscaSerie(app, tk); };
 export const serieEmMemoria = tk => mem.serie.get(tk)?.s || null;

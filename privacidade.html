@@ -19,7 +19,7 @@
 </div></header>
 <main>
 <h1>Política de Privacidade</h1>
-<p class="versao">Versão 1.0, em vigor desde 30/12/2026.</p>
+<p class="versao">Versão 1.2, em vigor desde 30/12/2026.</p>
 <p class="intro">Esta política explica, em linguagem simples, quais dados a Gaveta trata, para quê, onde eles ficam, com quem são compartilhados e como você exerce os seus direitos pela Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).</p>
 <p class="destaque">O ponto mais importante: as suas informações financeiras são cifradas no seu aparelho antes de saírem dele. O servidor guarda só esse conteúdo embaralhado, o seu e-mail de login e alguns dados técnicos. Nem quem administra a Gaveta consegue ler os seus lançamentos, a sua carteira ou os seus planos.</p>
 
@@ -47,8 +47,8 @@
 
 <section id="responsavel">
   <h2>1. Quem é o responsável</h2>
-  <p>A Gaveta é um aplicativo gratuito de organização financeira, sem anúncios, sem rastreadores e sem venda de dados, mantido por uma pessoa física. Para a LGPD, essa pessoa é a <strong>controladora</strong> dos dados pessoais descritos aqui.</p>
-  <p>Responsável: Gaveta.<br>E-mail para assuntos de privacidade: <a href="mailto:gaveta.financeira@gmail.com">gaveta.financeira@gmail.com</a>.</p>
+  <p>A Gaveta é um aplicativo gratuito de organização financeira, sem anúncios, sem rastreadores e sem venda de dados. Ela foi criada e é mantida por <strong>Victor Rodrigues Heringer Ferreira</strong>, pessoa física. Para a LGPD, ele é o <strong>controlador</strong> dos dados pessoais descritos aqui.</p>
+  <p>Controlador: Victor Rodrigues Heringer Ferreira, criador e mantenedor da Gaveta.<br>E-mail para assuntos de privacidade: <a href="mailto:gaveta.financeira@gmail.com">gaveta.financeira@gmail.com</a>.</p>
   <p>Esse e-mail também é o canal de comunicação com os titulares de dados e com a Autoridade Nacional de Proteção de Dados (ANPD).</p>
 </section>
 
@@ -106,7 +106,7 @@
     <li><strong>Serviço de push do navegador</strong> (Google, Apple ou Mozilla, conforme o aparelho), se você ligar as notificações: recebe o endereço de push e o aviso já cifrado, com uma segunda cifra do próprio padrão de push. Esses serviços não conseguem ler o texto.</li>
   </ul>
   <h3>4.3 Fontes de cotações e taxas</h3>
-  <p>O seu aparelho consulta diretamente, sem passar pelo servidor da Gaveta: <strong>brapi.dev</strong> (ações, fundos imobiliários, ETFs e Ibovespa), <strong>AwesomeAPI</strong> (dólar e euro), <strong>CoinGecko</strong> (Bitcoin e Ethereum) e a <strong>API pública do Banco Central do Brasil</strong> (Selic, CDI e IPCA). Esses serviços recebem o endereço IP, o tipo de navegador e o que foi consultado. Eles nunca recebem o seu e-mail, valores, quantidades ou saldos.</p>
+  <p>O seu aparelho consulta diretamente, sem passar pelo servidor da Gaveta: <strong>brapi.dev</strong> (ações, fundos imobiliários, ETFs e Ibovespa), <strong>AwesomeAPI</strong> (dólar, euro e outras moedas), <strong>CoinGecko</strong> (Bitcoin e Ethereum) e as <strong>APIs públicas do Banco Central do Brasil</strong> (Selic, CDI e IPCA; e a PTAX, a taxa de câmbio oficial). As moedas que você escolhe acompanhar ficam no seu cofre cifrado; as fontes recebem só os códigos das moedas consultadas. Esses serviços recebem o endereço IP, o tipo de navegador e o que foi consultado. Eles nunca recebem o seu e-mail, valores, quantidades ou saldos.</p>
   <p>A brapi recebe também o token que você mesmo criou na brapi. Com isso, ela pode saber quais códigos de ativos a sua conta da brapi consultou. Sem o token, a Gaveta só consulta quatro ativos de demonstração. O uso da brapi segue os termos e a política de privacidade da própria brapi.</p>
   <h3>4.4 Autoridades</h3>
   <p>Dados só são entregues a autoridades quando a lei ou uma ordem judicial obrigar. Mesmo nesse caso, só existe em claro o que está descrito nos itens 2.1 e 2.3; o conteúdo do cofre continua cifrado e não pode ser aberto por quem administra a Gaveta.</p>
@@ -154,7 +154,8 @@
     <li>Cifra AES-256-GCM feita no seu aparelho, com uma chave aleatória por conta. Essa chave é protegida pela sua senha (PBKDF2-SHA256 com 600 mil repetições) e pela chave de recuperação.</li>
     <li>No banco de dados, regras de acesso por linha (RLS) fazem cada conta enxergar só o próprio cofre e os grupos de que participa.</li>
     <li>Comunicação sempre por HTTPS. O app não carrega scripts de terceiros e usa uma política de segurança de conteúdo (CSP) restritiva.</li>
-    <li>A chave e os dados abertos ficam só na memória do aparelho, e o app tranca sozinho depois de 10 minutos sem uso.</li>
+    <li>A chave e os dados abertos ficam na memória do aparelho. Você continua conectado por 45 minutos, mesmo recarregando a página; perto do fim, a Gaveta pergunta se você continua e, sem resposta, sai da conta.</li>
+    <li>Para reabrir ao recarregar, a chave do cofre fica guardada neste aparelho durante esse tempo, cifrada por uma chave que o navegador não deixa ler nem copiar. Ela é apagada ao sair, ao trocar a senha, ao fechar a aba ou o app e quando o prazo acaba.</li>
   </ul>
   <p>Nenhum sistema é totalmente seguro. Se houver um incidente de segurança que possa trazer risco ou dano relevante a você, a ANPD e as pessoas afetadas serão comunicadas, como manda o art. 48 da LGPD.</p>
 </section>
@@ -174,9 +175,10 @@
     <li>a cópia das taxas públicas do Banco Central;</li>
     <li>a chave das notificações, que não sai do aparelho;</li>
     <li>o atalho cifrado da trava com digital;</li>
+    <li>durante os 45 minutos da sessão, o pacote cifrado para reabrir o app ao recarregar a página (sessionStorage, que some ao fechar a aba) e a chave que o cifra (IndexedDB, que não pode ser lida nem copiada e é apagada ao sair ou quando o prazo acaba);</li>
     <li>no modo local, o cofre cifrado.</li>
   </ul>
-  <p>A sessão de login fica só na memória da aba. Nada disso serve para rastrear você. Ao limpar os dados do site no navegador, essas informações somem.</p>
+  <p>A sessão de login fica na memória da aba e, cifrada, no pacote de reabertura descrito acima. Nada disso serve para rastrear você. Ao limpar os dados do site no navegador, essas informações somem.</p>
 </section>
 
 <section id="grupos">
@@ -211,7 +213,7 @@
   <p>Veja também os <a href="termos.html">Termos de uso</a>.</p>
 </section>
 
-<p class="rodape">Gaveta · Política de Privacidade · Versão 1.0 · Em vigor desde 30/12/2026.</p>
+<p class="rodape">Gaveta · Política de Privacidade · Versão 1.2 · Em vigor desde 30/12/2026.</p>
 </main>
 </body>
 </html>

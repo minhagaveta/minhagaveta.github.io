@@ -601,7 +601,8 @@ function sobre(app, t) {
       h('p', { class: 'frase' }, 'Cada coisa no seu lugar.'),
       h('p', null, 'É na gaveta que a gente guarda as contas, os recibos e aquela reserva do mês. A Gaveta faz o mesmo com o dinheiro: junta extrato, fatura e investimentos, separa os gastos, ajuda a planejar o mês e compara a carteira com o seu perfil de investidor.'),
       h('p', null, 'Ela nasceu como um projeto pessoal e foi aberto para mais pessoas, com contas separadas e a opção de dividir as finanças da casa. Os dados são cifrados no aparelho antes de saírem dele, e ninguém além de você consegue lê-los.'),
-      h('p', { class: 'mudo peq' }, 'A Gaveta é educacional. Ele não recomenda investimentos e não substitui um profissional certificado.'))),
+      h('p', { class: 'sobre-criador' }, 'Criada e mantida por ', h('strong', null, 'Victor Rodrigues Heringer Ferreira'), '.'),
+      h('p', { class: 'mudo peq' }, 'A Gaveta é educacional. Ela não recomenda investimentos e não substitui um profissional certificado.'))),
   ];
 }
 

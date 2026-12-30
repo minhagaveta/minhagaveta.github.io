@@ -20,3 +20,10 @@
 .cot-visao{margin:0;font-size:17px}
 .cot-rodape{border-top:1px solid var(--linha);padding-top:12px}.cot-rodape p{margin:0}
 @media (max-width:640px){.cot-acoes .bt{flex:1 1 auto}.cot-ref strong{font-size:17px}}
+.cot-moedas .cartao-cab{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.cot-moedas h2{margin:0}
+.cot-moeda .cot-preco strong{font-size:18px}
+.cot-ptax{margin:0;color:var(--tinta2)}.cot-fonte{font-style:normal}
+.cot-mini{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.cot-mini li{display:grid;gap:1px;padding:8px 10px;border:1px solid var(--linha);border-radius:8px;font-variant-numeric:tabular-nums}
+.cot-mini li>span:first-child{font-size:13px;color:var(--tinta2)}
+.cot-conv .grade{align-items:end}.cot-conv p{margin:0}

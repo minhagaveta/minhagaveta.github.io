@@ -36,7 +36,8 @@ const foto = async (p, nome) => { if (shots) await p.screenshot({ path: path.joi
   /* ---------- Parte 1: modo local ---------- */
   console.log('Modo local');
   let p = await contexto();
-  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
+  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
+  await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
   await p.goto(url); await criaConta(p);
   await p.evaluate(() => { location.hash = 'ferramentas'; }); await p.waitForTimeout(400);
   ok(await p.getByText('Avisos no celular de contas').count() > 0, 'cartão em Ferramentas');
@@ -57,7 +58,8 @@ const foto = async (p, nome) => { if (shots) await p.screenshot({ path: path.joi
   console.log('Nuvem simulada');
   const rpc = []; let rev = 1, fn = 0;
   p = await contexto();
-  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const SUPABASE_URL="https://falso.supabase.co",SUPABASE_ANON_KEY="sb_publishable_teste",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="",VAPID_PUBLIC_KEY="${VAPID}";` }));
+  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const SUPABASE_URL="https://falso.supabase.co",SUPABASE_ANON_KEY="sb_publishable_teste",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="",VAPID_PUBLIC_KEY="${VAPID}";` }));
+  await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
   await p.route('https://falso.supabase.co/**', async r => {
     const u = new URL(r.request().url()), m = r.request().method(), corpo = r.request().postData(), json = (b, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
     if (m === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });

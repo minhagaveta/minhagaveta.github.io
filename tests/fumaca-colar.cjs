@@ -12,7 +12,8 @@ const TEXTO = ['ITAU: Compra aprovada no seu cartao final 1234 - SUPERMERCADO MO
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [];
   const c = await br.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p = await c.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
-  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
+  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
+  await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
   await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
@@ -63,9 +64,10 @@ const TEXTO = ['ITAU: Compra aprovada no seu cartao final 1234 - SUPERMERCADO MO
   ok(await p.evaluate(async () => location.hash === '#boleto' && (await import('/js/app.js')).app.params.codigo?.startsWith('000201')), 'vai para a tela boleto com o código');
 
   // 5. Compartilhado antes do login: o texto espera e chega na tela colar depois de entrar.
+  //    O compartilhar abre o app numa aba nova: limpar o sessionStorage simula isso (a sessão de 45 minutos vale só na mesma aba).
   const sms = 'Nubank: Compra de R$ 45,90 APROVADA em PADARIA PAO QUENTE para o cartão com final 4321.';
   const entrar = async () => { await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Senha').fill(PW); await p.getByRole('button', { name: 'Entrar' }).click(); await p.waitForTimeout(800); };
-  await p.goto(url + '?compartilhado=1&title=' + encodeURIComponent('Mensagem') + '&text=' + encodeURIComponent(sms)); await p.waitForTimeout(500);
+  await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '?compartilhado=1&title=' + encodeURIComponent('Mensagem') + '&text=' + encodeURIComponent(sms)); await p.waitForTimeout(500);
   ok(await p.evaluate(() => location.search === ''), 'endereço limpo antes do login');
   ok(await p.getByRole('button', { name: 'Entrar' }).isVisible(), 'app trancado pede login');
   await p.screenshot({ path: path.join(shots, `4-login-com-pedido${cel}.png`) });
@@ -75,11 +77,11 @@ const TEXTO = ['ITAU: Compra aprovada no seu cartao final 1234 - SUPERMERCADO MO
   await p.screenshot({ path: path.join(shots, `5-compartilhado${cel}.png`), fullPage: true });
 
   // 6. Atalhos do ícone.
-  await p.goto(url + '?atalho=saida'); await p.waitForTimeout(400); await entrar();
+  await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '?atalho=saida'); await p.waitForTimeout(400); await entrar();
   ok(await p.locator('dialog[open]').getByRole('heading', { name: 'Incluir lançamento' }).isVisible(), 'atalho Nova saída abre o lançamento de saída');
-  await p.goto(url + '#falar'); await p.reload(); await p.waitForTimeout(400); await entrar(); // atalho é sempre uma abertura nova
+  await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '#falar'); await p.reload(); await p.waitForTimeout(400); await entrar(); // atalho é sempre uma abertura nova
   ok(await p.locator('dialog[open]').getByRole('heading', { name: 'Lançar falando' }).isVisible(), 'atalho Lançar falando abre a janela de voz');
-  await p.goto(url + '?atalho=colar'); await p.waitForTimeout(400); await entrar();
+  await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '?atalho=colar'); await p.waitForTimeout(400); await entrar();
   ok(await p.locator('main h1').innerText() === 'Colar do banco' && await p.locator('#colar-texto').inputValue() === '', 'atalho Colar do banco abre a tela vazia');
   const man = await (await fetch(url + 'manifest.webmanifest')).json();
   ok(man.share_target?.method === 'GET' && man.shortcuts?.length === 3, 'manifesto com share_target e 3 atalhos');

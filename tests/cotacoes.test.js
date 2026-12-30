@@ -14,7 +14,7 @@ const CRIPTO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated
 test('códigos, token e normaliza', () => {
   assert.equal(C.tickerOk(' petr4 '), 'PETR4'); assert.equal(C.tickerOk('PETR4F'), 'PETR4'); assert.equal(C.tickerOk('MXRF11'), 'MXRF11'); assert.equal(C.tickerOk('^BVSP'), '^BVSP');
   assert.equal(C.tickerOk('PETR'), ''); assert.equal(C.tickerOk('<script>'), ''); assert.equal(C.tokenOk('  abcDEF123_xyz  '), 'abcDEF123_xyz'); assert.equal(C.tokenOk('com espaço no meio'), '');
-  assert.deepEqual(C.normaliza({}), { cot: { token: '', extras: [], fora: [], qtd: {}, mes: '', req: 0, ibov: true } });
+  assert.deepEqual(C.normaliza({}), { cot: { token: '', extras: [], fora: [], qtd: {}, mes: '', req: 0, ibov: true, moedas: ['USD', 'EUR'] } });
   const n = C.normaliza({ cot: { token: 'tok-12345678', extras: ['vale3', 'VALE3', 'xx', '^BVSP', ...Array.from({ length: 40 }, (_, i) => 'ABCD' + (i + 1))], qtd: { PETR4: 10.5, BAD: 3, VALE3: -1 }, mes: '2026-12', req: 17, ibov: false } }).cot;
   assert.equal(n.token, 'tok-12345678'); assert.equal(n.extras[0], 'VALE3'); assert.equal(n.extras.length, C.MAX_EXTRAS); assert.ok(!n.extras.includes('^BVSP'));
   assert.deepEqual(n.qtd, { PETR4: 10.5 }); assert.equal(n.req, 17); assert.equal(n.ibov, false);
@@ -119,8 +119,7 @@ test('rede simulada: token no cabeçalho, cache de 30 min, contador e Ibovespa',
   desloca = 31 * 60000; assert.equal(await M.atualizar(app), 3, 'depois de 30 minutos busca de novo'); assert.equal(app.state.cot.req, 6);
   // Gráfico: 1 consulta com range=3mo.
   await M.buscarSerie(app, 'PETR4'); assert.ok(pedidos.at(-1).url.endsWith('/quote/PETR4?range=3mo&interval=1d')); assert.equal(M.serieEmMemoria('PETR4').length, 3); assert.equal(app.state.cot.req, 7);
-  // Bloco da Visão geral em outro login (outra sessão): nada na memória dele, nenhuma consulta.
-  const antes = pedidos.length; assert.equal(M.blocoVisao(appFalso()), null); assert.equal(pedidos.length, antes);
+  assert.equal(pedidos.filter(p => p.url.includes('awesomeapi')).length, 0, 'as ações não buscam moedas: o relógio das moedas é outro');
 });
 
 test('rede simulada: sem token só os liberados; limite e token recusado param tudo', async t => {
@@ -143,4 +142,88 @@ test('rede simulada: sem token só os liberados; limite e token recusado param t
   // Sem internet: a mensagem é de rede (e o fallback com token no endereço é tentado uma vez).
   pedidos = fetchFalso(() => { throw new TypeError('Failed to fetch'); }); app = appFalso('mais-um-token', [{ id: 'y', name: 'VALE3', cls: 'acoes', ticker: 'VALE3', qty: 1, value: 1 }]); app.state.cot.ibov = false;
   await M.atualizar(app); assert.equal(M.erroEmMemoria('VALE3').tipo, 'rede'); assert.equal(app.state.cot.req, 0);
+});
+
+/* ---------- Moedas, PTAX e conversor ---------- */
+const TODAS = { USDBRL: MOEDAS.USDBRL, EURBRL: MOEDAS.EURBRL, GBPBRL: { bid: '7.1234', ask: '7.13', varBid: '0.02', pctChange: '0.28', high: '7.2', low: '7.05', timestamp: '1767115800' },
+  ARSBRL: { bid: '0.0041', ask: '0.0042', varBid: '-0.0001', pctChange: '-2.38', high: '0.0043', low: '0.0040', timestamp: '1767115800' }, JPYBRL: { bid: '0.03521', ask: '0.03525', varBid: '0', pctChange: '0', high: '0.0353', low: '0.0351', timestamp: '1767115800' },
+  CADBRL: { bid: '4.01', pctChange: '0.1', varBid: '0.004' }, CHFBRL: { bid: '6.4', pctChange: '0.2', varBid: '0.01', create_date: '2026-12-30 14:30:00' }, CNYBRL: { bid: '0.77', pctChange: '0', varBid: '0' }, AUDBRL: { bid: '3.55', pctChange: '-0.1', varBid: '-0.003' } };
+// Formato da API Olinda (PTAX/CotacaoMoedaPeriodo): dois dias completos e um dia só com boletins parciais.
+const PTAX = { value: [
+  { cotacaoCompra: 5.51, cotacaoVenda: 5.5106, dataHoraCotacao: '2026-12-28 10:04:28.123', tipoBoletim: 'Abertura' },
+  { cotacaoCompra: 5.52, cotacaoVenda: 5.5206, dataHoraCotacao: '2026-12-28 13:06:28.457', tipoBoletim: 'Fechamento' },
+  { cotacaoCompra: 5.58, cotacaoVenda: 5.5806, dataHoraCotacao: '2026-12-29 13:04:29.947', tipoBoletim: 'Fechamento' },
+  { cotacaoCompra: 5.57, cotacaoVenda: 5.5706, dataHoraCotacao: '2026-12-29 10:02:27.1', tipoBoletim: 'Abertura' },
+  { cotacaoCompra: 5.6, cotacaoVenda: 5.6006, dataHoraCotacao: '2026-12-30 11:03:30.5', tipoBoletim: 'Intermediário' },
+  { cotacaoCompra: 5.59, cotacaoVenda: 5.5906, dataHoraCotacao: '2026-12-30 10:03:30.5', tipoBoletim: 'Abertura' },
+  { cotacaoCompra: 'x', cotacaoVenda: null, dataHoraCotacao: 'ontem', tipoBoletim: 'Fechamento' }] };
+
+test('moedas: escolha guardada em cot.moedas, leitura das nove moedas e endereço único', () => {
+  assert.deepEqual(C.normaliza({ cot: { moedas: ['gbp', 'USD', 'USD', 'XYZ', 7, null] } }).cot.moedas, ['USD', 'GBP'], 'na ordem da tela, sem repetir, sem código estranho');
+  assert.deepEqual(C.normaliza({ cot: { moedas: [] } }).cot.moedas, ['USD', 'EUR'], 'vazia volta ao padrão'); assert.deepEqual(C.normaliza({ cot: { moedas: 'USD' } }).cot.moedas, ['USD', 'EUR']);
+  const velho = { token: 'tok-12345678', extras: ['VALE3'], fora: [], qtd: {}, mes: '2026-12', req: 3, ibov: false }; assert.deepEqual(C.normaliza({ cot: velho }).cot, { ...velho, moedas: ['USD', 'EUR'] }, 'cópia antiga continua igual');
+  assert.equal(C.urlMoedas(['EUR', 'USD', 'JPY']), 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,JPY-BRL');
+  const m = C.lerMoedas(TODAS); assert.deepEqual(Object.keys(m), Object.keys(C.MOEDAS)); perto(m.GBP.preco, 7.1234); perto(m.GBP.venda, 7.13); perto(m.ARS.varPct, -2.38); perto(m.JPY.preco, 0.03521);
+  assert.equal(m.CHF.hora, Date.parse('2026-12-30T14:30:00-03:00'), 'sem timestamp, usa create_date (Brasília)'); assert.equal(m.CAD.min, null);
+  assert.deepEqual(Object.keys(C.lerMoedas(TODAS, ['USD'])), ['USD']); assert.deepEqual(C.lerMoedas({ status: 404, code: 'CoinNotExists' }), {}); assert.deepEqual(C.lerMoedas(null), {});
+  assert.equal(C.casasFx(5.6), 4); assert.equal(C.casasFx(0.035), 6);
+  assert.ok(!C.PTAX_TEM.includes('ARS') && !C.PTAX_TEM.includes('CNY') && C.PTAX_TEM.every(k => C.MOEDAS[k]));
+});
+
+test('PTAX: endereço da Olinda, fechamento do último dia, parcial antes das 13h e variação', () => {
+  const u = C.urlPtax('USD', brt('2026-12-30', '12:00'));
+  assert.ok(u.startsWith('https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?'));
+  assert.ok(u.includes("%40moeda='USD'") && u.includes("%40dataInicial='12-20-2026'") && u.includes("%40dataFinalCotacao='12-30-2026'") && u.includes('%24format=json'), u);
+  const p = C.lerPtax(PTAX); assert.equal(p.data, '2026-12-30'); assert.equal(p.final, false, 'só boletins parciais hoje'); perto(p.venda, 5.6006, 1e-9); assert.equal(p.tipo, 'Intermediário');
+  assert.deepEqual(p.anterior, { data: '2026-12-29', venda: 5.5806 }); perto(p.varPct, (5.6006 / 5.5806 - 1) * 100);
+  const f = C.lerPtax({ value: PTAX.value.filter(r => !r.dataHoraCotacao.startsWith('2026-12-30')) }); assert.equal(f.data, '2026-12-29'); assert.ok(f.final); perto(f.compra, 5.58); assert.equal(f.anterior.data, '2026-12-28');
+  assert.equal(f.hora, Date.parse('2026-12-29T13:04:29.947-03:00'));
+  assert.equal(C.lerPtax({ value: [] }), null); assert.equal(C.lerPtax(null), null); assert.equal(C.lerPtax({ value: [PTAX.value[0]] }).anterior, null);
+});
+
+test('conversor: para reais e de reais, em centavos, sem taxa nada', () => {
+  assert.equal(C.converte(100, 5.6012), 560.12); assert.equal(C.converte(560.12, 5.6012, false), 100); assert.equal(C.converte(1000, 0.03521), 35.21);
+  assert.equal(C.converte(0, 5), 0); assert.equal(C.converte(10, 0), null); assert.equal(C.converte(-1, 5), null); assert.equal(C.converte(NaN, 5), null); assert.equal(C.converte('10', 5), null);
+});
+
+test('ritmo das moedas: 1 minuto, mais lento depois do teto do dia e no fim de semana; recuo e PTAX', () => {
+  const qua = brt('2026-12-30', '15:00');
+  assert.equal(C.intervaloFx(qua, 0), 60000); assert.equal(C.intervaloFx(qua, C.FX_TETO_DIA), 5 * 60000); assert.equal(C.intervaloFx(brt('2027-01-02', '15:00')), 30 * 60000, 'sábado'); assert.equal(C.intervaloFx(brt('2027-01-03', '23:00')), 30 * 60000, 'domingo');
+  assert.ok(C.cambioParado(brt('2027-01-02', '12:00'))); assert.ok(!C.cambioParado(brt('2027-01-04', '00:30')));
+  assert.equal(C.recuoFx(1, 429, '120'), 120000, 'Retry-After da fonte'); assert.equal(C.recuoFx(1, 429, '5'), 60000, 'no mínimo 1 minuto'); assert.equal(C.recuoFx(1, 429, '99999'), 3600e3, 'no máximo 1 hora');
+  assert.equal(C.recuoFx(1, 429), 5 * 60000); assert.equal(C.recuoFx(2, 429), 10 * 60000); assert.equal(C.recuoFx(9, 429), 30 * 60000, 'teto de 30 min');
+  assert.equal(C.recuoFx(1, 0), 60000); assert.equal(C.recuoFx(3, 500), 4 * 60000);
+  assert.equal(C.intervaloPtax(brt('2026-12-30', '10:30')), 15 * 60000); assert.equal(C.intervaloPtax(brt('2026-12-30', '13:45')), 3 * 3600e3); assert.equal(C.intervaloPtax(brt('2027-01-02', '11:00')), 3 * 3600e3);
+  const d = {}; assert.equal(C.contaDia(d, qua), 1); C.contaDia(d, qua); assert.equal(d.n, 2); assert.equal(C.contaDia(d, brt('2026-12-31', '09:00')), 1, 'virou o dia');
+  // Uso normal: tela aberta 15 minutos por dia = 15 consultas à AwesomeAPI; mesmo 8 horas seguidas ficam em 300 + 36 (depois do teto, a cada 5 min).
+  const dia8h = n => { let k = 0, t = 0; while (t < 8 * 3600e3) { t += C.intervaloFx(qua, k); k++; } return k; }; assert.ok(dia8h() <= C.FX_TETO_DIA + 40, String(dia8h()));
+});
+
+test('rede simulada das moedas: uma consulta para todas, PTAX ao lado, 1 minuto de cache, recuo em 429 e PTAX como reserva', async t => {
+  ambiente(); const M = await import('../js/cotacoes.js'), agora0 = brt('2026-12-30', '11:30'); let desloca = 0;
+  t.mock.method(Date, 'now', () => agora0 + desloca);
+  const olinda = url => url.includes('olinda.bcb.gov.br') ? ok(PTAX) : null;
+  let pedidos = fetchFalso(url => olinda(url) || (url.includes('awesomeapi') ? ok(TODAS) : padrao(url)));
+  const app = appFalso(''); app.state.cot.moedas = ['USD', 'EUR', 'ARS'];
+  assert.equal(await M.atualizarMoedas(app, { auto: true, cripto: true }), true); assert.equal(pedidos.filter(p => p.url.includes('coingecko')).length, 1, 'cripto só quando a tela Cotações pede');
+  const aw = () => pedidos.filter(p => p.url.includes('awesomeapi')), ol = () => pedidos.filter(p => p.url.includes('olinda'));
+  assert.deepEqual(aw().map(p => p.url), ['https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,ARS-BRL'], 'sem token, uma consulta para as três');
+  assert.equal(ol().length, 2, 'PTAX do dólar e do euro; o peso argentino não tem'); assert.ok(ol().some(p => p.url.includes("'EUR'")));
+  assert.equal(pedidos.filter(p => p.url.includes('brapi')).length, 0, 'moedas não gastam consultas da brapi');
+  const fx = M.fxEmMemoria(); perto(fx.USD.preco, 5.6012); perto(fx.ARS.preco, 0.0041); assert.ok(!fx.USD.ptax); perto(M.ptaxEmMemoria('USD').venda, 5.6006);
+  assert.equal(M.estadoMoedas().n, 1, 'conta no dia');
+  desloca = 30000; await M.atualizarMoedas(app, { auto: true }); assert.equal(aw().length, 1, 'dentro do minuto de cache não pede de novo');
+  await M.atualizarMoedas(app, { forcar: true }); assert.equal(aw().length, 1, 'nem pelo botão');
+  desloca = 61000; await M.atualizarMoedas(app, { auto: true }); assert.equal(aw().length, 2, 'depois de 1 minuto pede'); assert.equal(ol().length, 2, 'PTAX só a cada 15 minutos na janela');
+  desloca = 16 * 60000; await M.atualizarMoedas(app, { auto: true }); assert.equal(ol().length, 4, 'PTAX renovada');
+  // 429 com Retry-After: espera o que a fonte pediu, inclusive no botão.
+  pedidos = fetchFalso(url => olinda(url) || (url.includes('awesomeapi') ? { status: 429, body: { status: 429, message: 'limite' }, headers: { 'retry-after': '180' } } : padrao(url)));
+  desloca = 18 * 60000; await M.atualizarMoedas(app, { auto: true }); assert.equal(aw().length, 1); const e = M.estadoMoedas(); assert.equal(e.erro, 'limite'); assert.equal(e.prox, agora0 + desloca + 180000);
+  desloca += 61000; await M.atualizarMoedas(app, { auto: true }); await M.atualizarMoedas(app, { forcar: true }); assert.equal(aw().length, 1, 'respeita o recuo');
+  perto(M.fxEmMemoria().USD.preco, 5.6012, 1e-9); // continua mostrando a última que veio
+  desloca += 120000; await M.atualizarMoedas(app, { auto: true }); assert.equal(aw().length, 2, 'depois do recuo tenta de novo'); assert.equal(M.estadoMoedas().falhas, 2);
+  // AwesomeAPI fora do ar num login novo: vale a PTAX.
+  pedidos = fetchFalso(url => olinda(url) || (url.includes('awesomeapi') ? { status: 503, body: null } : padrao(url)));
+  const novo = appFalso(''); await M.atualizarMoedas(novo, { auto: true }); const r = M.fxEmMemoria();
+  assert.ok(r.USD.ptax && r.EUR.ptax); perto(r.USD.preco, 5.6006); assert.equal(r.ARS, undefined, 'sem PTAX do peso'); assert.equal(M.estadoMoedas().erro, 'servidor'); assert.equal(M.estadoMoedas().prox, agora0 + desloca + 60000);
 });

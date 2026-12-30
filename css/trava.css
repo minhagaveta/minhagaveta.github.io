@@ -26,3 +26,4 @@
 .trava-lista li{line-height:1.45}
 .trava-duas{align-items:start}
 @media print{.trancada{display:none}}
+dialog.sessao-aviso[open]{display:grid;gap:14px}dialog.sessao-aviso h2{margin:0}dialog.sessao-aviso p{margin:0}.sessao-conta{font-variant-numeric:tabular-nums}

@@ -111,3 +111,9 @@ test('savePersonal grava o cofre pessoal com um grupo aberto', async () => {
   s.personal.trava = T.normaliza({ trava: { minutos: 0 } }).trava; await s.savePersonal();
   const s2 = new Session(b); await s2.signIn(E, PW); assert.equal(s2.personal.trava.minutos, 0);
 });
+
+test('PRF no cadastro: só confirma com enabled true ou com a saída; o resto fica para conferir no primeiro pedido', () => {
+  assert.equal(T.prfNoCadastro({ prf: { enabled: true } }), true);
+  assert.equal(T.prfNoCadastro({ prf: { results: { first: new Uint8Array(32) } } }), true);
+  for (const r of [{ prf: { enabled: false } }, { prf: {} }, {}, undefined, null, { credProps: { rk: true } }]) assert.equal(T.prfNoCadastro(r), null, JSON.stringify(r));
+});

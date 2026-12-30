@@ -11,7 +11,8 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [];
   const c = await br.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p = await c.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
-  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
+  await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
+  await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
   await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
 
   // Autenticador do aparelho simulado: digital confirmada sempre, com a extensão PRF.
@@ -91,9 +92,9 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   await vis('hidden'); await p.evaluate(() => { window.__agora ||= Date.now; Date.now = () => window.__agora() + 120000; }); await vis('visible');
   ok(await trancada(), 'com 1 minuto, voltar depois de 2 minutos tranca');
   await p.evaluate(() => { Date.now = window.__agora; }); await digitaPin(PIN);
-  // 10 minutos sem uso: tranca de vez (senha completa), mesmo com a trava rápida
-  await vis('hidden'); await p.evaluate(() => { window.__agora ||= Date.now; Date.now = () => window.__agora() + 11 * 60000; }); await vis('visible'); await p.waitForTimeout(500);
-  ok(await p.getByLabel('Senha', { exact: true }).isVisible(), 'inatividade de 10 minutos continua pedindo a senha');
+  // 45 minutos depois de entrar: sai da conta (senha completa), mesmo com a trava rápida
+  await vis('hidden'); await p.evaluate(() => { window.__agora ||= Date.now; Date.now = () => window.__agora() + 46 * 60000; }); await vis('visible'); await p.waitForTimeout(500);
+  ok(await p.getByLabel('Senha', { exact: true }).isVisible(), 'depois dos 45 minutos da sessão pede a senha');
   await p.evaluate(() => { Date.now = window.__agora; });
   await entrar();
 
@@ -113,7 +114,11 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
     ok(pac && Object.keys(pac).sort().join() === 'credId,ct,iv,sal,v', 'no aparelho ficam só texto cifrado, id da credencial e sal');
     ok(!(await ls()).includes('teste@exemplo') && !(await ls()).includes(PW), 'e-mail e senha não aparecem no armazenamento');
     await p.screenshot({ path: path.join(shots, `5-entrada-ligada${cel}.png`), fullPage: true });
-    await p.reload(); await p.waitForTimeout(500);
+    // Recarregar dentro dos 45 minutos reabre direto (com a trava ligada, trancada); fechar o app (sessionStorage vazio) pede a entrada.
+    await p.reload(); await p.waitForTimeout(800); ok(await trancada() && await semDados(), 'recarregar com a trava ligada reabre trancada');
+    await digitaPin('111222'); await p.reload(); await p.waitForTimeout(800); await digitaPin('111223'); ok(await p.getByText('Restam 3 tentativas').isVisible(), 'recarregar não zera as tentativas do PIN');
+    await digitaPin(PIN); ok(!await trancada() && await p.locator('main h1').innerText() === 'Trava com digital', 'PIN certo volta para a mesma tela depois de recarregar');
+    await p.evaluate(() => sessionStorage.clear()); await p.reload(); await p.waitForTimeout(500);
     ok(await p.getByRole('button', { name: 'Entrar com a digital' }).isVisible() && await p.getByRole('button', { name: 'Usar a senha' }).isVisible() && await p.getByLabel('Senha', { exact: true }).isVisible(), 'entrada mostra a digital e a senha');
     await p.screenshot({ path: path.join(shots, `6-entrada${cel}.png`) });
     await p.getByRole('button', { name: 'Entrar com a digital' }).click(); await p.waitForTimeout(1200);
@@ -121,7 +126,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
 
     // 11. Compartilhado antes do login + digital: o texto chega na tela colar.
     const sms = 'Nubank: Compra de R$ 45,90 APROVADA em PADARIA PAO QUENTE para o cartão com final 4321.';
-    await p.goto(url + '?compartilhado=1&text=' + encodeURIComponent(sms)); await p.waitForTimeout(500);
+    await p.evaluate(() => sessionStorage.clear()); await p.goto(url + '?compartilhado=1&text=' + encodeURIComponent(sms)); await p.waitForTimeout(500);
     await p.getByRole('button', { name: 'Entrar com a digital' }).click(); await p.waitForTimeout(1200);
     ok(await p.evaluate(() => location.hash) === '#colar' && (await p.locator('#colar-texto').inputValue()).includes('PADARIA'), 'compartilhar antes do login funciona com a digital');
 

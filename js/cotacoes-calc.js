@@ -1,4 +1,4 @@
-// Cotações: leitura das respostas da brapi, AwesomeAPI e CoinGecko, horário do pregão, limite mensal e valor da posição. Puro (sem DOM), testável no Node.
+// Cotações: leitura das respostas da brapi, AwesomeAPI, PTAX do Banco Central e CoinGecko, conversor de moedas, ritmo da atualização ao vivo, horário do pregão, limite mensal e valor da posição. Puro (sem DOM), testável no Node.
 
 export const LIVRES = ['PETR4', 'MGLU3', 'VALE3', 'ITUB4']; // a brapi responde estes sem token
 export const IBOV = '^BVSP', MAX_EXTRAS = 30, INTERVALO_MS = 30 * 60000, INTERVALO_FX_MS = 10 * 60000, AVISO_REQ = 800, LIMITE_REQ = 1000;
@@ -19,12 +19,91 @@ export function tickerOk(v) {
 /** Token da brapi: letras, números e poucos sinais. Inválido: ''. */
 export const tokenOk = v => { const t = String(v ?? '').trim(); return /^[A-Za-z0-9_.-]{8,200}$/.test(t) ? t : ''; };
 
-/** Valida a chave `cot` do cofre: { token, extras, fora, qtd, mes, req, ibov }. */
+/** Valida a chave `cot` do cofre: { token, extras, fora, qtd, mes, req, ibov, moedas }. `moedas`: códigos acompanhados (ao menos um; padrão dólar e euro). */
 export function normaliza(o) {
   const c = obj(obj(o).cot), lista = (v, n) => [...new Set((Array.isArray(v) ? v : []).map(tickerOk).filter(t => t && t !== IBOV))].slice(0, n);
   const qtd = Object.fromEntries(Object.entries(obj(c.qtd)).map(([k, v]) => [tickerOk(k), num(v)]).filter(([k, v]) => k && k !== IBOV && v > 0 && v < 1e12).slice(0, 80).map(([k, v]) => [k, Math.round(v * 1e6) / 1e6]));
-  return { cot: { token: tokenOk(c.token), extras: lista(c.extras, MAX_EXTRAS), fora: lista(c.fora, 80), qtd, mes: /^\d{4}-\d{2}$/.test(c.mes) ? c.mes : '', req: Number.isInteger(c.req) && c.req >= 0 && c.req <= 1e6 ? c.req : 0, ibov: c.ibov !== false } };
+  return { cot: { token: tokenOk(c.token), extras: lista(c.extras, MAX_EXTRAS), fora: lista(c.fora, 80), qtd, mes: /^\d{4}-\d{2}$/.test(c.mes) ? c.mes : '', req: Number.isInteger(c.req) && c.req >= 0 && c.req <= 1e6 ? c.req : 0, ibov: c.ibov !== false, moedas: moedasOk(c.moedas) } };
 }
+
+/* ---------- Moedas ---------- */
+/** Moedas que a tela oferece: código → [nome, símbolo]. A ordem é a da tela. */
+export const MOEDAS = { USD: ['Dólar americano', 'US$'], EUR: ['Euro', '€'], GBP: ['Libra esterlina', '£'], ARS: ['Peso argentino', 'ARS'], JPY: ['Iene japonês', '¥'], CAD: ['Dólar canadense', 'C$'], CHF: ['Franco suíço', 'CHF'], CNY: ['Yuan chinês', 'CN¥'], AUD: ['Dólar australiano', 'A$'] };
+export const MOEDAS_PADRAO = ['USD', 'EUR'];
+/** Moedas com PTAX no Banco Central (o peso argentino e o yuan não têm boletim PTAX). */
+export const PTAX_TEM = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'CHF', 'AUD'];
+/** Lista de códigos válida, sem repetir, na ordem de MOEDAS; vazia ou inválida volta ao padrão. */
+export function moedasOk(v) {
+  const l = Array.isArray(v) ? new Set(v.map(x => String(x ?? '').toUpperCase())) : null;
+  const ok = l ? Object.keys(MOEDAS).filter(k => l.has(k)) : [];
+  return ok.length ? ok : [...MOEDAS_PADRAO];
+}
+/** Endereço da AwesomeAPI com todas as moedas numa consulta só. */
+export const urlMoedas = cods => 'https://economia.awesomeapi.com.br/json/last/' + moedasOk(cods).map(k => k + '-BRL').join(',');
+const horaBR = s => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)/.exec(String(s ?? '')); if (!m) return null; const t = Date.parse(`${m[1]}T${m[2]}-03:00`); return Number.isFinite(t) ? t : null; };
+/** AwesomeAPI /json/last/USD-BRL,EUR-BRL,...: { USD: { preco, venda, varR, varPct, min, max, hora }, ... }. Os números vêm como texto. */
+export function lerMoedas(j, cods = Object.keys(MOEDAS)) {
+  const out = {};
+  for (const cod of cods) {
+    if (!MOEDAS[cod]) continue;
+    const d = obj(obj(j)[cod + 'BRL']), preco = pos(d.bid); if (preco == null) continue;
+    const ts = num(d.timestamp);
+    out[cod] = { preco, venda: pos(d.ask), varR: num(d.varBid), varPct: num(d.pctChange), min: pos(d.low), max: pos(d.high), hora: ts ? hora(ts) : horaBR(d.create_date) };
+  }
+  return out;
+}
+const mdY = iso => `${iso.slice(5, 7)}-${iso.slice(8, 10)}-${iso.slice(0, 4)}`;
+/** PTAX dos últimos 10 dias de uma moeda (API Olinda do Banco Central; datas no formato MM-DD-AAAA). */
+export function urlPtax(cod, agora) {
+  const fim = brasilia(agora).data, ini = brasilia(agora - 10 * 864e5).data;
+  return 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)'
+    + `?%40moeda='${encodeURIComponent(cod)}'&%40dataInicial='${mdY(ini)}'&%40dataFinalCotacao='${mdY(fim)}'&%24format=json&%24select=cotacaoCompra,cotacaoVenda,dataHoraCotacao,tipoBoletim`;
+}
+const fechamento = l => l.find(r => /^fechamento/i.test(r.tipo) && !/interbanc/i.test(r.tipo)) || null;
+/**
+ * Lê a resposta da PTAX: { data, compra, venda, hora, final, tipo, anterior: { data, venda } | null, varPct } ou null.
+ * Vale o boletim de fechamento do dia mais recente; antes dele (das 10h às 13h), o último boletim parcial.
+ */
+export function lerPtax(j) {
+  const l = (Array.isArray(j?.value) ? j.value : []).map(r => ({ compra: pos(r?.cotacaoCompra), venda: pos(r?.cotacaoVenda), hora: horaBR(r?.dataHoraCotacao), tipo: String(r?.tipoBoletim ?? '').slice(0, 40) }))
+    .filter(r => r.venda && r.compra && r.hora).sort((a, b) => a.hora - b.hora);
+  if (!l.length) return null;
+  const dias = new Map(); for (const r of l) { const d = brasilia(r.hora).data; if (!dias.has(d)) dias.set(d, []); dias.get(d).push(r); }
+  const ordem = [...dias.keys()].sort(), ult = ordem.at(-1), fim = fechamento(dias.get(ult)), r = fim || dias.get(ult).at(-1);
+  const antes = ordem.slice(0, -1).reverse().map(d => [d, fechamento(dias.get(d))]).find(([, f]) => f);
+  const anterior = antes ? { data: antes[0], venda: antes[1].venda } : null;
+  return { data: ult, compra: r.compra, venda: r.venda, hora: r.hora, final: !!fim, tipo: r.tipo, anterior, varPct: anterior ? (r.venda / anterior.venda - 1) * 100 : null };
+}
+/** Converte com a taxa (reais por 1 unidade): para reais ou de reais. Arredonda em centavos. null se faltar algo. */
+export function converte(valor, taxa, paraReais = true) {
+  if (!(taxa > 0) || typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) return null;
+  return Math.round((paraReais ? valor * taxa : valor / taxa) * 100) / 100;
+}
+/** Casas decimais para mostrar uma cotação: 4 nas moedas fortes, 6 nas que valem centavos (iene, peso). */
+export const casasFx = v => v >= 0.1 ? 4 : 6;
+
+/* ---------- Atualização ao vivo das moedas ---------- */
+// A AwesomeAPI guarda a resposta sem chave por 1 minuto: pedir antes disso devolve o mesmo número.
+export const FX_VIVO_MS = 60000, FX_LENTO_MS = 5 * 60000, FX_FDS_MS = 30 * 60000, FX_TETO_DIA = 300, FX_RECUO_MAX = 30 * 60000;
+export const PTAX_JANELA_MS = 15 * 60000, PTAX_FORA_MS = 3 * 3600e3;
+/** Câmbio parado: sábado e domingo (o comercial não negocia; a cotação fica a de sexta). */
+export const cambioParado = ms => { const s = brasilia(ms).sem; return s === 0 || s === 6; };
+/** Intervalo da atualização automática: 1 min; 5 min depois de FX_TETO_DIA consultas no dia; 30 min no fim de semana. */
+export const intervaloFx = (agora, nDia = 0) => cambioParado(agora) ? FX_FDS_MS : nDia >= FX_TETO_DIA ? FX_LENTO_MS : FX_VIVO_MS;
+/**
+ * Espera depois de uma falha (falhas = quantas seguidas, a partir de 1). 429 com Retry-After: o que a fonte pediu (de 1 min a 1 h);
+ * 429 sem cabeçalho começa em 5 min; outras falhas em 1 min; dobra a cada falha, até 30 min.
+ */
+export function recuoFx(falhas, status, retryAfter) {
+  const s = Number(retryAfter);
+  if (status === 429 && Number.isFinite(s) && s > 0) return Math.min(Math.max(s * 1000, FX_VIVO_MS), 3600e3);
+  const base = status === 429 ? FX_LENTO_MS : FX_VIVO_MS;
+  return Math.min(base * 2 ** Math.max(0, Math.min(10, (falhas || 1) - 1)), FX_RECUO_MAX);
+}
+/** A PTAX sai em quatro janelas (10h, 11h, 12h e 13h, Circular BCB 3.506): de 10h a 13h40 dos dias úteis confere a cada 15 min; fora disso, a cada 3 h. */
+export function intervaloPtax(agora) { const b = brasilia(agora); return b.sem >= 1 && b.sem <= 5 && b.min >= 600 && b.min <= 820 ? PTAX_JANELA_MS : PTAX_FORA_MS; }
+/** Conta uma consulta automática no dia (muda `s`: { dia, n }). Devolve o total do dia. */
+export function contaDia(s, agora) { const d = brasilia(agora).data; if (s.dia !== d) { s.dia = d; s.n = 0; } return ++s.n; }
 
 /* ---------- Lista acompanhada ---------- */
 /** Ativos acompanhados: os da carteira com ticker (menos os tirados) e os adicionados. [{ ticker, nome, origem, qtdCarteira, ativos }] */
@@ -78,16 +157,6 @@ export function erroBrapi(status, ticker, { token, retryAfter } = {}) {
   return { tipo: 'servidor', msg: 'A brapi está com problema agora. As últimas cotações continuam na tela; tente de novo mais tarde.' };
 }
 
-/** AwesomeAPI /json/last/USD-BRL,EUR-BRL: { USD: { preco, varR, varPct, min, max, hora }, EUR: ... }. Os números vêm como texto. */
-export function lerMoedas(j) {
-  const out = {};
-  for (const [k, cod] of [['USDBRL', 'USD'], ['EURBRL', 'EUR']]) {
-    const d = obj(obj(j)[k]), preco = pos(d.bid); if (preco == null) continue;
-    const ts = num(d.timestamp);
-    out[cod] = { preco, varR: num(d.varBid), varPct: num(d.pctChange), min: pos(d.low), max: pos(d.high), hora: ts ? hora(ts) : null };
-  }
-  return out;
-}
 /** CoinGecko /simple/price com brl: { BTC: { preco, varPct, hora }, ETH: ... }. */
 export function lerCripto(j) {
   const out = {};

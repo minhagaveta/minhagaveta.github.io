@@ -13,8 +13,10 @@ const juntaGrupos = (atual = [], novo = []) => [...atual, ...novo.filter(g => !a
 const K_CRED = 'prumo.trava.cred', K_DIG = 'prumo.digital', URL64 = /^[A-Za-z0-9_-]{16,1400}$/, B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const lerLocal = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 export const Digital = {
-  cred() { const c = lerLocal(K_CRED); return c && URL64.test(c.id) ? { id: c.id, prf: c.prf === true } : null; },
-  gravaCred(id, prf) { localStorage.setItem(K_CRED, JSON.stringify({ id, prf: !!prf })); },
+  /** prf: true (o aparelho devolve a chave), false (não devolve) ou null (ainda não sabemos: confere no primeiro pedido da digital).
+   *  v: 2 para o cadastro como chave de acesso (residentKey 'required'), que no Android vai para o Gerenciador de Senhas do Google. */
+  cred() { const c = lerLocal(K_CRED); return c && URL64.test(c.id) ? { id: c.id, prf: c.prf === true ? true : c.prf === false ? false : null, v: c.v === 2 ? 2 : 1 } : null; },
+  gravaCred(id, prf, v = 2) { localStorage.setItem(K_CRED, JSON.stringify({ id, prf: prf === true ? true : prf === false ? false : null, v })); },
   pacote() { const d = lerLocal(K_DIG); return d && d.v === 1 && URL64.test(d.credId) && B64.test(d.sal) && B64.test(d.iv) && B64.test(d.ct) ? d : null; },
   gravaPacote(d) { localStorage.setItem(K_DIG, JSON.stringify({ v: 1, credId: d.credId, sal: d.sal, iv: d.iv, ct: d.ct })); },
   /** Esquece só o atalho de entrar com a digital (por exemplo, depois de trocar a senha). */
@@ -26,13 +28,16 @@ export const Digital = {
 const vencida = () => Object.assign(new Error('A senha ou a chave de recuperação mudou desde que você ligou a digital neste aparelho. Entre com a senha e ligue a digital de novo em Trava com digital.'), { vencida: true });
 
 /**
- * Cofre aberto: chave e dados existem só na memória desta aba.
+ * Cofre aberto: chave e dados abertos existem só na memória desta aba. Para continuar conectado ao recarregar, o app guarda um
+ * pacote cifrado por uma chave não exportável (js/retomada.js), que vale por 45 minutos e some ao fechar a aba.
  * Além do cofre pessoal, a pessoa pode abrir grupos de finanças compartilhadas. Cada grupo tem um cofre
  * próprio, cifrado com a chave do grupo, que fica guardada dentro do cofre pessoal de cada membro.
  */
 export class Session {
-  #dek; #env; #rev; #queue = Promise.resolve(); #personal = null; #groups = new Map(); #todo = new Set();
+  #dek; #env; #rev; #queue = Promise.resolve(); #personal = null; #groups = new Map(); #todo = new Set(); #mat = null;
   pending = 0; dirty = false; active = ''; onStatus = () => {}; onConflict = () => {};
+  /** Chamado quando a senha ou a chave de recuperação muda: o app apaga o pacote de retomada da sessão. */
+  onChaveMudou = () => {};
   constructor(backend) { this.backend = backend; }
   #id() { return this.backend.uid; }
 
@@ -49,15 +54,16 @@ export class Session {
   async signUp(email, password) {
     const k = await C.deriveFromPassword(email, password);
     const { session } = await this.backend.signUp(email, k.auth);
-    return session ? this.#create(email, k.kek) : { confirmEmail: true };
+    return session ? this.#create(email, k.kek, k.auth) : { confirmEmail: true };
   }
   async signIn(email, password) {
     const k = await C.deriveFromPassword(email, password);
     await this.backend.signIn(email, k.auth);
     const rec = await this.backend.load();
-    if (!rec) return this.#create(email, k.kek);           // primeiro acesso após confirmar o e-mail
-    this.#dek = await C.unlockWithPassword(rec.payload, this.#id(), k.kek);
-    await this.#adopt(rec, email); return {};
+    if (!rec) return this.#create(email, k.kek, k.auth);   // primeiro acesso após confirmar o e-mail
+    const raw = await C.rawWithPassword(rec.payload, this.#id(), k.kek), raw64 = C.b64(raw); raw.fill(0);
+    this.#dek = await C.importDek(raw64);
+    await this.#adopt(rec, email); await this.#material(raw64, k.auth); return {};
   }
   /** Entra com o pacote que a digital abriu (ver Digital). Confere se a senha e a chave de recuperação ainda são as mesmas. */
   async signInDevice(p) {
@@ -66,8 +72,12 @@ export class Session {
     catch (e) { if (!this.backend.remote || e.status === 400) throw vencida(); throw e; }
     const rec = await this.backend.load();
     if (!rec || (p.uid && p.uid !== this.#id()) || await C.envTag(rec.payload) !== p.tag) { await this.backend.signOut(); throw vencida(); }
-    this.#dek = await C.importDek(p.dek); await this.#adopt(rec, p.email); return {};
+    this.#dek = await C.importDek(p.dek); await this.#adopt(rec, p.email); await this.#material(p.dek, p.auth); return {};
   }
+  /** Guarda (só na memória, até o app pedir) o pacote para reabrir esta sessão ao recarregar a página. Mesmo formato do pacote da digital. */
+  async #material(raw64, auth) { this.#mat = { v: 1, email: this.email, uid: this.#id(), auth: this.backend.remote ? auth || '' : '', dek: raw64, tag: await C.envTag(this.#env) }; }
+  /** Entrega o pacote uma vez e o esquece. O app cifra na hora com a chave da sessão (js/retomada.js). */
+  pacoteSessao() { const m = this.#mat; this.#mat = null; return m; }
   /** Pacote para entrar com a digital neste aparelho. Pede a senha de novo, porque é ela que libera a chave do cofre. */
   async devicePack(password) {
     await this.#queue;
@@ -76,13 +86,13 @@ export class Session {
     try { return { v: 1, email: this.email, uid: this.#id(), auth: this.backend.remote ? k.auth : '', dek: C.b64(raw), tag: await C.envTag(this.#env) }; }
     finally { raw.fill(0); }
   }
-  async #create(email, kek) {
+  async #create(email, kek, auth) {
     const recoveryKey = C.newRecoveryKey();
-    const { env, dek } = await C.createEnvelope(this.#id(), kek, recoveryKey);
+    const { env, dek, raw64 } = await C.createEnvelope(this.#id(), kek, recoveryKey);
     this.#dek = dek; this.#env = env; this.email = C.normEmail(email); this.#personal = emptyState();
     this.#personal.consent = { version: '2026-12', date: new Date().toISOString() };
     this.#rev = await this.backend.create({ ...env, data: await C.sealState(dek, this.#id(), this.#personal) });
-    return { recoveryKey };
+    await this.#material(raw64, auth); return { recoveryKey };
   }
   async #adopt(rec, email) {
     const { data, ...env } = rec.payload; this.#env = env; this.#rev = rec.rev; this.email = C.normEmail(email);
@@ -175,7 +185,7 @@ export class Session {
     await this.#queue;
     const old = await C.deriveFromPassword(this.email, current), nw = await C.deriveFromPassword(this.email, next);
     let r; try { r = await C.rewrap(this.#env, this.#id(), { kek: old.kek }, nw.kek); } catch { throw new Error('A senha atual não confere.'); }
-    await this.#commitPassword(r, nw.auth); Digital.apagaPacote();
+    await this.#commitPassword(r, nw.auth); Digital.apagaPacote(); this.#mat = null; this.onChaveMudou();
   }
   async #commitPassword({ env, dek }, auth) {
     this.#dek = dek; await this.#write(env);              // aceita a senha antiga e a nova até o servidor confirmar
@@ -186,7 +196,7 @@ export class Session {
     await this.#queue;
     const k = await C.deriveFromPassword(this.email, password), key = C.newRecoveryKey();
     let r; try { r = await C.rewrap(this.#env, this.#id(), { kek: k.kek }, null, key); } catch { throw new Error('A senha não confere.'); }
-    await this.#write(r.env); Digital.apagaPacote(); return key;
+    await this.#write(r.env); Digital.apagaPacote(); this.#mat = null; this.onChaveMudou(); return key;
   }
   /** Exige uma sessão já aberta pelo link do e-mail (nuvem) ou um cofre local. */
   async recover(email, recoveryKey, next) {
@@ -194,7 +204,8 @@ export class Session {
     const rec = await this.backend.load(); if (!rec) throw new Error('Esta conta ainda não tem dados. Entre com a nova senha.');
     const nw = await C.deriveFromPassword(email, next), r = await C.rewrap(rec.payload, this.#id(), { recovery: recoveryKey }, nw.kek);
     this.#dek = r.dek; await this.#adopt(rec, email);
-    const { data, ...env } = r.env; await this.#commitPassword({ env, dek: r.dek }, nw.auth); Digital.apagaPacote();
+    const { data, ...env } = r.env; await this.#commitPassword({ env, dek: r.dek }, nw.auth); Digital.apagaPacote(); this.onChaveMudou();
+    await this.#material(r.raw64, nw.auth); // entrou de novo, já com a senha nova
   }
   /** Cópia do cofre pessoal como ele está agora, cifrada como no servidor. Não precisa da senha. */
   async vaultCopy() {
@@ -204,5 +215,5 @@ export class Session {
   /** Estado pessoal (para guardar marcações que valem para a conta, como a cópia no Drive). */
   get personal() { return this.#personal; }
   async checkPassword(password) { const k = await C.deriveFromPassword(this.email, password); try { await C.unlockWithPassword(this.#env, this.#id(), k.kek); } catch { throw new Error('A senha não confere.'); } }
-  async lock() { await this.#queue; this.#dek = null; this.#env = null; this.#personal = null; this.#groups.clear(); this.#todo.clear(); this.active = ''; await this.backend.signOut(); }
+  async lock() { await this.#queue; this.#mat = null; this.#dek = null; this.#env = null; this.#personal = null; this.#groups.clear(); this.#todo.clear(); this.active = ''; await this.backend.signOut(); }
 }

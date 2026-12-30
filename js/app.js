@@ -1,13 +1,13 @@
 import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
 import { h, toast, campo, icone, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
-import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js';
+import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
-let s = null, status = '', timer, retry, voltando = false, ultimoUso = 0; const rolagem = {};
+let s = null, status = '', timer, retry, voltando = false; const rolagem = {};
 let trancada = false, foraDesde = 0, graca = 0, pausada = 0, foraTimer; // trava rápida da tela (a chave do cofre continua na memória)
-export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair, trancar: () => trancar(), pausaTrava: () => { pausada++; let feito = false; return () => { if (!feito) { feito = true; pausada = Math.max(0, pausada - 1); } }; }, get trancada() { return trancada; } };
+export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair, trancar: () => trancar(), get sessaoAte() { return expira; }, pausaTrava: () => { pausada++; let feito = false; return () => { if (!feito) { feito = true; pausada = Math.max(0, pausada - 1); } }; }, get trancada() { return trancada; } };
 
 /* ---------- Mapa de navegação (js/navegacao.js): 5 áreas + Conta. O menu abre a tela de entrada (hub) de cada área; dentro de uma tela, a migalha volta para ela. ---------- */
 const entrada = id => TELAS[id] || HUBS[id];
@@ -62,7 +62,7 @@ function perfil() {
       h('div', { class: 'perfil-lista' }, cartoes(a).map(k => item(k.tela, k.nome, a.ic, fecha))))),
     seletorTema(),
     h('div', { class: 'linha perfil-acoes' }, travaLigada() && h('button', { type: 'button', class: 'bt', onclick: () => { fecha(); trancar(); } }, icone('cadeado'), 'Trancar a tela'), h('button', { type: 'button', class: 'bt', onclick: () => { fecha(); sairPedido(); } }, backend.remote ? 'Sair da conta' : 'Trancar o cofre')),
-    s.email && h('p', { class: 'mudo peq' }, s.email)]);
+    s.email && h('p', { class: 'mudo peq' }, s.email), expira > 0 && h('p', { class: 'mudo peq sessao-ate' }, ateTexto())]);
 }
 const statusClasse = () => status === 'Salvando…' ? 'salvando' : status === 'Não foi salvo' ? 'erro' : '';
 function mostraStatus() { const el = document.getElementById('status'); if (el) el.textContent = status; const p = document.querySelector('.status-lado'); if (p) p.className = 'status-lado ' + statusClasse(); const t = document.getElementById('status-topo'); if (t) { t.className = 'status-topo ' + statusClasse(); t.lastChild.textContent = status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'; } }
@@ -103,7 +103,7 @@ function tela() {
     h('footer', null, linkArea(AREAS[5]),
       h('div', { class: 'lado-status' }, h('span', { class: 'status-lado ' + statusClasse() }, h('i', { 'aria-hidden': 'true' }), h('span', { id: 'status' }, status)), botaoTema()),
       h('div', { class: 'lado-acoes' }, travaLigada() && h('button', { type: 'button', id: 'trancar-tela', onclick: () => trancar() }, icone('cadeado'), 'Trancar a tela'), h('button', { type: 'button', onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')),
-      h('span', { class: 'lado-email' }, s.email)));
+      h('span', { class: 'lado-email' }, s.email), expira > 0 && h('span', { class: 'lado-email sessao-ate' }, ateTexto())));
   const [titulo, fn] = entrada(id), main = h('main', { tabindex: -1, class: same ? '' : 'entra' }), miolo = h('div', { class: 'miolo' });
   miolo.append(...[fn(app, titulo)].flat().filter(x => x != null && x !== false));
   main.append(cabecalho(id, area, miolo), miolo);
@@ -140,33 +140,66 @@ function botaoDuvidas(id) {
 }
 /** Troca entre as finanças pessoais e as de um grupo compartilhado. */
 async function trocaEspaco(id) {
-  try { await s.switchTo(id); app.mes = app.filtro = app.periodo = ''; app.params = {}; root.classList.remove('aberto'); if (history.state?.menu) history.replaceState(null, ''); tela(); toast(`Você está em: ${s.spaceName}.`); }
+  try { await s.switchTo(id); Ret.atualizar({ espaco: s.active }).catch(() => {}); app.mes = app.filtro = app.periodo = ''; app.params = {}; root.classList.remove('aberto'); if (history.state?.menu) history.replaceState(null, ''); tela(); toast(`Você está em: ${s.spaceName}.`); }
   catch (x) { toast(x.message, true); tela(); }
 }
 app.trocaEspaco = trocaEspaco;
 async function sairPedido() { if (s?.unsaved && !await confirmar('Há uma alteração sem salvar', 'A última alteração ainda não foi gravada. Se sair agora, ela se perde.', 'Sair mesmo assim')) return; sair(); }
-async function sair(msg) { Drive.esquecer(); clearTimeout(timer); clearTimeout(retry); clearTimeout(foraTimer); trancada = false; foraDesde = 0; const x = s; s = null; document.querySelectorAll('dialog').forEach(d => d.close()); root.replaceChildren(); history.replaceState(null, '', location.pathname); app.params = {}; app.mes = app.filtro = app.periodo = ''; await x?.lock(); acesso('entrar'); if (msg) toast(msg); }
-/** Tranca por inatividade, mas nunca com alteração sem gravar: tenta gravar de novo e adia um minuto. Com a tela trancada, tocar na tela não conta como uso. */
-function vigia() { if (trancada) return; clearTimeout(timer); if (s?.state) { ultimoUso = Date.now(); timer = setTimeout(inativo, LOCK_MINUTES * 60000); } }
-function inativo() {
-  if (!s?.state) return;
-  if (!s.unsaved) return sair('Tranquei o app por inatividade.');
-  s.save(); timer = setTimeout(inativo, 60000);
-  toast('Não tranquei o app porque há uma alteração sem salvar. Estou tentando gravar de novo.', true);
+async function sair(msg) { Drive.esquecer(); clearTimeout(timer); clearTimeout(retry); clearTimeout(foraTimer); fechaAviso(); expira = 0; trancada = false; foraDesde = 0; const x = s; s = null; await Ret.apagar().catch(() => {}); document.querySelectorAll('dialog').forEach(d => d.close()); root.replaceChildren(); history.replaceState(null, '', location.pathname); app.params = {}; app.mes = app.filtro = app.periodo = ''; await x?.lock(); acesso('entrar'); if (msg) toast(msg); }
+/* ---------- Sessão de LOCK_MINUTES (45) minutos, contados da entrada ou do último "Continuar conectado".
+   Sobrevive a recarregar (js/retomada.js). 5 minutos antes do fim, com o app aberto e visível, pergunta se a pessoa continua.
+   Usa o relógio de parede (Date.now): em segundo plano o navegador para os timers, então confere de novo ao voltar. ---------- */
+const MINUTOS = Number(LOCK_MINUTES) > 0 ? Number(LOCK_MINUTES) : 45, VALIDADE = MINUTOS * 60000;
+let expira = 0, aviso = null;
+const ateTexto = () => expira ? `Sessão até ${Ret.horario(expira)}` : '';
+const mostraAte = () => { for (const el of document.querySelectorAll('.sessao-ate')) el.textContent = ateTexto(); };
+function agendaSessao() {
+  clearTimeout(timer); if (!s?.state || !expira) return;
+  const falta = expira - Date.now();
+  if (falta <= 0) return fimSessao();
+  if (falta <= Ret.AVISO_MS) { avisoSessao(); timer = setTimeout(agendaSessao, Math.min(falta, 1000)); return; }
+  timer = setTimeout(agendaSessao, Math.min(falta - Ret.AVISO_MS, 30000));
 }
-for (const e of ['pointerdown', 'keydown', 'scroll']) addEventListener(e, vigia, { passive: true });
+function fechaAviso() { const d = aviso; aviso = null; if (d?.open) d.close(); d?.remove(); }
+function avisoSessao() {
+  if (document.visibilityState === 'hidden' || trancada) return;
+  if (!aviso?.isConnected) {
+    const sim = h('button', { type: 'button', class: 'bt pri', id: 'sessao-continuar', onclick: continuar }, 'Continuar conectado');
+    aviso = h('dialog', { class: 'sessao-aviso', role: 'alertdialog', 'aria-labelledby': 'sessao-titulo', 'aria-describedby': 'sessao-texto' },
+      h('h2', { id: 'sessao-titulo' }, 'Você continua aí?'),
+      h('p', { id: 'sessao-texto' }, 'Sua sessão termina em ', h('b', { class: 'sessao-conta' }, Ret.contagem(expira - Date.now())), '. Depois disso, a Gaveta pede a senha de novo, para proteger seus dados.'),
+      h('div', { class: 'linha' }, sim, h('button', { type: 'button', class: 'bt txt', id: 'sessao-sair', onclick: () => { fechaAviso(); sairPedido(); } }, 'Sair agora')));
+    aviso.addEventListener('cancel', e => e.preventDefault()); // o voltar do Android e o Esc não fecham sem escolher
+    document.body.append(aviso); aviso.showModal(); sim.focus();
+  }
+  aviso.querySelector('.sessao-conta').textContent = Ret.contagem(expira - Date.now());
+}
+async function continuar() {
+  if (!s?.state) return;
+  const agora = Date.now(); if (agora >= expira) return fimSessao();
+  fechaAviso(); expira = agora + VALIDADE; mostraAte(); agendaSessao();
+  await Ret.renovar(VALIDADE, agora).catch(() => {});
+  toast(`Pronto: você continua conectado até ${Ret.horario(expira)}.`);
+}
+/** Fim do prazo: sai da conta e apaga o pacote. Nunca com alteração sem gravar: tenta gravar de novo e confere a cada minuto. */
+function fimSessao() {
+  clearTimeout(timer); fechaAviso(); Ret.apagar().catch(() => {});
+  if (!s?.state) return;
+  if (s.unsaved) { s.save(); timer = setTimeout(fimSessao, 60000); toast('A sessão terminou, mas há uma alteração sem salvar. Estou tentando gravar antes de sair.', true); return; }
+  sair(`A sessão de ${MINUTOS} minutos terminou. Entre de novo com a senha.`);
+}
 
 /* ---------- Trava rápida da tela: cobre o app e tira o conteúdo da página; a chave do cofre continua na memória. ---------- */
 const travaLigada = () => !!s?.personal?.trava?.ativa;
 function trancar() {
   if (!s?.state || trancada || !travaLigada()) return;
-  trancada = true; clearTimeout(foraTimer); some();
+  trancada = true; clearTimeout(foraTimer); fechaAviso(); some();
   document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); }); // nada do app fica na página, nem janelas abertas
   root.classList.remove('aberto'); if (history.state?.menu) history.replaceState(null, '');
   delete root.dataset.tela; document.title = 'Gaveta (trancada)'; document.getElementById('toast')?.replaceChildren();
-  root.replaceChildren(Trava.telaTrancada(app, { voltar: destrancar, sair: async m => { if (s?.dirty && !s.pending) s.save(); await sair(m); } }));
+  root.replaceChildren(Trava.telaTrancada(app, { voltar: destrancar, sair: async m => { if (s?.dirty && !s.pending) s.save(); await sair(m); }, erros: n => Ret.atualizar({ erros: n }).catch(() => {}) }));
 }
-function destrancar() { if (!trancada) return; trancada = false; foraDesde = 0; tela(); vigia(); }
+function destrancar() { if (!trancada) return; trancada = false; foraDesde = 0; tela(); agendaSessao(); cumprePedido(); }
 // Escolher arquivo ou usar a câmera leva o app para trás: nesses casos ele espera pelo menos 1 minuto antes de trancar.
 addEventListener('click', e => { const el = e.target instanceof Element ? e.target : null; if (el?.closest('input[type=file]') || el?.closest('label')?.control?.type === 'file') graca = Date.now(); }, true);
 document.addEventListener('visibilitychange', () => {
@@ -179,13 +212,13 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   clearTimeout(foraTimer);
-  // De volta: se passou do tempo sem uso, tranca de vez (o relógio do navegador pode ter parado em segundo plano).
-  if (ultimoUso && Date.now() - ultimoUso >= LOCK_MINUTES * 60000) { foraDesde = 0; return inativo(); }
+  // De volta: se a sessão passou do prazo, sai na hora (o relógio do navegador pode ter parado em segundo plano).
+  if (expira && Date.now() >= expira) { foraDesde = 0; return fimSessao(); }
   if (t?.ativa && !trancada && foraDesde && Trava.deveTrancar(t.minutos, Date.now() - foraDesde, emGraca)) trancar();
-  foraDesde = 0;
+  foraDesde = 0; agendaSessao();
 });
 addEventListener('popstate', e => { if (menuAberto() && !e.state?.menu) { root.classList.remove('aberto'); return; } voltando = true; });
-addEventListener('hashchange', () => { if (s?.state) tela(); });
+addEventListener('hashchange', () => { if (!s?.state) return; tela(); if (expira) Ret.atualizar({ tela: location.hash.slice(1) }).catch(() => {}); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && menuAberto()) fechaMenu(); });
 // Busca: Ctrl+K ou Cmd+K em qualquer lugar; "/" fora de campos de texto. Com outra janela aberta, não abre por cima.
 const digitando = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable=true]');
@@ -198,13 +231,19 @@ addEventListener('keydown', e => {
 });
 addEventListener('beforeunload', e => { if (s?.unsaved) e.preventDefault(); });
 
-function abrir(novo) {
+/** Abre o app com a sessão `novo`. o.exp: reabriu pelo pacote da aba (mantém o prazo); o.erros: tentativas de PIN que já tinham errado; o.trancar: começa com a tela trancada. */
+function abrir(novo, o = {}) {
   s = novo; status = backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador';
   s.onStatus = (k, m) => { status = k === 'salvando' ? 'Salvando…' : k === 'salvo' ? (backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador') : 'Não foi salvo'; if (k === 'salvo') Drive.agendar(s, e => { if (e) toast(`A cópia no Google Drive não foi atualizada. ${e.message}`, true); }); mostraStatus(); if (k === 'erro') { toast(`${m} A última alteração ainda não foi salva. Vou tentar de novo em 30 segundos.`, true); clearTimeout(retry); retry = setTimeout(() => { if (s?.dirty && !s.pending) s.save(); }, 30000); } };
   s.onConflict = () => { tela(); toast('Os dados mudaram em outro aparelho ou aba. Carreguei a versão mais nova; refaça a última alteração.', true); };
-  trancada = false; graca = foraDesde = 0; Trava.novaSessao(); Apr.marcaVista();
-  if (!location.hash) history.replaceState(null, '', '#visao'); tela(); vigia(); cumprePedido();
-  setTimeout(() => { if (s?.state && !document.querySelector('dialog[open]')) passoAPasso(false); }, 300); // uma vez por aparelho
+  s.onChaveMudou = () => { Ret.apagar().catch(() => {}); }; // trocou a senha ou a chave de recuperação: recarregar volta a pedir a senha
+  trancada = false; graca = foraDesde = 0; Trava.novaSessao(o.erros || 0); Apr.marcaVista();
+  if (!location.hash) history.replaceState(null, '', '#visao');
+  const agora = Date.now();
+  if (o.exp) expira = o.exp;
+  else { expira = agora + VALIDADE; const m = s.pacoteSessao(); if (m) Ret.guardar({ pack: m, tela: location.hash.slice(1), espaco: s.active }, VALIDADE, agora).catch(() => {}); }
+  tela(); if (o.trancar && travaLigada()) trancar(); agendaSessao(); if (!trancada) cumprePedido();
+  setTimeout(() => { if (s?.state && !trancada && !document.querySelector('dialog[open]')) passoAPasso(false); }, 300); // uma vez por aparelho
   if (!backend.remote) navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não apagar o cofre sozinho
 }
 
@@ -281,8 +320,29 @@ async function inicio() {
     } catch (e) { acesso('entrar', '', e.message, { direto: true }); }
     return;
   }
+  if (await retomar()) return;
   acesso('entrar');
 }
-export const recomecar = () => { s = null; clearTimeout(timer); history.replaceState(null, '', location.pathname); acesso('criar'); };
+/**
+ * Recarregou dentro do prazo: reabre direto, na mesma tela e no mesmo espaço (pessoal ou grupo), sem pedir a senha.
+ * Com a trava ligada, a tela abre trancada (recarregar não pode ser um jeito de pular o PIN). Devolve false se não havia pacote válido.
+ */
+async function retomar() {
+  let d = null; try { d = await Ret.abrir(); } catch { d = null; }
+  if (!d) return false;
+  root.replaceChildren(h('p', { class: 'mudo abrindo', role: 'status' }, 'Abrindo a Gaveta…'));
+  const n = new Session(backend);
+  try { await n.signInDevice(d.pack); n.pacoteSessao(); }
+  catch (x) {
+    if (x.vencida) { await Ret.apagar().catch(() => {}); acesso('entrar', '', 'A senha ou a chave de recuperação mudou. Entre de novo com a senha.'); }
+    else acesso('entrar', '', `Não consegui reabrir a sessão. ${x.message} Recarregue a página para tentar de novo, ou entre com a senha.`);
+    return true;
+  }
+  if (d.espaco) { try { await n.switchTo(d.espaco); } catch { /* sem acesso ao grupo: fica no pessoal */ } }
+  if (!location.hash.slice(1) && d.tela) history.replaceState(null, '', '#' + d.tela);
+  abrir(n, { exp: d.exp, erros: d.erros, trancar: true });
+  return true;
+}
+export const recomecar = () => { s = null; clearTimeout(timer); fechaAviso(); expira = 0; Ret.apagar().catch(() => {}); history.replaceState(null, '', location.pathname); acesso('criar'); };
 inicio();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

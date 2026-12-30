@@ -52,8 +52,8 @@ async function recoveryKek(text) {
 export async function createEnvelope(id, kek, recoveryKey) {
   const raw = random(32);
   const env = { v: 1, kdf: KDF, pwd: await seal(kek, raw, id, 'pwd'), rec: await seal(await recoveryKek(recoveryKey), raw, id, 'rec') };
-  const dek = await aes(raw, ['encrypt', 'decrypt']); raw.fill(0);
-  return { env, dek };
+  const dek = await aes(raw, ['encrypt', 'decrypt']), raw64 = b64(raw); raw.fill(0);
+  return { env, dek, raw64 }; // raw64: só para o pacote de retomada da sessão (js/retomada.js)
 }
 async function rawFromPassword(env, id, kek) {
   // pwdPrev existe só enquanto uma troca de senha não foi concluída no servidor.
@@ -70,7 +70,8 @@ export async function rewrap(env, id, by, newKek, newRecovery) {
   const out = { ...env };
   if (newKek) { out.pwdPrev = env.pwd; out.pwd = await seal(newKek, raw, id, 'pwd'); }
   if (newRecovery) out.rec = await seal(await recoveryKek(newRecovery), raw, id, 'rec');
-  return { env: out, dek: await aes(raw, ['encrypt', 'decrypt']) };
+  const dek = await aes(raw, ['encrypt', 'decrypt']), raw64 = b64(raw); raw.fill(0);
+  return { env: out, dek, raw64 };
 }
 
 export async function sealState(dek, id, state) { return seal(dek, await pipe(enc.encode(JSON.stringify(state)), new CompressionStream('gzip')), id, 'data'); }

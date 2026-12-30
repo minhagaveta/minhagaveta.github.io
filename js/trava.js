@@ -26,33 +26,48 @@ function erroWebAuthn(e) {
   if (n === 'SecurityError') return new Error('Este endereço não permite usar a digital. Abra a Gaveta pelo endereço oficial.');
   return e instanceof Error ? e : new Error('A digital não funcionou neste aparelho.');
 }
-/** Cadastra a digital deste aparelho (autenticador do próprio aparelho, com verificação obrigatória). */
+/**
+ * Cadastra a digital deste aparelho (autenticador do próprio aparelho, com verificação obrigatória).
+ * Pede uma chave de acesso (residentKey 'required'): no Android, só as chaves de acesso vão para o Gerenciador de Senhas do Google,
+ * que tem a extensão PRF; uma credencial "não descobrível" fica presa ao aparelho no sistema antigo do Google Play, sem PRF.
+ * O id do usuário é fixo por conta (resumo do id, sem dado pessoal): cadastrar de novo substitui a chave anterior em vez de juntar outra.
+ * PRF: `enabled` true no cadastro confirma; indefinido ou false ainda não decide (alguns aparelhos só respondem no primeiro pedido).
+ */
 async function cadastrar(app) {
   const volta = app.pausaTrava?.(); let c;
+  const conta = (await sha256('gaveta/trava|' + (app.session.backend?.uid || app.session.email || ''))).slice(0, 16);
+  const pede = rk => navigator.credentials.create({ publicKey: {
+    rp: { id: location.hostname, name: 'Gaveta' }, user: { id: conta, name: app.session.email || 'Gaveta', displayName: 'Trava da Gaveta' },
+    challenge: random(32), pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: rk, requireResidentKey: rk === 'required' },
+    hints: ['client-device'], attestation: 'none', timeout: 60000, extensions: { prf: {}, credProps: true },
+  } });
   try {
-    c = await navigator.credentials.create({ publicKey: {
-      rp: { id: location.hostname, name: 'Gaveta' }, user: { id: random(16), name: app.session.email || 'Gaveta', displayName: 'Trava da Gaveta' },
-      challenge: random(32), pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged', requireResidentKey: false },
-      attestation: 'none', timeout: 60000, extensions: { prf: {} },
-    } });
+    // Aparelho sem chave de acesso (raro): tenta de novo deixando a escolha com ele.
+    try { c = await pede('required'); } catch (e) { if (e?.name !== 'NotSupportedError' && e?.name !== 'ConstraintError') throw e; c = await pede('preferred'); }
   } catch (e) { throw erroWebAuthn(e); } finally { volta?.(); }
   if (!c) throw new Error('A digital não foi cadastrada.');
-  const id = C.b64url(c.rawId), prf = c.getClientExtensionResults?.().prf?.enabled === true;
-  Digital.apagaPacote(); Digital.gravaCred(id, prf);
+  const id = C.b64url(c.rawId), prf = C.prfNoCadastro(c.getClientExtensionResults?.());
+  Digital.apagaPacote(); Digital.gravaCred(id, prf, 2);
   return { id, prf };
 }
 /** Pede a digital e confere a resposta. Com `salPrf`, pede também a saída PRF (para abrir o pacote do aparelho). */
 async function pedeDigital(app, ids, salPrf) {
-  const desafio = random(32), pk = { challenge: desafio, rpId: location.hostname, allowCredentials: ids.map(id => ({ type: 'public-key', id: C.unb64url(id), transports: ['internal'] })), userVerification: 'required', timeout: 60000 };
-  if (salPrf) pk.extensions = { prf: { eval: { first: salPrf } } };
+  const desafio = random(32), pk = { challenge: desafio, rpId: location.hostname, allowCredentials: ids.map(id => ({ type: 'public-key', id: C.unb64url(id), transports: ['internal', 'hybrid'] })), userVerification: 'required', timeout: 60000 };
+  // Sem saber ainda se o aparelho tem PRF, o primeiro pedido confere, com um sal qualquer (o resultado é descartado).
+  const c0 = Digital.cred(), sonda = !salPrf && c0?.prf === null && ids.includes(c0.id);
+  if (salPrf || sonda) pk.extensions = { prf: { eval: { first: salPrf || random(32) } } };
   const volta = app?.pausaTrava?.(); let c;
   try { c = await navigator.credentials.get({ publicKey: pk }); } catch (e) { throw erroWebAuthn(e); } finally { volta?.(); }
   if (!c || !ids.includes(C.b64url(c.rawId))) throw new Error('Essa não é a digital cadastrada neste aparelho.');
   const msg = C.confereAssercao(c.response.authenticatorData, c.response.clientDataJSON, { desafio: C.b64url(desafio), origem: location.origin, rpIdHash: await sha256(location.hostname) });
   if (msg) throw new Error(msg);
-  return { prf: c.getClientExtensionResults?.().prf?.results?.first || null };
+  const prf = c.getClientExtensionResults?.().prf?.results?.first || null;
+  if ((sonda || (salPrf && c0?.id === C.b64url(c.rawId) && c0.prf !== !!prf)) && c0) Digital.gravaCred(c0.id, !!prf, c0.v);
+  return { prf: sonda ? null : prf };
 }
+/** Sem PRF: em linguagem simples, o que o aparelho não permite e o que continua funcionando. */
+export const SEM_PRF = 'Este aparelho não permite entrar com a digital depois de fechar o app. A trava da tela com a digital ou o PIN funciona normalmente. E, como você continua conectado por 45 minutos, não precisa digitar a senha ao recarregar a página.';
 
 /* ---------- Entrar com a digital (tela de entrada) ---------- */
 /** Há um pacote de entrada com a digital neste aparelho? */
@@ -61,7 +76,7 @@ export const entradaDisponivel = () => temWebAuthn() && !!Digital.pacote();
 export async function abrirComDigital() {
   const d = Digital.pacote(); if (!d) throw new Error('A digital não está ligada neste aparelho.');
   const { prf } = await pedeDigital(null, [d.credId], C.unb64(d.sal));
-  if (!prf) throw new Error('A digital foi confirmada, mas o aparelho não devolveu a chave para abrir o cofre. Entre com a senha.');
+  if (!prf) throw new Error('A digital foi confirmada, mas este aparelho não devolveu a chave para abrir o cofre. Entre com a senha.');
   try { return await openDevice(prf, d.credId, { iv: d.iv, ct: d.ct }); } catch (e) { e.vencida = true; throw e; }
 }
 /** Depois de entrar pela digital: se a trava foi desligada em outro aparelho, apaga o que ficou neste. */
@@ -71,10 +86,10 @@ export function depoisDeEntrarComDigital(app) {
 
 /* ---------- Tela trancada ---------- */
 let erros = 0;
-/** Uma sessão nova começa com as tentativas zeradas. */
-export const novaSessao = () => { erros = 0; };
-/** Tela que cobre o app trancado. `voltar()` destranca; `sair(msg)` encerra a sessão e pede a senha completa. */
-export function telaTrancada(app, { voltar, sair }) {
+/** Uma sessão nova começa com as tentativas zeradas. Ao recarregar a página, continua de onde parou (os erros vêm do pacote cifrado da sessão). */
+export const novaSessao = (n = 0) => { erros = Math.min(C.MAX_TENTATIVAS - 1, Math.max(0, n | 0)); };
+/** Tela que cobre o app trancado. `voltar()` destranca; `sair(msg)` encerra a sessão e pede a senha completa; `erros(n)` avisa a contagem. */
+export function telaTrancada(app, { voltar, sair, erros: avisa = () => {} }) {
   const t = cfg(app), cred = Digital.cred(), comDigital = t.usaDigital && cred && temWebAuthn();
   const msg = h('div', { role: 'alert', class: 'trava-msg' }), falha = (texto, detalhe) => msg.replaceChildren(h('p', { class: 'nota erro' }, texto, detalhe ? ' ' + detalhe : ''));
   const pin = h('input', { id: 'trava-pin', name: 'pin', type: 'password', inputmode: 'numeric', pattern: '[0-9]{6}', maxlength: 6, autocomplete: 'off', required: true, 'aria-label': 'PIN de 6 números', oninput: e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) form.requestSubmit(); } });
@@ -82,15 +97,15 @@ export function telaTrancada(app, { voltar, sair }) {
   const form = h('form', { class: 'pilha', onsubmit: async e => {
     e.preventDefault(); if (ok.disabled) return; ok.disabled = true; ok.textContent = 'Conferindo…'; msg.replaceChildren();
     try {
-      if (await C.confereHash(pin.value, t.pinHash, t.pinSal)) { erros = 0; voltar(); return; }
-      const r = C.erro(erros); erros = r.erros; vibra(60); pin.value = '';
+      if (await C.confereHash(pin.value, t.pinHash, t.pinSal)) { erros = 0; avisa(0); voltar(); return; }
+      const r = C.erro(erros); erros = r.erros; avisa(erros); vibra(60); pin.value = '';
       if (r.fim) { erros = 0; return sair('Você errou o PIN 5 vezes. Por segurança, saí da conta: entre com a senha.'); }
       falha('PIN incorreto.', C.restamTexto(r.restam)); pin.focus();
     } finally { ok.disabled = false; ok.textContent = 'Destrancar'; }
   } }, campo('PIN de 6 números', pin), ok);
   const digital = comDigital && h('button', { type: 'button', class: 'bt pri trava-digital', onclick: async e => {
     const b = e.currentTarget; b.disabled = true; msg.replaceChildren();
-    try { await pedeDigital(app, [cred.id]); erros = 0; voltar(); } catch (x) { falha(x.message); } finally { b.disabled = false; }
+    try { await pedeDigital(app, [cred.id]); erros = 0; avisa(0); voltar(); } catch (x) { falha(x.message); } finally { b.disabled = false; }
   } }, 'Usar a digital ou o rosto');
   const el = h('section', { class: 'trancada', 'aria-labelledby': 'trava-titulo' },
     h('div', { class: 'trancada-caixa pilha' },
@@ -132,7 +147,7 @@ function tela(app, titulo) {
     h('p', null, 'Com a trava ligada, a tela do app é coberta quando você sai dele por um tempo ou toca em Trancar a tela. O conteúdo é retirado da página, não só escondido. Para voltar, use a digital, o rosto ou um PIN de 6 números.'),
     h('ul', { class: 'pilha j trava-lista' },
       h('li', null, h('strong', null, 'O que faz: '), 'impede que outra pessoa veja suas finanças se pegar o celular com o app aberto.'),
-      h('li', null, h('strong', null, 'O que não faz: '), 'não troca a senha. Depois de 10 minutos sem uso, ou quando o app fecha, ele tranca de vez e pede a senha completa, como antes.'),
+      h('li', null, h('strong', null, 'O que não faz: '), 'não troca a senha. Você continua conectado por 45 minutos, mesmo recarregando a página; depois disso, ou quando o app fecha, ele pede a senha completa. Ao recarregar com a trava ligada, a tela abre trancada.'),
       h('li', null, h('strong', null, 'PIN errado: '), `depois de ${C.MAX_TENTATIVAS} erros seguidos, o app sai da conta e pede a senha.`)),
     tempo,
     h('p', { class: 'mudo peq' }, 'Ao escolher um arquivo ou usar a câmera, o app espera pelo menos 1 minuto antes de trancar, para não perder o que você estava fazendo.'),
@@ -142,9 +157,9 @@ function tela(app, titulo) {
 
   const cadastra = acao(async () => {
     const r = await cadastrar(app); t.credId = r.id; t.usaDigital = true; await grava(app);
-    toast(r.prf ? 'Digital cadastrada. Este aparelho também pode entrar no app com a digital.' : 'Digital cadastrada neste aparelho.'); re();
+    toast(r.prf ? 'Digital cadastrada. Este aparelho também pode entrar no app com a digital.' : 'Digital cadastrada neste aparelho. Toque em Testar a digital para conferir se ela também serve para entrar no app.'); re();
   });
-  const testar = acao(async () => { await pedeDigital(app, [cred.id]); toast('A digital funcionou.'); });
+  const testar = acao(async () => { await pedeDigital(app, [cred.id]); const p = Digital.cred()?.prf; toast(p === true ? 'A digital funcionou. Ela também serve para entrar no app.' : p === false ? 'A digital funcionou para destrancar a tela. ' + SEM_PRF : 'A digital funcionou.'); re(); });
   const usa = h('input', { type: 'checkbox', id: 'trava-usa', checked: t.usaDigital, disabled: !t.credId, onchange: acao(async () => { t.usaDigital = usa.checked && !!t.credId; await grava(app); re(); }) });
   const blocoDigital = folha('Digital ou rosto',
     h('p', null, 'A digital ou o rosto são conferidos pelo próprio aparelho, pelo sistema do celular. A Gaveta não recebe nem guarda a sua digital: recebe só a confirmação de que deu certo.'),
@@ -158,7 +173,7 @@ function tela(app, titulo) {
     await janela('Entrar com a digital neste aparelho', h('div', { class: 'pilha' }, h('p', null, 'Digite a senha da conta uma vez. Ela libera a chave do cofre, que fica guardada neste aparelho cifrada por uma chave que só a sua digital consegue gerar.'), campo('Senha da conta', senha)), { ok: 'Continuar', onOk: async f => {
       const pack = await app.session.devicePack(String(f.get('senha'))), sal = random(32), c = Digital.cred();
       const { prf } = await pedeDigital(app, [c.id], sal);
-      if (!prf) throw new Error('O aparelho confirmou a digital, mas não devolveu a chave necessária (extensão PRF). Por isso esta opção não pode ser ligada aqui. A trava da tela continua funcionando.');
+      if (!prf) { setTimeout(re, 0); throw new Error(SEM_PRF); }
       const box = await sealDevice(prf, c.id, pack); await openDevice(prf, c.id, box); // confere antes de gravar
       Digital.gravaPacote({ credId: c.id, sal: C.b64(sal), ...box }); toast('Pronto: na próxima vez, toque em Entrar com a digital.'); re();
     } });
@@ -172,13 +187,15 @@ function tela(app, titulo) {
       h('li', null, 'Por segurança, ela não existe com o PIN: um PIN de 6 números pode ser descoberto por tentativa fora do aparelho.')),
     !t.ativa ? h('p', { class: 'mudo peq' }, 'Ligue a trava primeiro.')
       : !cred ? h('p', { class: 'mudo peq' }, 'Cadastre a digital neste aparelho primeiro.')
-      : !cred.prf ? h('p', { class: 'nota aviso' }, 'Este aparelho ou navegador não oferece a extensão PRF, que é o que permite guardar a chave com segurança. Por isso a opção não aparece aqui. A trava da tela continua funcionando.')
+      : cred.prf === false ? h('div', { class: 'pilha' }, h('p', { class: 'nota aviso', id: 'trava-sem-prf' }, SEM_PRF),
+        cred.v !== 2 && h('p', { class: 'mudo peq' }, 'Se você cadastrou a digital antes de 30/12/2026, toque em Cadastrar de novo: o cadastro novo usa uma chave de acesso, que mais celulares Android aceitam para entrar com a digital.'))
       : pac ? h('div', { class: 'linha' }, h('span', { class: 'chip paga' }, 'Ligado neste aparelho'), h('button', { class: 'bt', id: 'trava-entrada-off', onclick: desligaEntrada }, 'Desligar'))
-      : h('button', { class: 'bt pri', id: 'trava-entrada-on', onclick: ligaEntrada }, 'Ligar Entrar com a digital'));
+      : h('div', { class: 'pilha' }, cred.prf === null && h('p', { class: 'mudo peq' }, 'Ainda não sei se este aparelho permite. Ao ligar, ele pede a digital uma vez e confere.'),
+        h('button', { class: 'bt pri', id: 'trava-entrada-on', onclick: ligaEntrada }, 'Ligar Entrar com a digital')));
 
   const onde = folha('Onde funciona',
     h('ul', { class: 'pilha j trava-lista' },
-      h('li', null, h('strong', null, 'Android: '), 'no Chrome, com digital, rosto ou bloqueio de tela configurado no celular.'),
+      h('li', null, h('strong', null, 'Android: '), 'no Chrome e no app instalado, com digital, rosto ou bloqueio de tela configurado no celular. Entrar com a digital depois de fechar o app usa uma chave de acesso guardada no Gerenciador de Senhas do Google; em alguns celulares, ou com outro gerenciador escolhido no Android, isso não está disponível.'),
       h('li', null, h('strong', null, 'iPhone: '), 'no Safari e no app adicionado à tela de início. Entrar com a digital depois de fechar o app exige iOS 18 ou mais novo e pode não funcionar em todos os aparelhos.'),
       h('li', null, h('strong', null, 'Sem digital nem rosto: '), 'só o PIN.'),
       h('li', null, 'A digital cadastrada pode aparecer na lista de chaves de acesso do aparelho (Google ou iCloud). Se desligar a trava, pode apagá-la lá também.')));
@@ -189,7 +206,7 @@ function tela(app, titulo) {
     folha('Situação', h('ul', { class: 'pilha j' },
       situacao('Trava da tela', t.ativa, t.ativa ? 'Ligada' : 'Desligada'),
       situacao('Digital neste aparelho', !!cred && t.usaDigital, cred ? (t.usaDigital ? 'Cadastrada' : 'Cadastrada, sem uso') : 'Não cadastrada'),
-      situacao('Entrar com a digital', !!pac, pac ? 'Ligado' : 'Desligado'))),
+      situacao('Entrar com a digital', !!pac, pac ? 'Ligado' : cred?.prf === false ? 'Não disponível neste aparelho' : 'Desligado'))),
     h('div', { class: 'duas trava-duas' }, blocoTela, blocoDigital),
     blocoEntrada, onde,
     (t.ativa || cred || pac) && folha('Desligar a trava', h('p', null, 'Apaga o PIN, a digital deste aparelho e o atalho de entrar com a digital. Seus dados não mudam.'), h('button', { class: 'bt perigo', id: 'trava-desligar', onclick: desligarTudo }, 'Desligar a trava'))];
