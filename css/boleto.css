@@ -1,1 +1,19 @@
-/* Estilos de: boleto */
+/* Estilos de: boleto (Ler boleto ou Pix) */
+.bl-camera{position:relative;border-radius:10px;overflow:hidden;background:var(--tinta);max-width:560px;width:100%}
+.bl-video{display:block;width:100%;max-height:62vh;aspect-ratio:4/3;object-fit:cover}
+/* Mira: uma faixa larga para o código de barras deitado. */
+.bl-mira{position:absolute;left:8%;right:8%;top:32%;bottom:32%;border:2px solid var(--ouro);border-radius:8px;pointer-events:none}
+.bl-arquivo{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.bl-foto{position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:8px;justify-self:start}
+.bl-foto:focus-within{outline:2px solid var(--traco);outline-offset:2px}
+.bl-foto svg,.bl-liga svg{width:18px;height:18px;flex:none}
+.bl-liga{display:inline-flex;align-items:center;gap:8px}
+#bl-codigo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;word-break:break-all}
+.bl-dados{display:grid;gap:0;margin:0}
+.bl-item{display:grid;grid-template-columns:minmax(120px,30%) 1fr;gap:4px 14px;padding:10px 0;border-top:1px solid var(--linha)}
+.bl-item:first-child{border-top:0;padding-top:0}
+.bl-item dt{color:var(--tinta2);font-size:14px}
+.bl-item dd{margin:0;font-weight:560;display:grid;gap:3px;word-break:break-word}
+.bl-item dd small{font-weight:400}
+@media (max-width:560px){.bl-item{grid-template-columns:1fr}}
+.bl-liga[hidden],.bl-desliga[hidden],.bl-camera[hidden]{display:none}

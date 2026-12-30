@@ -1,1 +1,11 @@
 /* Estilos de: colar */
+#colar-texto{width:100%;min-height:150px;resize:vertical;font-size:15px;line-height:1.45}
+.colar-item{display:grid;gap:12px;padding:14px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.colar-item.fora{opacity:.62;border-style:dashed}
+.colar-item>.linha{align-items:center;gap:8px;flex-wrap:wrap}
+.colar-item .num.forte{font-size:17px}
+@media (min-width:641px){.colar-item .grade>.campo:first-child{grid-column:span 2}}
+.colar-item .num.pos{color:var(--ok)}
+.colar-origem{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin:6px 0 0}
+.colar-item details summary{cursor:pointer;color:var(--tinta2)}
+@media (max-width:640px){.colar-item{padding:12px}.colar-item .grade{grid-template-columns:1fr 1fr}.colar-item .grade>.campo:first-child,.colar-item .grade>.campo:last-child{grid-column:1/-1}}

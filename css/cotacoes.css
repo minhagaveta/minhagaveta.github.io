@@ -1,1 +1,22 @@
 /* Estilos de: cotacoes */
+.cot-sobe{color:var(--ok);font-weight:600}.cot-cai{color:var(--erro);font-weight:600}.cot-igual{color:var(--tinta2)}
+.cot-estado{margin:0}
+.cot-passos{margin:0;padding-left:22px;display:grid;gap:4px}
+.cot-refs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.cot-ref{display:grid;gap:2px;padding:12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.cot-ref strong{font-size:18px;font-variant-numeric:tabular-nums}
+.cot-total{display:grid;gap:2px;padding:12px 14px;border-radius:8px;background:var(--claro)}.cot-total strong{font-size:22px;font-variant-numeric:tabular-nums}
+.cot-lista{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.cot-item{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--linha)}.cot-item p{margin:0}
+.cot-topo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.cot-topo>div:first-child{display:grid;min-width:0}
+.cot-tk{font-size:17px;letter-spacing:.02em}.cot-nome{overflow:hidden;text-overflow:ellipsis}
+.cot-preco{display:grid;justify-items:end;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.cot-preco strong{font-size:17px}
+.cot-acoes .bt{min-height:40px;padding:6px 12px}
+.cot-grande{margin:0;font-size:22px;font-variant-numeric:tabular-nums}.cot-grande strong{font-size:28px}
+.cot-graf{max-width:640px}
+.cot-frase{max-width:none;font-size:clamp(19px,2.4vw,24px)}
+.cot-trocas{margin:0;padding-left:20px;display:grid;gap:4px;max-height:50vh;overflow:auto}
+.cot-visao{margin:0;font-size:17px}
+.cot-rodape{border-top:1px solid var(--linha);padding-top:12px}.cot-rodape p{margin:0}
+@media (max-width:640px){.cot-acoes .bt{flex:1 1 auto}.cot-ref strong{font-size:17px}}

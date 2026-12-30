@@ -1,1 +1,18 @@
 /* Estilos de: recorrentes */
+.recorrentes .rec-intro{max-width:68ch;margin:0}
+.recorrentes .frase{font-size:clamp(20px,2.6vw,26px)}
+.recorrentes .rec-item{display:grid;gap:6px}
+.recorrentes .rec-item p{margin:0}
+.recorrentes .rec-item .linha{flex-wrap:wrap}
+.recorrentes .rec-item .chip{white-space:nowrap}
+.recorrentes .rec-acoes{gap:8px}
+.recorrentes .rec-acoes .bt{min-height:44px}
+.recorrentes .rec-exemplos{flex-wrap:wrap;gap:8px}
+.recorrentes .rec-exemplos .bt{min-height:44px}
+.recorrentes .rec-prev{margin:0;padding:0;list-style:none}
+.recorrentes .rec-prev li{border-top:1px solid var(--linha);padding-top:8px;gap:10px;flex-wrap:nowrap}
+.recorrentes .rec-prev li>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.recorrentes .rec-data{min-width:3.2em;text-align:left}
+.recorrentes .rec-ajuda>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.recorrentes .rec-ajuda p{margin:0;max-width:72ch}
+.rec-dica{margin:6px 0 0}

@@ -1,5 +1,5 @@
 import { makeBackend } from './backend.js'; import { Session } from './session.js'; import { LOCK_MINUTES } from './config.js';
-import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { botoesAtalho } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
+import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { botoesAtalho, lancarFalando } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
@@ -7,6 +7,19 @@ let s = null, status = '', timer, retry, voltando = false; const rolagem = {};
 export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair };
 
 const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]], ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['ferramentas', 'Ferramentas', 'ferramentas']]], ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['centros', 'Centros de custo', 'centros']]], ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]], ['Conta e ajuda', [['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
+
+/* ---------- Compartilhar para a Gaveta e atalhos do ícone: o pedido espera o login e fica só na memória (nunca no armazenamento). ---------- */
+let pedido = null;
+{
+  const q = new URLSearchParams(location.search), hash = location.hash.slice(1), partes = [...new Set(['title', 'text', 'url'].map(k => (q.get(k) || '').trim()).filter(Boolean))];
+  const atalho = { saida: 'saida', colar: 'colar', falar: 'falar' }[q.get('atalho')] || { 'lancar-saida': 'saida', falar: 'falar' }[hash];
+  if (q.has('compartilhado') || partes.length) pedido = { texto: partes.join('\n').slice(0, 20000) }; else if (atalho) pedido = { atalho };
+  if (pedido) history.replaceState(null, '', location.pathname); // tira o texto da barra de endereço e do histórico
+}
+function cumprePedido() {
+  const p = pedido; pedido = null; if (!p) return;
+  if (p.texto != null) app.ir('colar', { texto: p.texto }); else if (p.atalho === 'colar') app.ir('colar'); else if (p.atalho === 'saida') novoTx(app, 'out'); else if (p.atalho === 'falar') lancarFalando(app);
+}
 
 /* ---------- Barra de baixo (celular): as telas mais usadas a um toque, o botão + e o resto em Mais. ---------- */
 const BASE = [['visao', 'Início', 'inicio'], ['lancamentos', 'Lançamentos', 'lista'], ['+'], ['plano', 'Planejar', 'plano']];
@@ -82,7 +95,7 @@ function abrir(novo) {
   s = novo; status = backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador';
   s.onStatus = (k, m) => { status = k === 'salvando' ? 'Salvando…' : k === 'salvo' ? (backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador') : 'Não foi salvo'; if (k === 'salvo') Drive.agendar(s, e => { if (e) toast(`A cópia no Google Drive não foi atualizada. ${e.message}`, true); }); mostraStatus(); if (k === 'erro') { toast(`${m} A última alteração ainda não foi salva. Vou tentar de novo em 30 segundos.`, true); clearTimeout(retry); retry = setTimeout(() => { if (s?.dirty && !s.pending) s.save(); }, 30000); } };
   s.onConflict = () => { tela(); toast('Os dados mudaram em outro aparelho ou aba. Carreguei a versão mais nova; refaça a última alteração.', true); };
-  if (!location.hash) history.replaceState(null, '', '#visao'); tela(); vigia();
+  if (!location.hash) history.replaceState(null, '', '#visao'); tela(); vigia(); cumprePedido();
   setTimeout(() => { if (s?.state && !document.querySelector('dialog[open]')) passoAPasso(false); }, 300); // uma vez por aparelho
   if (!backend.remote) navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não apagar o cofre sozinho
 }

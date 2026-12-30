@@ -4,6 +4,7 @@ import { parseMoney } from './parsers.js';
 import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify } from './finance.js';
 import * as P from './plano.js';
+import { abrirColar } from './colar.js'; import { abrirNovaRegra } from './recorrentes.js'; import { abrirLeitor } from './boleto.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -49,7 +50,7 @@ function editarConta(app, b) {
 
 function contas(app, t) {
   const s = app.state, vs = P.vencimentos(s.bills);
-  const novo = h('button', { class: 'bt pri', onclick: () => editarConta(app) }, 'Nova conta');
+  const novo = h('span', { class: 'linha' }, h('button', { class: 'bt', onclick: () => abrirLeitor(app) }, 'Ler boleto ou Pix'), h('button', { class: 'bt pri', onclick: () => editarConta(app) }, 'Nova conta'));
   if (!vs.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('p', null, 'Cadastre as contas que vencem todo mês, como aluguel, luz e internet. A Gaveta avisa na Visão geral quando estiverem perto de vencer.'), novo))];
   const marca = v => { const b = v.bill; b.paid = b.paid.includes(v.ref) ? b.paid.filter(m => m !== v.ref) : [...b.paid, v.ref].sort(); app.salvar(); toast(b.paid.includes(v.ref) ? `${b.name} marcada como paga.` : 'Marcação desfeita.'); };
   const desmarca = b => { const ult = [...b.paid].sort().at(-1); if (!ult) return; b.paid = b.paid.filter(m => m !== ult); app.salvar(); toast('Marcação desfeita.'); };
@@ -100,7 +101,9 @@ export function lancarFalando(app) {
 /** Atalhos da Visão geral. */
 /** Os atalhos de lançar, usados na Visão geral e no botão + da barra de baixo. */
 export const listaAtalhos = (app, novoTx) => [['Entrada', 'entrada', () => novoTx(app, 'in')], ['Saída', 'saida', () => novoTx(app, 'out')], ['Falar', 'mic', () => lancarFalando(app)], ['Importar', 'importar', () => app.ir('importar')], ['Contas', 'sino', () => app.ir('contas')]];
-export const botoesAtalho = (app, novoTx, antes) => listaAtalhos(app, novoTx).map(([n, ic, f]) => h('button', { type: 'button', class: 'atalho', onclick: () => { antes?.(); f(); } }, h('span', { class: 'atalho-ic ' + ic }, icone(ic)), n));
+const extrasAtalho = app => [['Colar do banco', 'colar', () => abrirColar(app)], ['Ler boleto', 'camera', () => abrirLeitor(app)], ['Repetir todo mês', 'repetir', () => abrirNovaRegra(app)]];
+/** Botões de lançar. No botão + (com `antes`) entram também colar, boleto e lançamento automático. */
+export const botoesAtalho = (app, novoTx, antes) => [...listaAtalhos(app, novoTx), ...(antes ? extrasAtalho(app) : [])].map(([n, ic, f]) => h('button', { type: 'button', class: 'atalho', onclick: () => { antes?.(); f(); } }, h('span', { class: 'atalho-ic ' + ic }, icone(ic)), n));
 export const atalhos = (app, novoTx) => h('div', { class: 'atalhos nao-print' }, botoesAtalho(app, novoTx));
 
 export const DIA = { contas: ['Contas a vencer', contas] };

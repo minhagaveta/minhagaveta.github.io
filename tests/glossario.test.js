@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import * as G from '../js/glossario.js';
 
 const OBRIGATORIOS = ['cdi', 'selic', 'ipca', 'inflacao', 'juros-simples', 'juros-compostos', 'rentabilidade-nominal', 'rentabilidade-real', 'liquidez', 'carencia', 'vencimento', 'fgc', 'cdb', 'lci', 'lca', 'tesouro-selic', 'tesouro-prefixado', 'tesouro-ipca', 'marcacao-mercado', 'iof', 'ir-regressivo', 'come-cotas', 'isencao-20mil', 'on-pn-unit', 'ticker', 'home-broker', 'corretora', 'custodia', 'dividendos', 'jcp', 'dy', 'data-com', 'data-ex', 'pl', 'pvp', 'roe', 'lpa', 'valor-patrimonial', 'fii', 'fii-tijolo', 'fii-papel', 'vacancia', 'numero-magico', 'etf', 'bdr', 'ibovespa', 'ifix', 'volatilidade', 'risco', 'diversificacao', 'concentracao', 'perfil-investidor', 'reserva-emergencia', 'renda-passiva', 'independencia-financeira', 'regra-4', 'patrimonio-liquido', 'taxa-poupanca', 'cet', 'rotativo', 'fatura', 'melhor-dia', 'parcelamento-sem-juros', 'valor-presente', 'portabilidade', 'bola-de-neve', 'avalanche', 'kakebo', 'r503020', 'base-zero', 'envelopes', 'seis-potes', 'centro-custo', 'preco-medio', 'darf', 'day-trade', 'swing-trade', 'compensacao-prejuizo', 'dedo-duro', 'declaracao-ir', 'bens-direitos', 'rendimentos-isentos', 'pix-copia-cola'];
-const HOSTS = ['www.bcb.gov.br', 'www.gov.br', 'www.tesourodireto.com.br', 'borainvestir.b3.com.br', 'www.fgc.org.br', 'www.ibge.gov.br'];
+const HOSTS = ['www.fgts.gov.br', 'www.bcb.gov.br', 'www.gov.br', 'www.tesourodireto.com.br', 'borainvestir.b3.com.br', 'www.fgc.org.br', 'www.ibge.gov.br'];
 const v = id => G.verbete(id);
 
 test('glossário tem pelo menos 70 verbetes completos, com ids no padrão e sem repetição', () => {
