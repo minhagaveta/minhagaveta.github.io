@@ -37,7 +37,7 @@ export const FONTE_PTAX = 'PTAX: Banco Central do Brasil, dados abertos.';
 export function fonteCotacoes(hora, o = {}) {
   const q = horaCotacao(hora);
   return h('p', { class: 'mudo peq legal-fonte' }, o.soMoedas ? null : `Cotações de brapi.dev com atraso de pelo menos 15 minutos${q ? `, cotação ${q} (horário de Brasília)` : ''}. Não é tempo real.`,
-    o.moedas || o.soMoedas ? ' ' + FONTE_MOEDAS : null, o.ptax ? ' ' + FONTE_PTAX : null, o.cripto ? [' Bitcoin e Ethereum: ', h('span', { class: 'legal-cg' }, 'Powered by CoinGecko'), '.'] : null,
+    o.moedas || o.soMoedas ? ' ' + FONTE_MOEDAS : null, o.ptax ? ' ' + FONTE_PTAX : null, o.cripto ? [' Criptomoedas: ', h('span', { class: 'legal-cg' }, 'Powered by CoinGecko'), '.'] : null,
     ' Dados de terceiros, sem garantia de exatidão.');
 }
 
@@ -70,8 +70,8 @@ const FONTES = [
   ['brapi.dev', 'Cotações de ações, fundos imobiliários, ETFs e do Ibovespa, com atraso de pelo menos 15 minutos. Cada pessoa usa o próprio token gratuito; a brapi recebe os códigos consultados.'],
   ['Banco Central do Brasil (SGS)', 'Selic, CDI e IPCA, dados públicos do Sistema Gerenciador de Séries Temporais.'],
   ['Banco Central do Brasil (PTAX)', 'Taxa de câmbio oficial (PTAX) do dólar, do euro e de outras moedas, dados abertos do Banco Central.'],
-  ['AwesomeAPI', 'Cotação comercial do dólar, do euro e de outras moedas, atualizada no máximo a cada minuto. Sem chave; não é tick a tick.'],
-  ['CoinGecko', 'Preço do Bitcoin e do Ethereum. Powered by CoinGecko.'],
+  ['AwesomeAPI', 'Cotação comercial das 12 moedas mais negociadas e do peso argentino, atualizada no máximo a cada minuto (algumas calculadas via dólar). Sem chave; não é tick a tick.'],
+  ['CoinGecko', 'Preço das criptomoedas escolhidas, entre as 12 maiores por valor de mercado, em reais e em dólar. Sem chave. Powered by CoinGecko.'],
 ];
 
 function aceite(app) {

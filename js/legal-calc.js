@@ -2,12 +2,13 @@
 // Chave no estado: legal = { aceito: 'AAAA-MM-DD', versao: '1.0' } ou null (ainda não aceitou nenhuma versão).
 
 /** Versão em vigor. Ao mudar os textos de privacidade.html ou termos.html, suba a versão e acrescente a linha em MUDANCAS. */
-export const VERSAO = '1.2', VIGENCIA = '2026-12-30';
+export const VERSAO = '1.3', VIGENCIA = '2026-12-30';
 /** [versão, data de vigência, o que mudou]. A mais nova por último. */
 export const MUDANCAS = [
   ['1.0', '2026-12-30', ['Primeira versão dos Termos de uso e da Política de Privacidade da Gaveta.']],
   ['1.1', '2026-12-30', ['Nova fonte de dados: a PTAX do Banco Central (dados abertos), consultada direto do seu aparelho para mostrar a taxa de câmbio oficial. A AwesomeAPI passa a mostrar também libra, peso argentino, iene, dólar canadense, franco suíço, yuan e dólar australiano.']],
   ['1.2', '2026-12-30', ['A Gaveta passa a identificar quem a criou e mantém: Victor Rodrigues Heringer Ferreira, pessoa física, que é o controlador dos dados na Política de Privacidade.', 'Você continua conectado por 45 minutos, mesmo recarregando a página. Durante esse tempo, a chave para reabrir o cofre fica guardada neste aparelho, cifrada por uma chave que o navegador não deixa ler, e some ao sair, ao fechar a aba ou quando o prazo acaba.']],
+  ['1.3', '2026-12-30', ['Cotações: a AwesomeAPI passa a mostrar as 12 moedas mais negociadas do mundo e o peso argentino; quando ela não tem o par direto em reais, o app calcula pelo dólar e avisa "calculado via dólar".', 'A CoinGecko passa a mostrar as criptomoedas que você escolher entre as 12 maiores por valor de mercado (antes, só Bitcoin e Ethereum), com o preço em reais e em dólar. A escolha fica no seu cofre cifrado; a CoinGecko recebe só os códigos consultados.']],
 ];
 export const PAGINAS = { privacidade: 'privacidade.html', termos: 'termos.html' };
 

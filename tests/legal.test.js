@@ -52,5 +52,5 @@ test('criador e controlador: Victor Rodrigues Heringer Ferreira nas duas página
   assert.ok(p.includes(nome) && te.includes(nome));
   assert.match(p, /Controlador: Victor Rodrigues Heringer Ferreira/); assert.match(p, /gaveta\.financeira@gmail\.com/); assert.match(te, /criada e é mantida por <strong>Victor Rodrigues Heringer Ferreira<\/strong>, pessoa física/);
   assert.match(pagina('js/planejar.js'), /'Criada e mantida por ', h\('strong', null, 'Victor Rodrigues Heringer Ferreira'\)/);
-  assert.match(p, /45 minutos/); assert.ok(L.MUDANCAS.at(-1)[2].some(t => t.includes(nome)));
+  assert.match(p, /45 minutos/); assert.ok(L.MUDANCAS.find(([v]) => v === '1.2')[2].some(t => t.includes(nome)), 'a mudança da versão 1.2 cita o criador');
 });

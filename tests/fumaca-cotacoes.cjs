@@ -1,5 +1,7 @@
 // Fumaça da tela Cotações com a brapi, a AwesomeAPI, a PTAX (Banco Central) e a CoinGecko simuladas (page.route): sem token, moedas ao vivo
-// com relógio simulado (pausa oculto, recuo em 429, PTAX como reserva), conversor, token, lista, gráfico, carteira, Visão geral e erros.
+// com relógio simulado (pausa oculto, recuo em 429, PTAX como reserva), as 12 moedas mais negociadas (pares descobertos sozinhos, via dólar),
+// as 12 criptomoedas (escolher, guardar, atualizar a cada 10 min, recuo em 429), conversor, token, lista, gráfico, carteira, Visão geral, erros
+// e capturas no claro e no escuro.
 // Uso: CHROME=/tmp/chromium node tests/fumaca-cotacoes.cjs [pasta-de-imagens|-]   (CELULAR=1 para tela de celular)
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const root = path.join(__dirname, '..'), shots = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '', PW = 'uma frase bem longa 1';
@@ -23,13 +25,20 @@ function brapi(route, pedidos) {
 }
 const ts = Math.floor(Date.now() / 1000) - 120;
 const AWESOME = { USDBRL: { code: 'USD', codein: 'BRL', name: 'Dólar Americano/Real Brasileiro', high: '5.62', low: '5.55', varBid: '0.0312', pctChange: '0.56', bid: '5.6012', ask: '5.6020', timestamp: String(ts), create_date: '2026-12-30 14:30:00' }, EURBRL: { code: 'EUR', codein: 'BRL', name: 'Euro/Real Brasileiro', high: '6.15', low: '6.08', varBid: '-0.012', pctChange: '-0.2', bid: '6.10', ask: '6.11', timestamp: String(ts), create_date: '2026-12-30 14:30:00' } };
-const MAIS = { GBPBRL: { code: 'GBP', bid: '7.1234', ask: '7.13', varBid: '0.02', pctChange: '0.28', high: '7.2', low: '7.05', timestamp: String(ts) }, JPYBRL: { code: 'JPY', bid: '0.03521', ask: '0.03525', varBid: '-0.0001', pctChange: '-0.28', high: '0.0353', low: '0.0351', timestamp: String(ts) } };
+const MAIS = { GBPBRL: { code: 'GBP', bid: '7.1234', ask: '7.13', varBid: '0.02', pctChange: '0.28', high: '7.2', low: '7.05', timestamp: String(ts) }, JPYBRL: { code: 'JPY', bid: '0.03521', ask: '0.03525', varBid: '-0.0001', pctChange: '-0.28', high: '0.0353', low: '0.0351', timestamp: String(ts) },
+  CHFBRL: { bid: '6.4', pctChange: '0.2', varBid: '0.01', timestamp: String(ts) }, CNYBRL: { bid: '0.77', pctChange: '0', varBid: '0', timestamp: String(ts) }, AUDBRL: { bid: '3.55', pctChange: '-0.1', varBid: '-0.003', timestamp: String(ts) }, CADBRL: { bid: '4.01', pctChange: '0.1', varBid: '0.004', timestamp: String(ts) }, ARSBRL: { bid: '0.0041', pctChange: '-2.38', varBid: '-0.0001', timestamp: String(ts) },
+  // A fonte simulada tem HKD e SGD direto em reais; a rupia só contra o dólar (INR-USD) e o won só como USD-KRW.
+  HKDBRL: { bid: '0.7201', ask: '0.721', varBid: '0.001', pctChange: '0.14', high: '0.73', low: '0.71', timestamp: String(ts) }, SGDBRL: { bid: '4.3105', pctChange: '0.05', varBid: '0.002', high: '4.33', low: '4.29', timestamp: String(ts) },
+  INRUSD: { bid: '0.01165', pctChange: '-0.1', timestamp: String(ts) }, USDKRW: { bid: '1450', pctChange: '0.3', timestamp: String(ts) } };
 let modoFx = 'ok'; const fxPedidos = [], ptaxPedidos = [];
+// Como a AwesomeAPI: um par que não existe derruba a consulta inteira (404 CoinNotExists).
 function awesome(route) {
   fxPedidos.push(route.request().url());
   if (modoFx === '429') return route.fulfill({ status: 429, headers: { ...CORS, 'retry-after': '600' }, contentType: 'application/json', body: JSON.stringify({ status: 429, code: 'QuotaExceeded', message: 'limite' }) });
   if (modoFx === 'fora') return route.fulfill({ status: 503, headers: CORS, contentType: 'text/plain', body: 'fora do ar' });
-  route.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify({ ...AWESOME, ...MAIS }) });
+  const tudo = { ...AWESOME, ...MAIS }, ks = route.request().url().split('/json/last/')[1].split(',').map(x => x.replace('-', ''));
+  if (ks.some(k => !tudo[k])) return route.fulfill({ status: 404, headers: CORS, contentType: 'application/json', body: JSON.stringify({ status: 404, code: 'CoinNotExists', message: 'moeda nao encontrada' }) });
+  route.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(Object.fromEntries(ks.map(k => [k, tudo[k]]))) });
 }
 // PTAX: fechamento de ontem e de hoje (datas de Brasília), no formato da API Olinda.
 const isoBR = ms => new Date(ms - 3 * 3600e3).toISOString().slice(0, 10), hoje = isoBR(Date.now()), ontem = isoBR(Date.now() - 864e5);
@@ -41,7 +50,14 @@ function ptax(route) {
     { cotacaoCompra: v * 0.99, cotacaoVenda: v * 0.995, dataHoraCotacao: `${ontem} 13:05:29.947`, tipoBoletim: 'Fechamento' },
     { cotacaoCompra: v - 0.0006, cotacaoVenda: v, dataHoraCotacao: `${hoje} 13:04:29.947`, tipoBoletim: 'Fechamento' }] }) });
 }
-const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_at: ts }, ethereum: { brl: 19876.5, brl_24h_change: 1.1, last_updated_at: ts } };
+const GECKO = { bitcoin: { brl: 512345.67, usd: 91500, brl_24h_change: -2.345, usd_24h_change: -2.2, last_updated_at: ts }, ethereum: { brl: 19876.5, usd: 3550, brl_24h_change: 1.1, last_updated_at: ts },
+  tether: { brl: 5.6015, usd: 1.0002, brl_24h_change: 0.02, last_updated_at: ts }, solana: { brl: 896.4, usd: 160.1, brl_24h_change: 4.5, last_updated_at: ts } };
+let modoCg = 'ok'; const cgPedidos = [];
+function gecko(route) {
+  const u = new URL(route.request().url()); cgPedidos.push(u.searchParams.get('ids'));
+  if (modoCg === '429') return route.fulfill({ status: 429, headers: CORS, contentType: 'application/json', body: JSON.stringify({ status: { error_code: 429, error_message: 'rate limit' } }) });
+  route.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(Object.fromEntries(u.searchParams.get('ids').split(',').filter(i => GECKO[i]).map(i => [i, GECKO[i]]))) });
+}
 
 (async () => {
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [], pedidos = [];
@@ -49,11 +65,11 @@ const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_
   await p.clock.install(); // relógio simulado: o tempo corre normal, e fastForward pula minutos para testar a atualização ao vivo
   p.on('pageerror', e => errs.push('pageerror: ' + e.message));
   // Respostas 401/404/429 simuladas fazem o navegador registrar "Failed to load resource": é esperado, não é erro do app.
-  p.on('console', m => { if (m.type() === 'error' && !(/Failed to load resource/.test(m.text()) && /brapi\.dev|awesomeapi/.test(m.location()?.url || ''))) errs.push('console: ' + m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !(/Failed to load resource/.test(m.text()) && /brapi\.dev|awesomeapi|coingecko/.test(m.location()?.url || ''))) errs.push('console: ' + m.text()); });
   await p.route('https://brapi.dev/**', r => brapi(r, pedidos));
   await p.route('https://economia.awesomeapi.com.br/**', awesome);
   await p.route('https://olinda.bcb.gov.br/**', ptax);
-  await p.route('https://api.coingecko.com/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(GECKO) }));
+  await p.route('https://api.coingecko.com/**', gecko);
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
@@ -63,7 +79,7 @@ const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_
   await p.getByText('Comece por aqui').waitFor(); await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
   for (const d of await p.locator('dialog[open]').all()) await d.evaluate(x => x.close());
   const main = p.locator('main'), foto = async n => shots && p.screenshot({ path: path.join(shots, n + '.png'), fullPage: true }), ir = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(500); };
-  const lixo = async () => { const t = await main.innerText(); assert.ok(!/undefined|NaN|null|\[object/.test(t), 'sem lixo na tela: ' + (t.match(/.{0,40}(undefined|NaN|null|\[object).{0,40}/) || [''])[0]); };
+  const lixo = async () => { const t = await main.innerText(); assert.ok(!/undefined|NaN|null|\[object|^false$/m.test(t), 'sem lixo na tela: ' + (t.match(/.{0,40}(undefined|NaN|null|\[object|^false$).{0,40}/m) || [''])[0]); };
 
   // 1. Sem token: as moedas aparecem (AwesomeAPI e PTAX), os ativos da carteira pedem o token; cripto chega.
   await ir('cotacoes');
@@ -77,7 +93,8 @@ const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_
   assert.ok(fds ? /Fim de semana/.test(tm) : /Atualizando ao vivo a cada 60 segundos/.test(tm), 'ritmo ao vivo'); assert.ok(/Última atualização às \d\d:\d\d:\d\d/.test(tm));
   assert.deepEqual(fxPedidos, ['https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL'], 'uma consulta para todas as moedas, sem chave');
   assert.equal(ptaxPedidos.length, 2); assert.ok(ptaxPedidos.every(u => u.startsWith('https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(')), 'PTAX na Olinda');
-  assert.ok(/−2,35% em 24 horas/.test(await main.innerText()), 'queda do Bitcoin com sinal de menos');
+  assert.ok(/−2,35% em 24 horas/.test(await main.innerText()), 'queda do Bitcoin com sinal de menos'); assert.deepEqual(cgPedidos, ['bitcoin,ethereum'], 'padrão: Bitcoin e Ethereum numa consulta');
+  assert.ok(/Em dólar: US\$ 91\.500,00/.test(await main.locator('section.cot-criptos').innerText()), 'preço em dólar'); assert.ok(await main.locator('section.cot-criptos a', { hasText: 'Powered by CoinGecko' }).getAttribute('href') === 'https://www.coingecko.com', 'atribuição com link');
   assert.ok((await main.getByText('precisa do token').count()) >= 1, 'ativos da carteira sem token');
   assert.equal(pedidos.filter(x => !LIVRES.includes(x.tk)).length, 0, 'sem token não pede ativos fora dos liberados');
   await lixo(); await foto('1-sem-token');
@@ -97,10 +114,11 @@ const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_
 
   // Escolher moedas: libra e iene entram numa consulta só e a escolha fica no cofre.
   await moedas.getByRole('button', { name: 'Escolher moedas' }).click(); const dm = p.locator('dialog[open]');
+  assert.equal(await dm.locator('input[name=m]').count(), 13, '12 mais negociadas e o peso argentino');
   await dm.getByLabel(/Libra esterlina/).check(); await dm.getByLabel(/Iene japonês/).check(); await dm.getByRole('button', { name: 'Salvar' }).click();
   await moedas.getByText('Libra esterlina').waitFor(); await moedas.getByText(/100 ienes = R\$\s?3,52/).waitFor();
-  assert.equal(fxPedidos.at(-1), 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,GBP-BRL,JPY-BRL');
-  assert.deepEqual(await p.evaluate(async () => (await import('/js/app.js')).app.state.cot.moedas), ['USD', 'EUR', 'GBP', 'JPY'], 'escolha guardada em cot.moedas');
+  assert.equal(fxPedidos.at(-1), 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,JPY-BRL,GBP-BRL');
+  assert.deepEqual(await p.evaluate(async () => (await import('/js/app.js')).app.state.cot.moedas), ['USD', 'EUR', 'JPY', 'GBP'], 'escolha guardada em cot.moedas');
   assert.ok(/R\$ 0,035210/.test(await moedas.innerText()), 'iene com 6 casas');
 
   // 2. Token: fica no cofre (não em localStorage) e vai no cabeçalho.
@@ -176,7 +194,57 @@ const GECKO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated_
     await p.clock.fastForward(61000); await p.waitForTimeout(300); assert.equal(fxPedidos.length, n + 1, 'Visão geral ao vivo'); await foto('7-visao-moedas');
   } else console.log('(fim de semana: o teste do relógio ao vivo foi pulado)');
 
+  // A sessão vale 45 minutos (aviso aos 40): os saltos do relógio vão de minuto em minuto e tocam em "Continuar conectado" quando o aviso aparece.
+  const ff = async ms => { while (ms > 0) { const d = Math.min(ms, 60000); ms -= d; await p.clock.fastForward(d); await p.waitForTimeout(60); const b = p.getByRole('button', { name: 'Continuar conectado' }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(100); } } await p.waitForTimeout(250); };
+  await ff(1000);
+  // 10. As 12 moedas mais negociadas: busca na lista, pares descobertos sozinhos (direto em reais ou via dólar), no máximo 2 consultas por rodada.
+  await ir('cotacoes'); await moedas.getByRole('button', { name: 'Escolher moedas' }).click(); const de = p.locator('dialog[open]');
+  await de.getByLabel('Procurar').fill('won'); assert.equal(await de.locator('label.marca-linha:visible').count(), 1, 'busca na lista'); await de.getByLabel(/Won sul-coreano/).check();
+  await de.getByLabel('Procurar').fill(''); for (const n of [/Dólar de Hong Kong/, /Dólar de Singapura/, /Rupia indiana/]) await de.getByLabel(n).check();
+  await de.getByRole('button', { name: 'Salvar' }).click(); await moedas.locator('.cot-moeda', { hasText: 'Dólar de Hong Kong' }).getByText('R$ 0,7201').waitFor({ timeout: 4000 }).catch(() => {});
+  const n10 = fxPedidos.length;
+  for (let i = 0; i < 12 && !(await moedas.locator('.cot-moeda', { hasText: 'Won sul-coreano' }).getByText(/calculado via dólar/).count()); i++) { await ff(11000); await p.waitForTimeout(250); }
+  const won = moedas.locator('.cot-moeda', { hasText: 'Won sul-coreano' }), rup = moedas.locator('.cot-moeda', { hasText: 'Rupia indiana' });
+  await won.getByText(/calculado via dólar/).waitFor(); await rup.getByText(/calculado via dólar/).waitFor();
+  assert.ok(/R\$ 0,003863/.test(await won.innerText()), 'won = dólar em reais ÷ wons por dólar'); assert.ok(/R\$ 0,065254/.test(await rup.innerText()), 'rupia = rupia em dólar × dólar em reais');
+  assert.ok(/100 wons = R\$\s?0,39/.test(await won.innerText())); assert.ok(/O Banco Central não publica PTAX desta moeda/.test(await won.innerText()));
+  assert.ok(/mínima R\$ 4,2900 e máxima R\$ 4,3300/.test(await moedas.locator('.cot-moeda', { hasText: 'Dólar de Singapura' }).innerText()), 'mínima e máxima do par direto');
+  const doTeste = fxPedidos.slice(n10).map(u => u.split('/json/last/')[1]);
+  assert.ok(doTeste.length <= 2 * 9, 'no máximo 2 consultas por rodada: ' + doTeste.join(' | '));
+  await ff(61000); await p.waitForTimeout(400);
+  assert.equal(fxPedidos.at(-1).split('/json/last/')[1], 'USD-BRL,EUR-BRL,JPY-BRL,GBP-BRL,CHF-BRL,HKD-BRL,SGD-BRL,INR-USD,USD-KRW', 'depois de aprender, uma consulta só para todas');
+  // Filtro na tela (aparece com mais de 3 moedas).
+  const fm = moedas.getByLabel('Filtrar moedas'); await fm.fill('singapura'); assert.equal(await moedas.locator('.cot-moeda:visible').count(), 1);
+  await fm.fill('zzz'); await moedas.getByText('Nenhuma moeda escolhida combina com o filtro.').waitFor(); await fm.fill(''); assert.equal(await moedas.locator('.cot-moeda:visible').count(), 9);
+  await lixo(); await foto('8-doze-moedas');
+
+  // 11. Criptomoedas: escolher, guardar, uma consulta só, stablecoin marcada.
+  const cripto = main.locator('section.cot-criptos');
+  await cripto.getByRole('button', { name: 'Escolher criptomoedas' }).click(); const dc = p.locator('dialog[open]');
+  assert.equal(await dc.locator('input[name=c]').count(), 12, 'as 12 maiores'); await dc.getByLabel(/Tether/).check(); await dc.getByLabel(/Solana/).check(); await dc.getByRole('button', { name: 'Salvar' }).click();
+  await ff(61000); await cripto.getByText('Tether').waitFor(); await cripto.locator('.cot-cripto', { hasText: 'Solana' }).getByText('R$ 896,40').waitFor();
+  assert.equal(cgPedidos.at(-1), 'bitcoin,ethereum,tether,solana', 'uma consulta para as escolhidas');
+  assert.deepEqual(await p.evaluate(async () => (await import('/js/app.js')).app.state.cot.criptos), ['BTC', 'ETH', 'USDT', 'SOL'], 'escolha guardada em cot.criptos');
+  assert.ok(/Stablecoin, acompanha o dólar/.test(await cripto.locator('.cot-cripto', { hasText: 'Tether' }).innerText())); assert.ok(/\+4,50% em 24 horas/.test(await cripto.innerText()));
+  assert.ok(/Criptomoedas são muito voláteis/.test(await cripto.innerText()) && /Conteúdo educativo, não é recomendação de investimento\./.test(await cripto.innerText()), 'avisos');
+  // Atualiza sozinho a cada 10 minutos; 429 espera 20 minutos.
+  let g = cgPedidos.length; await ff(5 * 60000); await p.waitForTimeout(300); assert.equal(cgPedidos.length, g, 'nada antes dos 10 minutos');
+  await ff(5 * 60000 + 2000); await p.waitForTimeout(400); assert.equal(cgPedidos.length, g + 1, 'atualizou sozinho em 10 minutos');
+  modoCg = '429'; await ff(10 * 60000 + 2000); await p.waitForTimeout(400); await cripto.getByText(/A CoinGecko pediu para esperar/).waitFor(); g = cgPedidos.length;
+  await ff(15 * 60000); await p.waitForTimeout(300); assert.equal(cgPedidos.length, g, 'recuo de 20 minutos'); assert.ok(/R\$ 896,40/.test(await cripto.innerText()), 'continua mostrando a última');
+  modoCg = 'ok'; await ff(6 * 60000); await p.waitForTimeout(400); assert.equal(cgPedidos.length, g + 1, 'depois do recuo volta'); await cripto.getByText(/Atualiza a cada 10 minutos/).waitFor();
+  // Conversor com cripto: de reais para bitcoin, com 8 casas; a escolha da cotação some.
+  await conv.getByLabel('Moeda ou criptomoeda').selectOption('BTC'); await conv.getByLabel('Em reais (R$)').fill('1.000'); assert.equal(await conv.getByLabel('Quantidade de BTC').inputValue(), '0,00195181');
+  assert.ok(!(await conv.getByLabel('Cotação usada').isVisible()), 'sem PTAX para cripto'); assert.ok(/1 BTC = R\$ 512\.345,67 \(CoinGecko/.test(await conv.innerText()));
+  await conv.getByLabel('Moeda ou criptomoeda').selectOption('KRW'); await conv.getByLabel('Valor em ₩').fill('10000'); assert.equal(await conv.getByLabel('Em reais (R$)').inputValue(), '38,63'); assert.ok(/calculada via dólar/.test(await conv.innerText()));
+  await lixo(); await foto('9-criptos');
+  // Escuro.
+  await p.evaluate(() => { document.documentElement.dataset.tema = 'escuro'; }); await p.waitForTimeout(200); await foto('10-escuro');
+  await cripto.getByRole('button', { name: 'Escolher criptomoedas' }).click(); await p.waitForTimeout(200); await foto('11-escolher-escuro'); await p.locator('dialog[open]').getByRole('button', { name: 'Cancelar' }).click();
+  await p.evaluate(() => { document.documentElement.dataset.tema = 'claro'; });
+
+
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
-  console.log(`OK: moedas sem token (${fxPedidos.length} consultas à AwesomeAPI, ${ptaxPedidos.length} à PTAX), conversor, ao vivo, pausa, reserva, recuo, token no cabeçalho, cache de 30 min, gráfico, carteira, Visão geral e erros (${pedidos.length} consultas à brapi), sem erros no console.`);
+  console.log(`OK: moedas sem token (${fxPedidos.length} consultas à AwesomeAPI, ${ptaxPedidos.length} à PTAX, ${cgPedidos.length} à CoinGecko), 12 moedas com pares descobertos, 12 criptomoedas, conversor, ao vivo, pausa, reserva, recuo, token no cabeçalho, cache de 30 min, gráfico, carteira, Visão geral e erros (${pedidos.length} consultas à brapi), sem erros no console.`);
 })().catch(e => { console.error(e); srv.close(); process.exit(1); });

@@ -19,18 +19,27 @@ export function tickerOk(v) {
 /** Token da brapi: letras, números e poucos sinais. Inválido: ''. */
 export const tokenOk = v => { const t = String(v ?? '').trim(); return /^[A-Za-z0-9_.-]{8,200}$/.test(t) ? t : ''; };
 
-/** Valida a chave `cot` do cofre: { token, extras, fora, qtd, mes, req, ibov, moedas }. `moedas`: códigos acompanhados (ao menos um; padrão dólar e euro). */
+/**
+ * Valida a chave `cot` do cofre: { token, extras, fora, qtd, mes, req, ibov, moedas, criptos }. `moedas`: códigos acompanhados (ao menos um;
+ * padrão dólar e euro). `criptos`: siglas das criptomoedas acompanhadas (padrão Bitcoin e Ethereum; pode ficar vazia).
+ */
 export function normaliza(o) {
   const c = obj(obj(o).cot), lista = (v, n) => [...new Set((Array.isArray(v) ? v : []).map(tickerOk).filter(t => t && t !== IBOV))].slice(0, n);
   const qtd = Object.fromEntries(Object.entries(obj(c.qtd)).map(([k, v]) => [tickerOk(k), num(v)]).filter(([k, v]) => k && k !== IBOV && v > 0 && v < 1e12).slice(0, 80).map(([k, v]) => [k, Math.round(v * 1e6) / 1e6]));
-  return { cot: { token: tokenOk(c.token), extras: lista(c.extras, MAX_EXTRAS), fora: lista(c.fora, 80), qtd, mes: /^\d{4}-\d{2}$/.test(c.mes) ? c.mes : '', req: Number.isInteger(c.req) && c.req >= 0 && c.req <= 1e6 ? c.req : 0, ibov: c.ibov !== false, moedas: moedasOk(c.moedas) } };
+  return { cot: { token: tokenOk(c.token), extras: lista(c.extras, MAX_EXTRAS), fora: lista(c.fora, 80), qtd, mes: /^\d{4}-\d{2}$/.test(c.mes) ? c.mes : '', req: Number.isInteger(c.req) && c.req >= 0 && c.req <= 1e6 ? c.req : 0, ibov: c.ibov !== false, moedas: moedasOk(c.moedas), criptos: criptosOk(c.criptos) } };
 }
 
 /* ---------- Moedas ---------- */
-/** Moedas que a tela oferece: código → [nome, símbolo]. A ordem é a da tela. */
-export const MOEDAS = { USD: ['Dólar americano', 'US$'], EUR: ['Euro', '€'], GBP: ['Libra esterlina', '£'], ARS: ['Peso argentino', 'ARS'], JPY: ['Iene japonês', '¥'], CAD: ['Dólar canadense', 'C$'], CHF: ['Franco suíço', 'CHF'], CNY: ['Yuan chinês', 'CN¥'], AUD: ['Dólar australiano', 'A$'] };
+/**
+ * Moedas que a tela oferece: código → [nome, símbolo, país ou região]. A ordem é a da tela: as 12 mais negociadas do mundo na pesquisa
+ * trienal do BIS de abril de 2025 (dólar, euro, iene, libra, yuan, franco suíço, dólar australiano, dólar canadense, dólar de Hong Kong,
+ * dólar de Singapura, rupia indiana e won), e o peso argentino, vizinho e útil para quem viaja.
+ */
+export const MOEDAS = { USD: ['Dólar americano', 'US$', 'Estados Unidos'], EUR: ['Euro', '€', 'Zona do euro'], JPY: ['Iene japonês', '¥', 'Japão'], GBP: ['Libra esterlina', '£', 'Reino Unido'],
+  CNY: ['Yuan chinês', 'CN¥', 'China'], CHF: ['Franco suíço', 'CHF', 'Suíça'], AUD: ['Dólar australiano', 'A$', 'Austrália'], CAD: ['Dólar canadense', 'C$', 'Canadá'],
+  HKD: ['Dólar de Hong Kong', 'HK$', 'Hong Kong'], SGD: ['Dólar de Singapura', 'S$', 'Singapura'], INR: ['Rupia indiana', '₹', 'Índia'], KRW: ['Won sul-coreano', '₩', 'Coreia do Sul'], ARS: ['Peso argentino', 'ARS', 'Argentina'] };
 export const MOEDAS_PADRAO = ['USD', 'EUR'];
-/** Moedas com PTAX no Banco Central (o peso argentino e o yuan não têm boletim PTAX). */
+/** Moedas com PTAX no Banco Central (a lista Moedas da API Olinda tem AUD, CAD, CHF, DKK, EUR, GBP, JPY, NOK, SEK e USD). */
 export const PTAX_TEM = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'CHF', 'AUD'];
 /** Lista de códigos válida, sem repetir, na ordem de MOEDAS; vazia ou inválida volta ao padrão. */
 export function moedasOk(v) {
@@ -38,17 +47,70 @@ export function moedasOk(v) {
   const ok = l ? Object.keys(MOEDAS).filter(k => l.has(k)) : [];
   return ok.length ? ok : [...MOEDAS_PADRAO];
 }
-/** Endereço da AwesomeAPI com todas as moedas numa consulta só. */
-export const urlMoedas = cods => 'https://economia.awesomeapi.com.br/json/last/' + moedasOk(cods).map(k => k + '-BRL').join(',');
+
+/* ---------- Pares da AwesomeAPI: direto em reais ou calculado via dólar ---------- */
+// O par em reais das nove primeiras moedas já está confirmado em uso. Para as outras, o app tenta o par em reais; se a AwesomeAPI
+// não tiver, tenta o par com o dólar (XXX-USD, multiplica pelo dólar em reais; ou USD-XXX, divide) e marca "calculado via dólar".
+export const PARES_CERTOS = ['USD', 'EUR', 'JPY', 'GBP', 'CNY', 'CHF', 'AUD', 'CAD', 'ARS'];
+/** Pares possíveis de uma moeda, na ordem em que são tentados: [[par, tipo]], tipo 'brl' (direto), 'mult' (XXX-USD × USD-BRL) ou 'div' (USD-BRL ÷ USD-XXX). */
+export const candidatos = k => !MOEDAS[k] ? [] : PARES_CERTOS.includes(k) ? [[k + '-BRL', 'brl']] : [[k + '-BRL', 'brl'], [k + '-USD', 'mult'], ['USD-' + k, 'div']];
+/**
+ * Rota de uma moeda conforme o que já se sabe nesta sessão (`rotas`: { HKD: { i, ok } }): { par, tipo, ok } ou null quando a fonte não tem
+ * nenhum dos pares. ok: o par já respondeu (ou é dos confirmados).
+ */
+export function rotaDe(k, rotas = {}) {
+  const c = candidatos(k), r = obj(rotas[k]), i = Number.isInteger(r.i) && r.i >= 0 ? r.i : 0;
+  if (i >= c.length) return null;
+  return { par: c[i][0], tipo: c[i][1], ok: PARES_CERTOS.includes(k) || r.ok === true };
+}
+/**
+ * Pares para pedir numa rodada: { certos, testar }. certos: os que já responderam (e o dólar em reais quando alguma moeda é calculada via dólar);
+ * testar: os ainda não confirmados (todos juntos; depois de um 404 misto, um por vez, para descobrir qual a fonte não tem). No máximo duas consultas.
+ */
+export function paresFx(cods, rotas = {}, umPorVez = false) {
+  const certos = [], testar = []; let viaUsd = false;
+  for (const k of moedasOk(cods)) { const r = rotaDe(k, rotas); if (!r) continue; if (r.tipo !== 'brl') viaUsd = true; (r.ok ? certos : testar).push(r.par); }
+  if (viaUsd && !certos.includes('USD-BRL')) certos.unshift('USD-BRL');
+  return { certos, testar: umPorVez ? testar.slice(0, 1) : testar };
+}
+const chave = par => par.replace('-', '');
+const moedaDoPar = par => { const [a, b] = par.split('-'); return a === 'USD' && b !== 'BRL' ? b : a; };
+const temBid = (j, par) => pos(obj(obj(j)[chave(par)]).bid) != null;
+/**
+ * Aprende com a resposta da consulta de teste (muda `rotas`). r: { ok, status, j }. Par que respondeu fica confirmado; par que faltou
+ * passa para o próximo candidato. Um 404 com um par só condena esse par; com vários, devolve { umPorVez: true } para testar um de cada vez.
+ * Falha de rede, 429 ou erro do servidor não ensinam nada.
+ */
+export function aprendeRotas(rotas, testados, r) {
+  const passa = k => { const i = Number.isInteger(rotas[k]?.i) ? rotas[k].i : 0; rotas[k] = { i: i + 1, ok: false }; };
+  if (!testados.length) return { umPorVez: false };
+  if (r.ok) { for (const par of testados) { const k = moedaDoPar(par); if (temBid(r.j, par)) rotas[k] = { i: rotaIdx(k, par), ok: true }; else passa(k); } return { umPorVez: false }; }
+  if (r.status === 404 || r.status === 400) { if (testados.length === 1) { passa(moedaDoPar(testados[0])); return { umPorVez: false }; } return { umPorVez: true }; }
+  return { umPorVez: false };
+}
+const rotaIdx = (k, par) => Math.max(0, candidatos(k).findIndex(([p]) => p === par));
+/** Endereço da AwesomeAPI para uma lista de pares (uma consulta só). */
+export const urlPares = pares => 'https://economia.awesomeapi.com.br/json/last/' + pares.join(',');
+/** Endereço com as moedas que já têm par em reais confirmado (compatível com a versão anterior). */
+export const urlMoedas = cods => urlPares(moedasOk(cods).filter(k => PARES_CERTOS.includes(k)).map(k => k + '-BRL'));
 const horaBR = s => { const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)/.exec(String(s ?? '')); if (!m) return null; const t = Date.parse(`${m[1]}T${m[2]}-03:00`); return Number.isFinite(t) ? t : null; };
-/** AwesomeAPI /json/last/USD-BRL,EUR-BRL,...: { USD: { preco, venda, varR, varPct, min, max, hora }, ... }. Os números vêm como texto. */
-export function lerMoedas(j, cods = Object.keys(MOEDAS)) {
-  const out = {};
+const linhaAw = d => { const ts = num(d.timestamp); return { preco: pos(d.bid), venda: pos(d.ask), varR: num(d.varBid), varPct: num(d.pctChange), min: pos(d.low), max: pos(d.high), hora: ts ? hora(ts) : horaBR(d.create_date) }; };
+/**
+ * AwesomeAPI /json/last/...: { USD: { preco, venda, varR, varPct, min, max, hora, via }, ... }. Os números vêm como texto.
+ * `j` pode juntar as duas consultas. Moeda calculada via dólar: preço = par com o dólar combinado com USD-BRL, variação composta,
+ * sem mínima e máxima (não dá para combinar), hora = a mais antiga das duas, via: 'USD'.
+ */
+export function lerMoedas(j, cods = Object.keys(MOEDAS), rotas = {}) {
+  const out = {}, usd = linhaAw(obj(obj(j).USDBRL));
   for (const cod of cods) {
-    if (!MOEDAS[cod]) continue;
-    const d = obj(obj(j)[cod + 'BRL']), preco = pos(d.bid); if (preco == null) continue;
-    const ts = num(d.timestamp);
-    out[cod] = { preco, venda: pos(d.ask), varR: num(d.varBid), varPct: num(d.pctChange), min: pos(d.low), max: pos(d.high), hora: ts ? hora(ts) : horaBR(d.create_date) };
+    const r = rotaDe(cod, rotas); if (!r) continue;
+    const d = linhaAw(obj(obj(j)[chave(r.par)])); if (d.preco == null) continue;
+    if (r.tipo === 'brl') { out[cod] = d; continue; }
+    if (usd.preco == null) continue;
+    const mult = r.tipo === 'mult', preco = mult ? d.preco * usd.preco : usd.preco / d.preco;
+    const pu = usd.varPct, pd = d.varPct, hs = [d.hora, usd.hora].filter(Boolean);
+    const varPct = pd == null || pu == null ? null : (mult ? (1 + pd / 100) * (1 + pu / 100) - 1 : (1 + pu / 100) / (1 + pd / 100) - 1) * 100;
+    out[cod] = { preco, venda: null, varR: varPct == null ? null : preco - preco / (1 + varPct / 100), varPct, min: null, max: null, hora: hs.length ? Math.min(...hs) : null, via: 'USD' };
   }
   return out;
 }
@@ -74,10 +136,23 @@ export function lerPtax(j) {
   const anterior = antes ? { data: antes[0], venda: antes[1].venda } : null;
   return { data: ult, compra: r.compra, venda: r.venda, hora: r.hora, final: !!fim, tipo: r.tipo, anterior, varPct: anterior ? (r.venda / anterior.venda - 1) * 100 : null };
 }
-/** Converte com a taxa (reais por 1 unidade): para reais ou de reais. Arredonda em centavos. null se faltar algo. */
-export function converte(valor, taxa, paraReais = true) {
+/** Converte com a taxa (reais por 1 unidade): para reais ou de reais. Arredonda em `casas` (centavos; 8 para quantidade de cripto). null se faltar algo. */
+export function converte(valor, taxa, paraReais = true, casas = 2) {
   if (!(taxa > 0) || typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) return null;
-  return Math.round((paraReais ? valor * taxa : valor / taxa) * 100) / 100;
+  const f = 10 ** casas; return Math.round((paraReais ? valor * taxa : valor / taxa) * f) / f;
+}
+/**
+ * Número digitado: "1.234,56", "1234,5", "0,005", "0.005" ou "100". Um ponto sozinho é separador de milhar só quando tem três dígitos
+ * depois e não começa por zero ("1.000" = mil; "0.005" e "2.5" = decimais). Vazio: null; inválido ou negativo: NaN.
+ */
+export function numero(v) {
+  const t = String(v ?? '').trim().replace(/\s|R\$/g, ''); if (!t) return null;
+  let s;
+  if (t.includes(',')) s = t.replace(/\./g, '').replace(',', '.');
+  else if ((t.match(/\./g) || []).length > 1 || /^[1-9]\d{0,2}\.\d{3}$/.test(t)) s = t.replace(/\./g, '');
+  else s = t;
+  if (!/^\d+(\.\d+)?$/.test(s)) return NaN;
+  return Number(s);
 }
 /** Casas decimais para mostrar uma cotação: 4 nas moedas fortes, 6 nas que valem centavos (iene, peso). */
 export const casasFx = v => v >= 0.1 ? 4 : 6;
@@ -157,14 +232,40 @@ export function erroBrapi(status, ticker, { token, retryAfter } = {}) {
   return { tipo: 'servidor', msg: 'A brapi está com problema agora. As últimas cotações continuam na tela; tente de novo mais tarde.' };
 }
 
-/** CoinGecko /simple/price com brl: { BTC: { preco, varPct, hora }, ETH: ... }. */
-export function lerCripto(j) {
+/* ---------- Criptomoedas (CoinGecko) ---------- */
+/**
+ * As 12 maiores por valor de mercado na CoinGecko em 30/12/2026, sem contar tokens de ativos do mundo real (o Figure Heloc, 8º,
+ * é um empréstimo imobiliário em forma de token, não uma moeda). sigla → [id na CoinGecko, nome, stablecoin?]. A ordem é a do valor de mercado.
+ */
+export const CRIPTOS = { BTC: ['bitcoin', 'Bitcoin'], ETH: ['ethereum', 'Ethereum'], USDT: ['tether', 'Tether', true], USDC: ['usd-coin', 'USD Coin', true],
+  BNB: ['binancecoin', 'BNB'], XRP: ['ripple', 'XRP'], SOL: ['solana', 'Solana'], TRX: ['tron', 'TRON'], ZEC: ['zcash', 'Zcash'],
+  HYPE: ['hyperliquid', 'Hyperliquid'], LEO: ['leo-token', 'LEO Token'], USDS: ['usds', 'USDS', true] };
+export const CRIPTOS_PADRAO = ['BTC', 'ETH'];
+/** Siglas válidas, sem repetir, na ordem de CRIPTOS. Sem lista (cópia antiga) ou só com siglas estranhas: o padrão. Lista vazia: nenhuma (a pessoa desmarcou todas). */
+export function criptosOk(v) {
+  if (!Array.isArray(v)) return [...CRIPTOS_PADRAO];
+  const l = new Set(v.map(x => String(x ?? '').toUpperCase())), ok = Object.keys(CRIPTOS).filter(k => l.has(k));
+  return ok.length || !v.length ? ok : [...CRIPTOS_PADRAO];
+}
+/** Uma consulta só para todas as escolhidas, em reais e em dólar, com a variação de 24 horas. '' se não houver nenhuma. */
+export const urlCripto = cods => { const ids = criptosOk(cods).map(k => CRIPTOS[k][0]); return ids.length ? 'https://api.coingecko.com/api/v3/simple/price?ids=' + ids.join(',') + '&vs_currencies=brl,usd&include_24hr_change=true&include_last_updated_at=true' : ''; };
+/** CoinGecko /simple/price: { BTC: { preco (R$), usd, varPct (24 h, em reais), varUsd, hora, stable }, ... }. */
+export function lerCripto(j, cods = Object.keys(CRIPTOS)) {
   const out = {};
-  for (const [k, cod] of [['bitcoin', 'BTC'], ['ethereum', 'ETH']]) {
-    const d = obj(obj(j)[k]), preco = pos(d.brl); if (preco == null) continue;
-    out[cod] = { preco, varPct: num(d.brl_24h_change), hora: num(d.last_updated_at) ? hora(num(d.last_updated_at)) : null };
+  for (const cod of cods) {
+    if (!CRIPTOS[cod]) continue;
+    const d = obj(obj(j)[CRIPTOS[cod][0]]), preco = pos(d.brl); if (preco == null) continue;
+    out[cod] = { preco, usd: pos(d.usd), varPct: num(d.brl_24h_change), varUsd: num(d.usd_24h_change), hora: num(d.last_updated_at) ? hora(num(d.last_updated_at)) : null, stable: !!CRIPTOS[cod][2] };
   }
   return out;
+}
+// A API pública sem chave da CoinGecko divide um limite pequeno por endereço IP e é feita para testes: o app consulta pouco.
+export const CRIPTO_MS = 10 * 60000, CRIPTO_NOVA_MS = 60000, CRIPTO_RECUO_MAX = 2 * 3600e3;
+/** Espera depois de uma falha da CoinGecko: 429 começa em 20 min (ou o Retry-After, se maior); outras em 10 min; dobra até 2 h. */
+export function recuoCripto(falhas, status, retryAfter) {
+  const s = Number(retryAfter), base = status === 429 ? 20 * 60000 : CRIPTO_MS, f = Math.max(0, Math.min(10, (falhas || 1) - 1));
+  const t = Math.min(base * 2 ** f, CRIPTO_RECUO_MAX);
+  return status === 429 && Number.isFinite(s) && s > 0 ? Math.min(Math.max(s * 1000, t), CRIPTO_RECUO_MAX) : t;
 }
 
 /* ---------- Horário do pregão (Brasília) ---------- */

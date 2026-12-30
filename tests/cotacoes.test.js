@@ -14,7 +14,7 @@ const CRIPTO = { bitcoin: { brl: 512345.67, brl_24h_change: -2.345, last_updated
 test('códigos, token e normaliza', () => {
   assert.equal(C.tickerOk(' petr4 '), 'PETR4'); assert.equal(C.tickerOk('PETR4F'), 'PETR4'); assert.equal(C.tickerOk('MXRF11'), 'MXRF11'); assert.equal(C.tickerOk('^BVSP'), '^BVSP');
   assert.equal(C.tickerOk('PETR'), ''); assert.equal(C.tickerOk('<script>'), ''); assert.equal(C.tokenOk('  abcDEF123_xyz  '), 'abcDEF123_xyz'); assert.equal(C.tokenOk('com espaço no meio'), '');
-  assert.deepEqual(C.normaliza({}), { cot: { token: '', extras: [], fora: [], qtd: {}, mes: '', req: 0, ibov: true, moedas: ['USD', 'EUR'] } });
+  assert.deepEqual(C.normaliza({}), { cot: { token: '', extras: [], fora: [], qtd: {}, mes: '', req: 0, ibov: true, moedas: ['USD', 'EUR'], criptos: ['BTC', 'ETH'] } });
   const n = C.normaliza({ cot: { token: 'tok-12345678', extras: ['vale3', 'VALE3', 'xx', '^BVSP', ...Array.from({ length: 40 }, (_, i) => 'ABCD' + (i + 1))], qtd: { PETR4: 10.5, BAD: 3, VALE3: -1 }, mes: '2026-12', req: 17, ibov: false } }).cot;
   assert.equal(n.token, 'tok-12345678'); assert.equal(n.extras[0], 'VALE3'); assert.equal(n.extras.length, C.MAX_EXTRAS); assert.ok(!n.extras.includes('^BVSP'));
   assert.deepEqual(n.qtd, { PETR4: 10.5 }); assert.equal(n.req, 17); assert.equal(n.ibov, false);
@@ -158,12 +158,12 @@ const PTAX = { value: [
   { cotacaoCompra: 5.59, cotacaoVenda: 5.5906, dataHoraCotacao: '2026-12-30 10:03:30.5', tipoBoletim: 'Abertura' },
   { cotacaoCompra: 'x', cotacaoVenda: null, dataHoraCotacao: 'ontem', tipoBoletim: 'Fechamento' }] };
 
-test('moedas: escolha guardada em cot.moedas, leitura das nove moedas e endereço único', () => {
+test('moedas: escolha guardada em cot.moedas, leitura das nove moedas com par em reais e endereço único', () => {
   assert.deepEqual(C.normaliza({ cot: { moedas: ['gbp', 'USD', 'USD', 'XYZ', 7, null] } }).cot.moedas, ['USD', 'GBP'], 'na ordem da tela, sem repetir, sem código estranho');
   assert.deepEqual(C.normaliza({ cot: { moedas: [] } }).cot.moedas, ['USD', 'EUR'], 'vazia volta ao padrão'); assert.deepEqual(C.normaliza({ cot: { moedas: 'USD' } }).cot.moedas, ['USD', 'EUR']);
-  const velho = { token: 'tok-12345678', extras: ['VALE3'], fora: [], qtd: {}, mes: '2026-12', req: 3, ibov: false }; assert.deepEqual(C.normaliza({ cot: velho }).cot, { ...velho, moedas: ['USD', 'EUR'] }, 'cópia antiga continua igual');
+  const velho = { token: 'tok-12345678', extras: ['VALE3'], fora: [], qtd: {}, mes: '2026-12', req: 3, ibov: false }; assert.deepEqual(C.normaliza({ cot: velho }).cot, { ...velho, moedas: ['USD', 'EUR'], criptos: ['BTC', 'ETH'] }, 'cópia antiga continua igual');
   assert.equal(C.urlMoedas(['EUR', 'USD', 'JPY']), 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL,JPY-BRL');
-  const m = C.lerMoedas(TODAS); assert.deepEqual(Object.keys(m), Object.keys(C.MOEDAS)); perto(m.GBP.preco, 7.1234); perto(m.GBP.venda, 7.13); perto(m.ARS.varPct, -2.38); perto(m.JPY.preco, 0.03521);
+  const m = C.lerMoedas(TODAS); assert.deepEqual(Object.keys(m), C.PARES_CERTOS.filter(k => TODAS[k + 'BRL']).sort((a, b) => Object.keys(C.MOEDAS).indexOf(a) - Object.keys(C.MOEDAS).indexOf(b))); perto(m.GBP.preco, 7.1234); perto(m.GBP.venda, 7.13); perto(m.ARS.varPct, -2.38); perto(m.JPY.preco, 0.03521);
   assert.equal(m.CHF.hora, Date.parse('2026-12-30T14:30:00-03:00'), 'sem timestamp, usa create_date (Brasília)'); assert.equal(m.CAD.min, null);
   assert.deepEqual(Object.keys(C.lerMoedas(TODAS, ['USD'])), ['USD']); assert.deepEqual(C.lerMoedas({ status: 404, code: 'CoinNotExists' }), {}); assert.deepEqual(C.lerMoedas(null), {});
   assert.equal(C.casasFx(5.6), 4); assert.equal(C.casasFx(0.035), 6);
@@ -226,4 +226,99 @@ test('rede simulada das moedas: uma consulta para todas, PTAX ao lado, 1 minuto 
   pedidos = fetchFalso(url => olinda(url) || (url.includes('awesomeapi') ? { status: 503, body: null } : padrao(url)));
   const novo = appFalso(''); await M.atualizarMoedas(novo, { auto: true }); const r = M.fxEmMemoria();
   assert.ok(r.USD.ptax && r.EUR.ptax); perto(r.USD.preco, 5.6006); assert.equal(r.ARS, undefined, 'sem PTAX do peso'); assert.equal(M.estadoMoedas().erro, 'servidor'); assert.equal(M.estadoMoedas().prox, agora0 + desloca + 60000);
+});
+
+/* ---------- As 12 moedas mais negociadas, via dólar, e as 12 criptomoedas ---------- */
+test('lista das moedas: as 12 mais negociadas (BIS 2025) e o peso argentino; PTAX só onde o Banco Central publica', () => {
+  assert.deepEqual(Object.keys(C.MOEDAS), ['USD', 'EUR', 'JPY', 'GBP', 'CNY', 'CHF', 'AUD', 'CAD', 'HKD', 'SGD', 'INR', 'KRW', 'ARS']);
+  for (const [k, [n, s, p]] of Object.entries(C.MOEDAS)) assert.ok(n && s && p && !/\p{Extended_Pictographic}/u.test(n + s + p), k);
+  assert.deepEqual(C.PTAX_TEM, ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'CHF', 'AUD']); assert.ok(['HKD', 'SGD', 'INR', 'KRW', 'CNY', 'ARS'].every(k => !C.PTAX_TEM.includes(k)));
+  assert.deepEqual(C.normaliza({ cot: { moedas: ['krw', 'HKD', 'usd'] } }).cot.moedas, ['USD', 'HKD', 'KRW']);
+  assert.equal(C.urlMoedas(['KRW', 'USD']), 'https://economia.awesomeapi.com.br/json/last/USD-BRL', 'o endereço antigo só leva os pares confirmados');
+});
+
+test('pares: confirmados numa consulta, novos em teste na outra; aprende quem a fonte não tem', () => {
+  const rotas = {};
+  assert.deepEqual(C.candidatos('HKD'), [['HKD-BRL', 'brl'], ['HKD-USD', 'mult'], ['USD-HKD', 'div']]); assert.deepEqual(C.candidatos('EUR'), [['EUR-BRL', 'brl']]); assert.deepEqual(C.candidatos('XYZ'), []);
+  assert.deepEqual(C.paresFx(['USD', 'EUR'], rotas), { certos: ['USD-BRL', 'EUR-BRL'], testar: [] });
+  assert.deepEqual(C.paresFx(['EUR', 'HKD', 'KRW'], rotas), { certos: ['EUR-BRL'], testar: ['HKD-BRL', 'KRW-BRL'] });
+  // Resposta boa: o HKD veio, o KRW faltou (passa a ser tentado via dólar).
+  C.aprendeRotas(rotas, ['HKD-BRL', 'KRW-BRL'], { ok: true, status: 200, j: { HKDBRL: { bid: '0.72' } } });
+  assert.deepEqual(rotas, { HKD: { i: 0, ok: true }, KRW: { i: 1, ok: false } });
+  assert.deepEqual(C.paresFx(['EUR', 'HKD', 'KRW'], rotas), { certos: ['USD-BRL', 'EUR-BRL', 'HKD-BRL'], testar: ['KRW-USD'] }, 'o dólar em reais entra para a conta via dólar');
+  // 404 de um par só: condena esse par.
+  C.aprendeRotas(rotas, ['KRW-USD'], { ok: false, status: 404, j: { status: 404, code: 'CoinNotExists' } }); assert.equal(C.rotaDe('KRW', rotas).par, 'USD-KRW');
+  C.aprendeRotas(rotas, ['USD-KRW'], { ok: true, status: 200, j: { USDKRW: { bid: '1450' } } }); assert.deepEqual(C.rotaDe('KRW', rotas), { par: 'USD-KRW', tipo: 'div', ok: true });
+  // 404 com vários pares: não sabe qual; passa a testar um por vez. Falha de rede ou 429 não ensinam nada.
+  const r2 = {}; assert.deepEqual(C.aprendeRotas(r2, ['SGD-BRL', 'INR-BRL'], { ok: false, status: 404 }), { umPorVez: true }); assert.deepEqual(r2, {});
+  assert.deepEqual(C.paresFx(['SGD', 'INR'], r2, true).testar, ['SGD-BRL']);
+  C.aprendeRotas(r2, ['SGD-BRL'], { ok: false, status: 0 }); C.aprendeRotas(r2, ['SGD-BRL'], { ok: false, status: 429 }); assert.deepEqual(r2, {});
+  // Sem nenhum par na fonte: a moeda some da consulta.
+  const r3 = { INR: { i: 3, ok: false } }; assert.equal(C.rotaDe('INR', r3), null); assert.deepEqual(C.paresFx(['INR'], r3), { certos: [], testar: [] });
+  assert.equal(C.urlPares(['USD-BRL', 'HKD-BRL']), 'https://economia.awesomeapi.com.br/json/last/USD-BRL,HKD-BRL');
+});
+
+test('leitura de todos os pares e cálculo via dólar', () => {
+  const ts = '1767115800', j = { ...TODAS, HKDBRL: { bid: '0.7201', ask: '0.7210', varBid: '0.001', pctChange: '0.14', high: '0.73', low: '0.71', timestamp: ts }, SGDBRL: { bid: '4.31', pctChange: '0.05', varBid: '0.002', timestamp: ts },
+    INRUSD: { bid: '0.01165', pctChange: '-0.1', timestamp: '1767115700' }, USDKRW: { bid: '1450', pctChange: '0.3', timestamp: ts } };
+  const rotas = { HKD: { i: 0, ok: true }, SGD: { i: 0, ok: true }, INR: { i: 1, ok: true }, KRW: { i: 2, ok: true } };
+  const m = C.lerMoedas(j, Object.keys(C.MOEDAS), rotas);
+  assert.deepEqual(Object.keys(m), Object.keys(C.MOEDAS), 'as 13 moedas');
+  perto(m.HKD.preco, 0.7201); perto(m.HKD.min, 0.71); assert.equal(m.HKD.via, undefined); perto(m.SGD.preco, 4.31);
+  perto(m.INR.preco, 0.01165 * 5.6012, 1e-12); assert.equal(m.INR.via, 'USD'); assert.equal(m.INR.min, null); assert.equal(m.INR.hora, 1767115700000, 'a hora mais antiga das duas');
+  perto(m.INR.varPct, ((1 - 0.001) * (1 + 0.0056) - 1) * 100, 1e-9); perto(m.INR.varR, m.INR.preco - m.INR.preco / (1 + m.INR.varPct / 100), 1e-12);
+  perto(m.KRW.preco, 5.6012 / 1450, 1e-12); perto(m.KRW.varPct, ((1.0056) / (1.003) - 1) * 100, 1e-9);
+  const semUsd = C.lerMoedas({ USDKRW: j.USDKRW }, ['KRW'], rotas); assert.deepEqual(semUsd, {}, 'sem o dólar em reais não dá para calcular');
+  const lixo = C.lerMoedas({ USDBRL: TODAS.USDBRL, USDKRW: { bid: '0' } }, ['KRW'], rotas); assert.deepEqual(lixo, {});
+  assert.equal(C.casasFx(m.KRW.preco), 6);
+});
+
+test('criptomoedas: as 12 escolhidas, normaliza com padrão, uma consulta, leitura e recuo', () => {
+  assert.deepEqual(Object.keys(C.CRIPTOS), ['BTC', 'ETH', 'USDT', 'USDC', 'BNB', 'XRP', 'SOL', 'TRX', 'ZEC', 'HYPE', 'LEO', 'USDS']);
+  assert.deepEqual(Object.keys(C.CRIPTOS).filter(k => C.CRIPTOS[k][2]), ['USDT', 'USDC', 'USDS'], 'stablecoins marcadas');
+  assert.deepEqual(C.normaliza({}).cot.criptos, ['BTC', 'ETH']); assert.deepEqual(C.normaliza({ cot: { criptos: 'BTC' } }).cot.criptos, ['BTC', 'ETH']);
+  assert.deepEqual(C.normaliza({ cot: { criptos: [] } }).cot.criptos, [], 'pode desmarcar todas');
+  assert.deepEqual(C.normaliza({ cot: { criptos: ['sol', 'BTC', 'BTC', 'DOGE', 3] } }).cot.criptos, ['BTC', 'SOL']); assert.deepEqual(C.normaliza({ cot: { criptos: ['XXX'] } }).cot.criptos, ['BTC', 'ETH']);
+  assert.equal(C.urlCripto(['ETH', 'BTC', 'USDT']), 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,tether&vs_currencies=brl,usd&include_24hr_change=true&include_last_updated_at=true');
+  assert.equal(C.urlCripto([]), '');
+  const j = { bitcoin: { brl: 512345.67, usd: 91500.1, brl_24h_change: -2.345, usd_24h_change: -2.1, last_updated_at: 1767115790 }, tether: { brl: 5.6, usd: 1.0001, brl_24h_change: 0.5, last_updated_at: 1767115790 }, solana: { usd: 160 } };
+  const c = C.lerCripto(j); assert.deepEqual(Object.keys(c), ['BTC', 'USDT'], 'sem preço em reais fica de fora'); perto(c.BTC.usd, 91500.1); perto(c.BTC.varUsd, -2.1); assert.equal(c.USDT.stable, true); assert.equal(c.BTC.stable, false); assert.equal(c.USDT.varUsd, null);
+  assert.deepEqual(Object.keys(C.lerCripto(j, ['USDT'])), ['USDT']);
+  assert.equal(C.recuoCripto(1, 429), 20 * 60000); assert.equal(C.recuoCripto(2, 429), 40 * 60000); assert.equal(C.recuoCripto(9, 429), 2 * 3600e3); assert.equal(C.recuoCripto(1, 429, '3600'), 3600e3, 'Retry-After maior vale');
+  assert.equal(C.recuoCripto(1, 429, '10'), 20 * 60000, 'Retry-After menor não encurta'); assert.equal(C.recuoCripto(1, 0), 10 * 60000); assert.equal(C.CRIPTO_MS, 10 * 60000);
+});
+
+test('conversor com cripto: números digitados e 8 casas', () => {
+  for (const [t, v] of [['100', 100], ['12,5', 12.5], ['1.234,56', 1234.56], ['1.000', 1000], ['0.005', 0.005], ['2.5', 2.5], ['0,00195312', 0.00195312], ['1.234.567', 1234567], [' R$ 10,00 ', 10]]) assert.equal(C.numero(t), v, t);
+  assert.equal(C.numero(''), null); assert.ok(Number.isNaN(C.numero('abc'))); assert.ok(Number.isNaN(C.numero('-5')));
+  assert.equal(C.converte(1000, 512345.67, false, 8), 0.00195181); assert.equal(C.converte(0.5, 512345.67), 256172.84); assert.equal(C.converte(1000, 5.6012, false), 178.53);
+});
+
+test('rede simulada: moedas novas descobertas sozinhas (direto ou via dólar) e 12 criptomoedas numa consulta', async t => {
+  ambiente(); const M = await import('../js/cotacoes.js'), agora0 = brt('2026-12-30', '15:30'); let desloca = 0;
+  t.mock.method(Date, 'now', () => agora0 + desloca);
+  // A fonte simulada tem HKD-BRL e SGD-BRL; INR só como INR-USD; KRW só como USD-KRW. Um par que não existe derruba a consulta inteira (404), como na AwesomeAPI.
+  const TEM = { ...TODAS, HKDBRL: { bid: '0.72', pctChange: '0.1', varBid: '0.0007' }, SGDBRL: { bid: '4.31', pctChange: '0', varBid: '0' }, INRUSD: { bid: '0.0117', pctChange: '0' }, USDKRW: { bid: '1450', pctChange: '0' } };
+  const aw = url => { const pares = url.split('/json/last/')[1].split(','), ks = pares.map(p => p.replace('-', '')); if (ks.some(k => !TEM[k])) return { status: 404, body: { status: 404, code: 'CoinNotExists', message: 'moeda nao encontrada ' + pares.join(',') } }; return ok(Object.fromEntries(ks.map(k => [k, TEM[k]]))); };
+  const CR = Object.fromEntries(Object.values(C.CRIPTOS).map(([id], i) => [id, { brl: 100 + i, usd: 18 + i, brl_24h_change: i - 5, last_updated_at: 1767115790 }]));
+  const pedidos = fetchFalso(url => url.includes('awesomeapi') ? aw(url) : url.includes('coingecko') ? ok(CR) : url.includes('olinda') ? ok({ value: [] }) : null);
+  const app = appFalso(''); app.state.cot.moedas = ['USD', 'HKD', 'SGD', 'INR', 'KRW']; app.state.cot.criptos = Object.keys(C.CRIPTOS);
+  const awp = () => pedidos.filter(p => p.url.includes('awesomeapi')).map(p => p.url.split('/json/last/')[1]);
+  await M.atualizarMoedas(app, { auto: true, cripto: true });
+  assert.deepEqual(awp(), ['USD-BRL', 'HKD-BRL,SGD-BRL,INR-BRL,KRW-BRL'], 'duas consultas: confirmados e em teste');
+  const g = pedidos.filter(p => p.url.includes('coingecko')); assert.equal(g.length, 1); assert.ok(g[0].url.includes('ids=bitcoin,ethereum,tether,usd-coin,binancecoin,ripple,solana,tron,zcash,hyperliquid,leo-token,usds&vs_currencies=brl,usd'));
+  assert.equal(Object.keys(M.criptoEmMemoria()).length, 12);
+  assert.ok(M.fxEmMemoria().USD && !M.fxEmMemoria().HKD, 'o 404 misto não derruba o dólar');
+  // Depois do 404 misto, testa um par por vez, a cada 10 s, até descobrir todos (no máximo duas consultas por rodada).
+  for (let i = 0; i < 8 && !(M.fxEmMemoria().KRW && M.fxEmMemoria().INR); i++) { desloca += 11000; await M.atualizarMoedas(app, { auto: true }); }
+  const fx = M.fxEmMemoria(); perto(fx.HKD.preco, 0.72); perto(fx.SGD.preco, 4.31); perto(fx.INR.preco, 0.0117 * 5.6012, 1e-12); perto(fx.KRW.preco, 5.6012 / 1450, 1e-12);
+  assert.equal(fx.INR.via, 'USD'); assert.equal(fx.KRW.via, 'USD'); assert.equal(fx.HKD.via, undefined);
+  const n = pedidos.length; desloca += 61000; await M.atualizarMoedas(app, { auto: true });
+  assert.deepEqual(awp().slice(-1), ['USD-BRL,HKD-BRL,SGD-BRL,INR-USD,USD-KRW'], 'depois de aprender, uma consulta só'); assert.equal(pedidos.length - n, 1, 'a cripto não repete antes de 10 min');
+  // CoinGecko 429: espera 20 min.
+  const p2 = fetchFalso(url => url.includes('coingecko') ? { status: 429, body: { status: { error_code: 429 } } } : url.includes('awesomeapi') ? aw(url) : ok({ value: [] }));
+  desloca += 10 * 60000; await M.atualizarMoedas(app, { auto: true, cripto: true }); assert.equal(p2.filter(p => p.url.includes('coingecko')).length, 1);
+  desloca += 11 * 60000; await M.atualizarMoedas(app, { auto: true, cripto: true }); assert.equal(p2.filter(p => p.url.includes('coingecko')).length, 1, 'respeita o recuo de 20 min');
+  desloca += 10 * 60000; await M.atualizarMoedas(app, { auto: true, cripto: true }); assert.equal(p2.filter(p => p.url.includes('coingecko')).length, 2, 'depois do recuo tenta de novo');
+  assert.equal(M.criptoEmMemoria().BTC.preco, 100, 'continua mostrando a última que veio');
 });

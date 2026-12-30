@@ -96,7 +96,7 @@ test('busca: cada verbete do glossário e quase toda pergunta frequente acham a 
 test('busca: sem resultado bom traz sugestões; vazio pede mais palavras', () => {
   const x = r('xyzabc qwerty'); assert.equal(x.tipo, 'sem-resultado'); assert.equal(x.melhor, null);
   assert.equal(r('   ').tipo, 'vazio'); assert.equal(r('o que é').tipo, 'vazio'); assert.equal(r(null).tipo, 'vazio');
-  assert.ok(r('cripto').sugestoes.length > 0);
+  assert.ok(r('dinheiro').sugestoes.length > 0); assert.equal(id('cripto'), 'faq:criptomoedas', 'cripto agora tem pergunta própria');
   assert.ok(r('a'.repeat(5000)).tipo); // pergunta enorme não trava
 });
 test('recomendação de investimento: o app nunca recomenda', () => {
