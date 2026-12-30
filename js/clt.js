@@ -2,6 +2,7 @@
 import { h, brl, dec, dia, plural, toast, campo, confirmar, tabela } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
+import { avisoEstimativa } from './legal.js';
 import * as C from './clt-calc.js';
 
 const cab = t => h('div', { class: 'cab' }, h('h1', null, t));
@@ -258,7 +259,7 @@ function resultadoRescisao(x, T) {
 
 /* ---------- Fontes ---------- */
 function rodape(T) {
-  return h('footer', { class: 'pilha j clt-rodape' }, h('p', null, h('strong', null, 'Simulação, não substitui o cálculo da empresa nem de um contador.')), h('p', { class: 'mudo peq' }, AVISO),
+  return h('footer', { class: 'pilha j clt-rodape' }, avisoEstimativa('Simulação, não substitui o cálculo da empresa nem de um contador.'), h('p', { class: 'mudo peq' }, AVISO),
     h('p', { class: 'mudo peq' }, `Tabelas de ${T.ano}. INSS: ${T.inss.fonte}, de ${dia(T.inss.data)}; teto de ${brl(T.inss.teto)}. Imposto de renda: ${T.irrf.fonte}, página atualizada em ${dia(T.irrf.data)}; dependente ${brl(T.irrf.dependente)}; desconto simplificado ${brl(T.irrf.simplificado)}. Redução: ${T.reducao.fonte}, de ${dia(T.reducao.data)}. Regras de aviso prévio: Lei 12.506/2011; férias, 13º e rescisão: CLT e Lei 4.090/1962; seguro-desemprego: Ministério do Trabalho e Emprego. Tabelas conferidas em 30/12/2026.`));
 }
 

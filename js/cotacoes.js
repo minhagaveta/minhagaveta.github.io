@@ -5,10 +5,11 @@ import { h, svg, brl, dec, dia, plural, toast, campo, janela, confirmar, tabela 
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as C from './cotacoes-calc.js';
+import { avisoInvestimento, fonteCotacoes } from './legal.js';
 
 const API = 'https://brapi.dev/api/quote/', MOEDAS = 'https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL';
 const CRIPTO = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=brl&include_24hr_change=true&include_last_updated_at=true';
-const EDUCATIVO = 'Conteúdo educativo, não é recomendação de investimento.', LIMITE_MS = 10000;
+const LIMITE_MS = 10000;
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
 const hojeISO = () => C.brasilia(Date.now()).data;
@@ -281,9 +282,11 @@ async function atualizaCarteira(app, trocas) {
   for (const a of app.state.assets) { const t = atual.get(a.id); if (t) { a.value = t.para; a.refDate = d; n++; } }
   app.salvar(); toast(`${plural(n, 'ativo atualizado', 'ativos atualizados')} na carteira.`);
 }
-function rodape() {
-  return h('footer', { class: 'pilha j cot-rodape' }, h('p', { class: 'mudo peq' }, 'Cotações da brapi.dev com atraso de pelo menos 15 minutos (no plano grátis, atualizadas a cada 30 minutos). Não é tempo real. Dólar e euro da AwesomeAPI; Bitcoin e Ethereum da CoinGecko.'),
-    h('p', null, h('strong', null, EDUCATIVO)));
+/** Fonte, atraso e o horário da cotação mais nova em memória, com o aviso de conteúdo educativo (js/legal.js). */
+function rodape(tk) {
+  const horas = tk ? [mem.q.get(tk)?.d?.hora] : [...mem.q.values()].map(v => v.d?.hora), hora = Math.max(0, ...horas.filter(Number.isFinite));
+  return h('footer', { class: 'pilha j cot-rodape' }, fonteCotacoes(hora || null, { moedas: !tk, cripto: !tk }),
+    h('p', { class: 'mudo peq' }, 'No plano grátis da brapi, os preços são atualizados a cada 30 minutos.'), avisoInvestimento());
 }
 
 /* ---------- Flutuação de um ativo ---------- */
@@ -295,7 +298,7 @@ function detalhe(app, tk) {
     q?.hora && h('p', { class: 'mudo peq' }, `Cotação ${quando(q.hora)}, com atraso de pelo menos 15 min.`));
   if (!C.liberado(tk, !!cot.token)) return [topo, folha(null, h('p', null, 'Sem token, a brapi só mostra PETR4, MGLU3, VALE3 e ITUB4. Cole o seu token grátis na lista para ver o gráfico deste ativo.'))];
   if (!r) return [topo, folha('Últimos 3 meses', e ? h('p', { class: 'nota erro' }, e.msg) : bloqueado(Date.now()) ? h('p', { class: 'nota erro' }, mem.bloqueio.msg) : h('p', { class: 'mudo' }, 'Buscando o histórico de 3 meses na brapi (gasta 1 consulta)…'),
-    e && h('div', null, h('button', { class: 'bt', onclick: () => { mem.err.delete(tk); buscaSerie(app, tk); } }, 'Tentar de novo'))), rodape()];
+    e && h('div', null, h('button', { class: 'bt', onclick: () => { mem.err.delete(tk); buscaSerie(app, tk); } }, 'Tentar de novo'))), rodape(tk)];
   const nivel = C.nivelVol(r.volDia), frase = { pouco: 'balançou pouco', medio: 'balançou de forma moderada', muito: 'balançou bastante' }[nivel];
   return [topo,
     folha('Últimos 3 meses', grafico(se.s, r, fmt, nome),
@@ -307,7 +310,7 @@ function detalhe(app, tk) {
       h('p', { class: 'frase cot-frase' }, `Neste período, ${nome} ${frase}.`),
       h('p', { class: 'mudo peq' }, 'Como leitura simples: até 1,5% por dia é pouco; de 1,5% a 3% é moderado; acima de 3% é bastante. Ações costumam balançar mais que fundos imobiliários, e uma empresa só balança mais que um índice com muitas empresas. Quem pode precisar do dinheiro em pouco tempo sente mais esse balanço.'),
       h('p', { class: 'mudo peq' }, 'O gráfico usa o fechamento de cada dia. Proventos e desdobramentos podem criar degraus no preço; a volatilidade usa o fechamento ajustado quando a brapi envia.')),
-    rodape()];
+    rodape(tk)];
 }
 const dataCurta = (ms, ano) => { const d = dia(C.brasilia(ms).data); return ano ? d : d.slice(0, 5); };
 /** Linha do preço feita à mão, com a mínima e a máxima marcadas. */

@@ -2,6 +2,7 @@
 import { h, svg, brl, brl0, dec, plural, campo, tabela, barras } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
+import { avisoInvestimento } from './legal.js';
 import { taxaAtual, atualizarTaxas } from './taxas.js';
 import * as C from './imovel-calc.js';
 
@@ -172,7 +173,7 @@ const explicaAlugar = () => folha('Como a conta é feita', h('ol', { class: 'pas
   h('li', null, 'Os custos de compra (', termo('itbi', 'ITBI'), ', escritura e registro) saem do bolso de quem compra no início. Quem aluga investe esse mesmo valor.'),
   h('li', null, 'Depois que o financiamento acaba, quem comprou passa a investir o valor do aluguel que não paga.'),
   h('li', null, 'Não entram: manutenção e reformas do imóvel, corretagem, imposto sobre a venda, multa de mudança e a correção do saldo pela TR.')),
-  h('p', { class: 'peq' }, h('strong', null, 'Conteúdo educativo, não é recomendação de investimento.')));
+  avisoInvestimento());
 
 /* ---------- Consórcio ou financiamento ---------- */
 function consorcio(app) {
@@ -205,7 +206,7 @@ const explicaConsorcio = () => folha('O que saber antes', h('ul', { class: 'im-l
   h('li', null, 'Lance é um valor que você oferece adiantado para ser contemplado antes. Quem oferece mais ganha.'),
   h('li', null, 'A carta de crédito costuma ser corrigida uma vez por ano por um índice (como o INCC para imóveis ou o IPCA). As parcelas sobem junto. Isso não entra nesta simulação.'),
   h('li', null, 'No financiamento, compare o ', termo('cet', 'CET'), ' (custo efetivo total), que soma juros, seguros e tarifas. A taxa de juros sozinha não mostra tudo.')),
-  h('p', { class: 'peq' }, h('strong', null, 'Conteúdo educativo, não é recomendação de investimento.')));
+  avisoInvestimento());
 
 /* ---------- Carro próprio ou aplicativo ---------- */
 function carro(app) {

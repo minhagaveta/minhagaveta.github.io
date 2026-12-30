@@ -10,15 +10,15 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   const c = await br.newContext({ ...(process.env.CELULAR ? devices['Pixel 7'] : { viewport: { width: 1280, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] }), p = await c.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
   await p.goto(url);
-  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Criar conta' }).click();
+  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
   await p.getByText('Comece por aqui').waitFor();
   await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
   for (const d of await p.locator('dialog[open]').all()) await d.evaluate(x => x.close());
-  // Sem telas na linha de comando: todas as telas de cada área do menu (o menu traz as áreas; as telas são as abas de cada uma).
-  const todas = async () => { const vistas = new Set(); for (const a of await p.$$eval('#menu a.area', as => as.map(a => a.getAttribute('href').slice(1)))) { await p.evaluate(id => { location.hash = id; }, a); await p.waitForTimeout(300); for (const t of await p.$$eval('main .segmentos a', as => as.map(a => a.getAttribute('href').slice(1)))) vistas.add(t); } return [...vistas]; };
+  // Sem telas na linha de comando: as telas de entrada (hubs) do menu e todas as telas que os cartões delas abrem.
+  const todas = async () => { const vistas = new Set(); for (const a of await p.$$eval('#menu a.area', as => as.map(a => a.getAttribute('href').slice(1)))) { await p.evaluate(id => { location.hash = id; }, a); await p.waitForTimeout(300); vistas.add(a); for (const t of await p.$$eval('main a.hub-cartao, main a.explorar-item', as => as.map(a => a.getAttribute('href').slice(1)))) vistas.add(t); } return [...vistas]; };
   const lista = telas.length ? telas : await todas();
   for (const t of lista) {
     const [id, q] = t.split('?'); await p.evaluate(([id]) => { location.hash = id; }, [id]); await p.waitForTimeout(500);

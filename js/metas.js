@@ -4,6 +4,7 @@ import { parseMoney } from './parsers.js';
 import { reserveTarget } from './profile.js';
 import { CLASSES } from './state.js';
 import { termo } from './glossario.js';
+import { avisoInvestimento } from './legal.js';
 import * as M from './metas-calc.js';
 import { diferencaGuardados } from './anuais.js';
 
@@ -136,7 +137,7 @@ function explicacoes(app, R, temPerfil) {
     h('details', null, h('summary', null, 'Onde costuma ficar a reserva'), h('div', { class: 'pilha j' },
       h('p', null, 'A reserva precisa estar disponível no mesmo dia em que você precisar e não pode perder valor de repente. Por isso costuma ficar em aplicações de baixo risco com ', termo('liquidez', 'liquidez diária'), ' (resgate no mesmo dia), de preferência separada da conta do dia a dia, para não virar gasto sem querer.'),
       h('p', null, 'Ações, fundos imobiliários e outros ativos que oscilam não servem para a reserva: numa emergência, você pode ter de vender justamente quando o preço caiu.'),
-      h('p', { class: 'mudo peq' }, EDUCATIVO)))];
+      avisoInvestimento()))];
 }
 
 /* ---------- Cofrinhos com prazo ---------- */
@@ -264,7 +265,7 @@ function secaoParaOnde(app) {
         : h('p', { class: 'mudo' }, 'Nenhum prazo em aberto nas caixinhas e nos cofrinhos.'))),
     h('details', null, h('summary', null, 'Qual a diferença entre reserva, caixinhas, cofrinhos e longo prazo?'), h('div', { class: 'pilha j' }, diferencaGuardados(),
       h('p', { class: 'mudo peq' }, 'Separar o dinheiro pelo que ele vai pagar evita, por exemplo, usar a reserva de emergência para o IPVA, que você já sabia que vinha. Nada é contado duas vezes: as caixinhas ficam em Despesas do ano, os cofrinhos e a reserva aqui, e o longo prazo na Carteira.'),
-      h('p', { class: 'mudo peq' }, EDUCATIVO))));
+      avisoInvestimento())));
 }
 
 /* ---------- Tela ---------- */

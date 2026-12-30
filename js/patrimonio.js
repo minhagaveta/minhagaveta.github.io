@@ -3,6 +3,7 @@ import { h, svg, brl, brl0, dec, dia, mesNome, plural, toast, campo, janela, con
 import * as F from './finance.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
+import { avisoInvestimento } from './legal.js';
 import * as C from './patrimonio-calc.js';
 import { uid } from './state.js';
 
@@ -16,7 +17,6 @@ const lerPct = (v, rotulo, min, max) => { const n = parseMoney(String(v ?? '').r
 const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const sinal = c => (c > 0 ? '+' : c < 0 ? '−' : '') + brl0(Math.abs(c));
 const curto = ym => new Date(ym + '-15T12:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + (ym.endsWith('-01') ? ' ' + ym.slice(2, 4) : '');
-const EDU = 'Conteúdo educativo, não é recomendação de investimento.';
 
 /* ---------- Dica ao tocar (igual à dos outros gráficos) ---------- */
 let dicaEl;
@@ -250,7 +250,7 @@ function independencia(app, t) {
     h('div', { class: 'pilha' },
       h('p', { class: 'mudo', style: { maxWidth: '72ch' } }, 'Independência financeira é ter dinheiro investido suficiente para que o rendimento pague o seu custo de vida, sem depender do salário. Trabalhar vira escolha. Aqui você vê quanto precisa juntar e em quanto tempo chega lá. Mude os números à vontade: nada muda nos seus lançamentos.'),
       h('div', { class: 'duas pat-topo' }, form, res),
-      h('p', { class: 'mudo peq rodape-fire' }, `${EDU} Simulação com premissas constantes.`))];
+      avisoInvestimento('Simulação com premissas constantes.', { classe: 'rodape-fire' }))];
 }
 
 /* ---------- Visão geral: resumo do mês em frases ---------- */

@@ -3,7 +3,7 @@ import * as A from '../js/ajuda-calc.js';
 import * as G from '../js/glossario.js';
 
 // Telas que existem no app (telas.js, planejar.js, dia.js e os módulos extras).
-const TELAS = new Set(['visao', 'relatorio', 'lancamentos', 'importar', 'centros', 'carteira', 'perfil', 'conta', 'plano', 'ferramentas', 'ajuda', 'sobre', 'contas', 'glossario', 'metas', 'cartoes', 'rendafixa', 'proventos', 'impostos', 'patrimonio', 'independencia', 'dividir', 'recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos', 'duplicados', 'fechamento', 'notificacoes', 'trava']);
+const TELAS = new Set(['visao', 'relatorio', 'lancamentos', 'importar', 'centros', 'carteira', 'perfil', 'conta', 'plano', 'ferramentas', 'ajuda', 'sobre', 'contas', 'glossario', 'metas', 'cartoes', 'rendafixa', 'proventos', 'impostos', 'patrimonio', 'independencia', 'dividir', 'recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos', 'duplicados', 'fechamento', 'notificacoes', 'trava', 'legal']);
 const I = A.montarIndice({ verbetes: G.VERBETES, guias: G.GUIAS, apelidos: G.APELIDOS });
 const r = q => A.responder(q, I), id = q => { const x = r(q); return x.melhor ? `${x.melhor.tipo}:${x.melhor.id}` : x.tipo; };
 const EMOJI = /\p{Extended_Pictographic}/u;

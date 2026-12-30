@@ -1,1 +1,7 @@
-/* legal */
+/* legal: avisos de rodapé e tela Privacidade e termos */
+.legal-aviso{margin:4px 0 0}.legal-aviso strong{font-weight:620;color:var(--tinta2)}
+.legal-aviso a,.legal-fonte a{color:var(--tinta2);text-underline-offset:2px}
+.legal-cg{font-weight:600;white-space:nowrap}
+.legal-resumo{padding-left:20px}.legal-resumo li{padding-left:2px}.legal-resumo li::marker{color:var(--latao)}
+.legal-mudancas{list-style:none;padding:0}.legal-mudancas ul{margin:6px 0 0;padding-left:20px}
+.legal-fontes{padding-left:20px}

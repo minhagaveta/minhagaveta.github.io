@@ -9,14 +9,14 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   const c = await br.newContext(cel ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p = await c.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/^Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=10,GOOGLE_CLIENT_ID="";' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
   const shot = async n => shots && p.screenshot({ path: path.join(shots, (cel ? 'cel-' : '') + n + '.png') });
   const ok = (v, m) => { if (!v) throw new Error('Falhou: ' + m); console.log('ok:', m); };
   const vai = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(400); };
   const duvidas = p.locator('.bt-duvidas'), busca = p.locator('dialog.busca'), campo = p.locator('#busca-geral');
   await p.goto(url);
   ok(await duvidas.count() === 0, 'sem botão de dúvidas na tela de entrada');
-  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Criar conta' }).click();
+  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
   await p.getByText('Comece por aqui').waitFor();
   await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
@@ -94,19 +94,20 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.locator('#aj-botao-duvidas').uncheck(); await vai('visao'); ok(await duvidas.count() === 0, 'interruptor esconde o botão');
   await vai('tutorial'); await p.locator('#aj-botao-duvidas').check(); await vai('visao'); ok(await duvidas.count() === 1, 'interruptor mostra o botão');
 
-  // 7. navegação por áreas: 5 áreas + Conta no menu; as telas de cada área viram abas; voltar à área abre a última aba
+  // 7. navegação por áreas: 5 áreas + Conta no menu; cada área abre a sua tela de entrada; dentro da tela, a migalha volta para a área
   const areas = await p.$$eval('#menu a.area', as => as.map(a => a.querySelector('b').textContent));
   ok(JSON.stringify(areas) === JSON.stringify(['Início', 'Dinheiro', 'Planejar', 'Investir', 'Aprender', 'Conta e segurança']), 'cinco áreas e a conta no menu');
-  const abas = () => p.$$eval('main .segmentos a', as => as.map(a => a.getAttribute('href').slice(1)));
-  await vai('emprestimos'); ok((await abas()).includes('lancamentos') && (await abas()).includes('emprestimos'), 'Quem me deve nas abas de Dinheiro');
-  await vai('viagem'); ok((await abas()).includes('plano') && (await abas()).includes('viagem'), 'Viagens nas abas de Planejar');
-  await vai('trava'); ok((await abas()).includes('conta') && (await abas()).includes('trava'), 'Trava com digital nas abas da Conta');
+  const migalha = () => p.$eval('main .migalha', a => a.getAttribute('href')).catch(() => '');
+  await vai('emprestimos'); ok(await migalha() === '#hub-dinheiro', 'Quem me deve na área Dinheiro');
+  await vai('viagem'); ok(await migalha() === '#hub-planejar', 'Viagens na área Planejar');
+  await vai('trava'); ok(await migalha() === '#hub-conta', 'Trava com digital na área Conta');
+  ok(await p.locator('main .segmentos').count() === 0, 'sem abas de texto no topo');
   await vai('cotacoes'); await vai('visao');
   if (cel) {
     ok(JSON.stringify(await p.$$eval('nav.base > *', es => es.map(e => e.querySelector(':scope > span:last-child')?.textContent || e.getAttribute('aria-label').split(':')[0]))) === JSON.stringify(['Início', 'Dinheiro', 'Lançar', 'Planejar', 'Investir']), 'barra de baixo com as áreas e o +');
     await p.locator('nav.base a', { hasText: 'Investir' }).click();
   } else await p.locator('#menu a.area', { hasText: 'Investir' }).click();
-  await p.waitForTimeout(400); ok(await p.evaluate(() => location.hash) === '#cotacoes', 'a área volta à última aba aberta');
+  await p.waitForTimeout(400); ok(await p.evaluate(() => location.hash) === '#hub-investir', 'a área abre a tela de entrada');
   await shot('busca-menu');
   if (cel) { await p.locator('.bt-perfil').click(); await p.waitForTimeout(300); ok(await p.locator('dialog.perfil-folha a[href="#trava"]').isVisible() && await p.locator('dialog.perfil-folha a[href="#glossario"]').isVisible(), 'perfil com Aprender e Conta'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
 

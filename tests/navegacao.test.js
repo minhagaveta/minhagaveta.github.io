@@ -43,11 +43,16 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
   const dedo = (el, tipo, x) => { const e = new w.MouseEvent('pointer' + tipo, { bubbles: true, clientX: x, clientY: 300 }); Object.defineProperty(e, 'pointerType', { value: 'touch' }); el.dispatchEvent(e); };
   const arrasta = async (el, de, ate) => { dedo(el, 'down', de); for (let i = 1; i <= 4; i++) dedo(el, 'move', de + (ate - de) * i / 4); dedo(el, 'up', ate); await sleep(220); };
 
-  // Criar conta e carregar dados fictícios.
+  // Apresentação na entrada (primeira vez neste aparelho): sequência com 4 telas; Criar conta leva ao formulário.
+  await espera(() => $('.acesso'), 'tela de entrada'); assert.equal($('.acesso').dataset.modo, 'apresentacao'); assert.equal($$('.apr-slide').length, 4);
+  clica($('.apr-seta[aria-label="Próxima tela"]')); assert.equal($('.apr-ponto[aria-current=true]').getAttribute('aria-label').slice(0, 19), 'Mostrar a tela 2: P');
+  clica($('.apr-criar')); assert.equal($('.acesso').dataset.modo, 'form'); assert.equal(w.localStorage.getItem('gaveta-apresentacao-vista'), '1');
+  // Criar conta (as duas caixas são obrigatórias) e carregar dados fictícios.
   clica(botao($('.abas'), 'Criar conta'));
-  const f = $('form'); preenche(f.querySelector('[name=email]'), 'cel@exemplo.com'); preenche(f.querySelector('[name=nova]'), 'uma frase bem longa 1'); preenche(f.querySelector('[name=repete]'), 'uma frase bem longa 1'); envia(f);
+  const f = $('form'); preenche(f.querySelector('[name=email]'), 'cel@exemplo.com'); preenche(f.querySelector('[name=nova]'), 'uma frase bem longa 1'); preenche(f.querySelector('[name=repete]'), 'uma frase bem longa 1');
+  envia(f); await sleep(50); assert.match(f.querySelector('[role=alert]').textContent, /duas caixas/); for (const c of f.querySelectorAll('input[type=checkbox]')) c.checked = true; envia(f);
   await espera(() => dialogo()?.querySelector('.chave'), 'chave de recuperação'); envia(dialogo().querySelector('form'));
-  await espera(() => $('main h1'), 'tela inicial'); dialogo()?.close();
+  await espera(() => $('main h1')?.textContent === 'Visão geral', 'tela inicial'); dialogo()?.close();
   clica(botao($('main'), 'Explorar com dados fictícios')); await espera(() => $('.resumo'), 'resumo com dados fictícios'); dialogo()?.close();
 
   // 1. Barra de baixo: as áreas Início, Dinheiro, Planejar e Investir, com o + no meio.
@@ -72,7 +77,8 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
   clica(botao($('#toast'), 'Desfazer')); assert.ok(!app.state.tx.some(x => x.desc === 'Café da esquina'), 'desfez a inclusão'); assert.equal(total(), n0 - 1);
 
   // 3. Lançamentos: tocar abre para editar.
-  clica(item('Dinheiro')); w.location.hash = 'lancamentos'; await espera(() => $('main h1')?.textContent === 'Lançamentos', 'tela de lançamentos');
+  clica(item('Dinheiro')); await espera(() => $('main h1')?.textContent === 'Dinheiro', 'tela de entrada de Dinheiro');
+  clica($$('main a.hub-cartao').find(a => a.getAttribute('href') === '#lancamentos')); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'tela de lançamentos');
   assert.equal(atual(), 'Dinheiro');
   const primeiro = () => $('tbody button.abre'), desc1 = primeiro().firstChild.textContent;
   clica(primeiro()); const ed = dialogo(); assert.equal(ed.querySelector('h2').textContent, 'Editar lançamento'); assert.equal(ed.querySelector('[name=desc]').value, desc1);
@@ -89,12 +95,19 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
   clica($('.bt-perfil')); const pf = dialogo(); assert.ok(pf.classList.contains('perfil-folha'));
   const links = [...pf.querySelectorAll('a')].map(a => a.getAttribute('href')); assert.ok(links.includes('#glossario') && links.includes('#trava'), 'Aprender e Conta no perfil');
   pf.close(); assert.equal($('main h1').textContent, 'Lançamentos', 'continuou na mesma tela');
-  y = 640; clica(item('Planejar')); w.location.hash = 'plano'; await espera(() => $('main h1')?.textContent !== 'Lançamentos', 'foi para Planejar');
+  y = 640; clica(item('Planejar')); await espera(() => $('main h1')?.textContent === 'Planejar', 'foi para Planejar');
   y = 0; rolou = []; w.history.back(); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'voltou para Lançamentos'); assert.equal(rolou.at(-1), 640, 'voltou para o mesmo ponto da lista');
-  clica(item('Investir')); w.location.hash = 'carteira'; await espera(() => $('main h1')?.textContent === 'Carteira', 'foi para Investir'); assert.equal(atual(), 'Investir');
-  assert.ok($$('main .segmentos a').some(a => a.getAttribute('href') === '#cotacoes'), 'abas da área Investir');
+  // A área abre a tela de entrada com cartões; o cartão abre a tela; o voltar volta para a área.
+  assert.equal(item('Investir').getAttribute('href'), '#hub-investir');
+  clica(item('Investir')); await espera(() => $('main h1')?.textContent === 'Investir', 'tela de entrada de Investir'); assert.equal(atual(), 'Investir');
+  assert.ok($$('main a.hub-cartao').some(a => a.getAttribute('href') === '#cotacoes'), 'cartões da área Investir');
+  clica($$('main a.hub-cartao').find(a => a.getAttribute('href') === '#carteira')); await espera(() => $('main h1')?.textContent === 'Carteira', 'cartão abre a Carteira'); assert.equal(atual(), 'Investir');
+  assert.equal($('main .migalha').getAttribute('href'), '#hub-investir'); assert.ok(!$('main .segmentos'), 'sem abas no topo');
+  w.history.back(); await espera(() => $('main h1')?.textContent === 'Investir', 'voltar volta para a área');
+  clica($$('main a.hub-cartao').find(a => a.getAttribute('href') === '#proventos')); await espera(() => $('main h1')?.textContent === 'Proventos', 'abre Proventos');
+  clica($('main .migalha')); await espera(() => $('main h1')?.textContent === 'Investir', 'a migalha volta para a área');
   w.history.back(); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'voltar para Lançamentos'); assert.equal(atual(), 'Dinheiro');
   // Nada da navegação nova ficou fora do CSS.
-  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8'); for (const c of ['.base', '.lancar', 'folha-baixo', 'status-topo', 'tr.apagar', '.so-toque', '.segmentos', '.area']) assert.ok(css.includes(c), c);
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8'); for (const c of ['.base', '.lancar', 'folha-baixo', 'status-topo', 'tr.apagar', '.so-toque', '.hub-cartao', '.migalha', '.apr-slide', '.area']) assert.ok(css.includes(c), c);
   w.close(); globalThis.setTimeout = st;
 });

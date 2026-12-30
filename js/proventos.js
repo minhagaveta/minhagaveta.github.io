@@ -2,6 +2,7 @@
 import { h, brl, brl0, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, barras, colunas, tabela } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
+import { avisoInvestimento } from './legal.js';
 import * as V from './proventos-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -14,7 +15,7 @@ const reais = (c, d = 2) => c ? (c / 100).toLocaleString('pt-BR', { minimumFract
 /** Valor em reais com até 4 casas (rendimento por cota), em centavos com fração. */
 const lerFino = (v, rotulo) => { const s = String(v ?? '').replace(/R\$|\s/g, ''); if (!s) return 0; const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); if (!Number.isFinite(n) || n < 0) throw new Error(`${rotulo}: informe um valor como 0,09.`); return Math.round(n * 1e6) / 1e4; };
 const lerValor = (v, rotulo) => { const s = String(v ?? '').trim(); if (!s) return 0; const n = parseMoney(s); if (n == null || n < 0) throw new Error(`${rotulo}: informe um valor como 1.250,00.`); return n; };
-const rodape = () => h('p', { class: 'mudo peq prov-rodape' }, 'Conteúdo educativo, não é recomendação de investimento. Rendimentos passados não garantem rendimentos futuros.');
+const rodape = () => avisoInvestimento('Rendimentos passados não garantem rendimentos futuros.', { classe: 'prov-rodape' });
 let previa = null; // arquivo lido e ainda não gravado
 
 /* ---------- Importar a Movimentação da B3 ---------- */

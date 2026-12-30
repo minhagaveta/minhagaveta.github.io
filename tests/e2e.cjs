@@ -18,13 +18,15 @@ const srv = http.createServer((q, r) => {
 });
 (async () => {
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || undefined }), errs = [];
-  const nova = async (o = {}) => { const c = await br.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1, ...o }), p = await c.newPage(); await c.addInitScript(() => { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); }); p.setDefaultTimeout(7000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/400/.test(m.text()) && errs.push(m.text())); return p; };
-  const foto = async (p, n, full = true) => { if (shots) await p.screenshot({ path: path.join(shots, n + '.png'), fullPage: full }); }, aba = (p, n) => p.locator('main .segmentos').getByRole('link', { name: n, exact: true }),
-    // Navega como a pessoa: pela área do menu (ou da barra de baixo, no celular) e depois pela aba da tela; Aprender e Conta ficam no perfil do celular.
-    vai = async (p, n, areas = '#menu a.area') => { if (!await aba(p, n).count()) for (const a of await p.locator(areas).all()) { await a.click(); await p.waitForTimeout(150); if (await aba(p, n).count()) break; }
-      if (await aba(p, n).count()) await aba(p, n).click(); else { await p.locator('.bt-perfil').click(); await p.locator('dialog.perfil-folha').getByRole('link', { name: n }).click(); }
-      await p.locator('main h1', { hasText: n }).waitFor(); };
-  const criar = async (p, em) => { await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill(em); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Criar conta' }).click(); };
+  const nova = async (o = {}) => { const c = await br.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: shots ? 2 : 1, ...o }), p = await c.newPage(); await c.addInitScript(() => { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); }); p.setDefaultTimeout(7000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && !/400/.test(m.text()) && errs.push(m.text())); return p; };
+  const foto = async (p, n, full = true) => { if (shots) await p.screenshot({ path: path.join(shots, n + '.png'), fullPage: full }); }, cartao = (p, n) => p.locator('main a.hub-cartao, main a.explorar-item').filter({ has: p.locator(`b:text-is("${n}")`) }),
+    // Navega como a pessoa: pela área do menu (ou da barra de baixo, no celular), que abre a tela de entrada, e depois pelo cartão da tela; Aprender e Conta ficam no perfil do celular.
+    vai = async (p, n, areas = '#menu a.area', titulo = n) => {
+      const pronto = async () => (await p.locator('main h1').first().innerText().catch(() => '')).includes(titulo);
+      if (!await cartao(p, n).count()) for (const a of await p.locator(areas).all()) { await a.click(); await p.waitForTimeout(200); if (await cartao(p, n).count() || await pronto()) break; }
+      if (await cartao(p, n).count()) await cartao(p, n).first().click(); else if (!await pronto()) { await p.locator('.bt-perfil').click(); await p.locator('dialog.perfil-folha').getByRole('link', { name: n }).click(); }
+      await p.locator('main h1', { hasText: titulo }).waitFor(); };
+  const criar = async (p, em) => { await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill(em); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click(); };
   const chave = async p => { const k = await p.locator('.chave').innerText(); await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click(); return k; };
   const entrar = async (p, em, s) => { await p.getByLabel('E-mail').fill(em); await p.getByLabel('Senha', { exact: true }).fill(s); await p.getByRole('button', { name: 'Entrar' }).click(); };
 
@@ -32,7 +34,7 @@ const srv = http.createServer((q, r) => {
   if (!parte || parte === 'local') {
   p = await nova(); await p.goto(url); await foto(p, '01-entrar'); await criar(p, 'ana@exemplo.com'); const k = await chave(p);
   await p.getByText('Comece por aqui').waitFor(); await foto(p, '02-inicio');
-  const ex = n => path.join(root, 'exemplos', n), manda = async (...f) => { await vai(p, 'Importar'); await p.setInputFiles('#arquivo', f.map(ex)); };
+  const ex = n => path.join(root, 'exemplos', n), manda = async (...f) => { await vai(p, 'Importar extrato', undefined, 'Importar'); await p.setInputFiles('#arquivo', f.map(ex)); };
   await manda('extrato-exemplo.ofx'); await p.getByText('Revise antes de importar').waitFor(); await foto(p, '03-revisao', false); await p.getByRole('button', { name: 'Importar 60 lançamentos' }).click(); await p.getByText('Gastos por centro de custo').waitFor();
   await manda('extrato-exemplo.ofx'); await p.getByText('60 lançamentos já importados').waitFor(); assert(await p.locator('#confirma').isDisabled()); await p.getByRole('button', { name: 'Descartar' }).click();
   await manda('cartao-nubank-exemplo.csv', 'posicao-b3-exemplo.xlsx'); await p.getByRole('button', { name: 'Importar 4 lançamentos' }).click(); await p.getByRole('button', { name: 'Importar carteira' }).click(); await p.getByRole('heading', { name: 'Composição' }).waitFor();

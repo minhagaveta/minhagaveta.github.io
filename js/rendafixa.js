@@ -2,6 +2,7 @@
 import { h, brl, dec, dia, plural, campo, barras, tabela } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
+import { avisoInvestimento } from './legal.js';
 import { taxaAtual, atualizarTaxas, cdiPeriodo, ipcaPeriodo, buscaEm } from './taxas.js';
 import * as C from './rendafixa-calc.js';
 
@@ -47,7 +48,7 @@ function taxasHoje() {
 }
 function rodape() {
   const T = ['selic', 'cdi', 'ipca12'].map(k => taxaAtual(k));
-  return h('footer', { class: 'pilha j rf-rodape' }, h('p', null, h('strong', null, 'Conteúdo educativo, não é recomendação de investimento.')),
+  return h('footer', { class: 'pilha j rf-rodape' }, avisoInvestimento(),
     h('p', { class: 'mudo peq' }, `Taxas usadas: Selic ${p2(T[0].valor)} (${T[0].fonte}, ${dia(T[0].data)}); CDI ${p2(T[1].valor)} (${T[1].fonte}, ${dia(T[1].data)}); IPCA em 12 meses ${p2(T[2].valor)} (${T[2].fonte}, ${dia(T[2].data)}). Poupança calculada pela regra oficial, sem a TR.`));
 }
 

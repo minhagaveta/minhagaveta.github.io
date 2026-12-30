@@ -19,7 +19,7 @@ function simula() {
 }
 
 async function criaConta(p) {
-  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); await p.getByRole('checkbox').check(); await p.getByRole('button', { name: 'Criar conta' }).click();
+  await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
   await p.getByText('Comece por aqui').waitFor();
   await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
@@ -31,7 +31,7 @@ const foto = async (p, nome) => { if (shots) await p.screenshot({ path: path.joi
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [];
   const contexto = async () => { const c = await br.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }); const p = await c.newPage(); p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
-    await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); } catch {} }); await p.addInitScript(simula); return p; };
+    await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} }); await p.addInitScript(simula); return p; };
 
   /* ---------- Parte 1: modo local ---------- */
   console.log('Modo local');

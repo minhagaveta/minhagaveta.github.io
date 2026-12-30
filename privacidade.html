@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#13271F">
+<meta name="description" content="Política de Privacidade da Gaveta: que dados são tratados, onde ficam, com quem são compartilhados e como exercer os seus direitos pela LGPD.">
+<title>Política de Privacidade da Gaveta</title>
+<link rel="canonical" href="https://minhagaveta.github.io/privacidade.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/legal-pagina.css">
+</head>
+<body>
+<header class="topo"><div>
+  <a class="marca" href="./"><img src="icon.svg" alt="" width="34" height="34">Gaveta</a>
+  <nav aria-label="Documentos"><a href="./">Abrir o app</a><a href="privacidade.html" aria-current="page">Privacidade</a><a href="termos.html">Termos de uso</a></nav>
+</div></header>
+<main>
+<h1>Política de Privacidade</h1>
+<p class="versao">Versão 1.0, em vigor desde 30/12/2026.</p>
+<p class="intro">Esta política explica, em linguagem simples, quais dados a Gaveta trata, para quê, onde eles ficam, com quem são compartilhados e como você exerce os seus direitos pela Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).</p>
+<p class="destaque">O ponto mais importante: as suas informações financeiras são cifradas no seu aparelho antes de saírem dele. O servidor guarda só esse conteúdo embaralhado, o seu e-mail de login e alguns dados técnicos. Nem quem administra a Gaveta consegue ler os seus lançamentos, a sua carteira ou os seus planos.</p>
+
+<nav class="sumario" aria-labelledby="sumario-t">
+  <h2 id="sumario-t">Sumário</h2>
+  <ol>
+    <li><a href="#responsavel">Quem é o responsável</a></li>
+    <li><a href="#dados">Que dados são tratados</a></li>
+    <li><a href="#finalidades">Para que e com qual base legal</a></li>
+    <li><a href="#compartilhamento">Com quem os dados são compartilhados</a></li>
+    <li><a href="#internacional">Transferência para outros países</a></li>
+    <li><a href="#retencao">Por quanto tempo e como apagar</a></li>
+    <li><a href="#direitos">Os seus direitos</a></li>
+    <li><a href="#seguranca">Segurança</a></li>
+    <li><a href="#senha">Senha e chave de recuperação</a></li>
+    <li><a href="#armazenamento">Cookies e armazenamento no aparelho</a></li>
+    <li><a href="#grupos">Grupos compartilhados</a></li>
+    <li><a href="#terceiros">Dados de outras pessoas que você registra</a></li>
+    <li><a href="#menores">Crianças e adolescentes</a></li>
+    <li><a href="#automatizadas">Cálculos automáticos</a></li>
+    <li><a href="#alteracoes">Alterações desta política</a></li>
+    <li><a href="#contato">Contato e ANPD</a></li>
+  </ol>
+</nav>
+
+<section id="responsavel">
+  <h2>1. Quem é o responsável</h2>
+  <p>A Gaveta é um aplicativo gratuito de organização financeira, sem anúncios, sem rastreadores e sem venda de dados, mantido por uma pessoa física. Para a LGPD, essa pessoa é a <strong>controladora</strong> dos dados pessoais descritos aqui.</p>
+  <p>Responsável: <mark class="preencher">[preencher: nome do responsável ou nome do projeto]</mark>.<br>E-mail para assuntos de privacidade: <mark class="preencher">[preencher: e-mail de contato]</mark>.</p>
+  <p>Esse e-mail também é o canal de comunicação com os titulares de dados e com a Autoridade Nacional de Proteção de Dados (ANPD).</p>
+</section>
+
+<section id="dados">
+  <h2>2. Que dados são tratados</h2>
+  <h3>2.1 Dados da conta (no servidor)</h3>
+  <ul>
+    <li><strong>E-mail de login</strong>, usado para entrar, confirmar a conta e redefinir o acesso.</li>
+    <li><strong>Uma chave de autenticação derivada da senha</strong>. A sua senha em si nunca é enviada.</li>
+    <li><strong>Registros técnicos do serviço de login</strong>, mantidos pelo provedor da nuvem: datas e horas de cadastro e de acesso, endereço IP e dados do navegador usados nessas operações.</li>
+  </ul>
+  <h3>2.2 Dados financeiros (sempre cifrados)</h3>
+  <p>Lançamentos, contas, extratos importados, carteira de investimentos, perfil do investidor, metas, planos do mês, contas a vencer, cartões, proventos, operações para o imposto de renda, dívidas, viagens, carro, divisão de despesas, pessoas que devem a você e o token pessoal da brapi ficam no seu <strong>cofre</strong>. O cofre é cifrado no seu aparelho com AES-256-GCM antes de ser gravado. No servidor, ele é um conteúdo embaralhado que só abre com a sua senha ou com a sua chave de recuperação.</p>
+  <h3>2.3 Metadados técnicos (no servidor)</h3>
+  <ul>
+    <li>Data da última gravação do cofre, número de versão e tamanho do conteúdo cifrado.</li>
+    <li>Se você usa grupos compartilhados: de quais grupos a sua conta participa, o papel (dono ou membro), a data de entrada e os convites pendentes (o servidor guarda só um resumo do código, nunca o código).</li>
+    <li>Se você liga as notificações: o endereço de push que o navegador fornece, um código aleatório do aparelho, um nome genérico do aparelho (como "Android"), o horário e o tipo de cada aviso. O texto do aviso fica cifrado com uma chave que existe só no seu aparelho.</li>
+  </ul>
+  <h3>2.4 Dados que ficam só no seu aparelho</h3>
+  <p>Preferências (como o tema claro ou escuro), o progresso do tutorial, a cópia das taxas do Banco Central, a chave das notificações e o atalho da trava com digital ficam no armazenamento do navegador. No modo local, sem nuvem, o próprio cofre cifrado também fica só no aparelho. Veja o item <a href="#armazenamento">Cookies e armazenamento no aparelho</a>.</p>
+  <h3>2.5 Arquivos que você importa</h3>
+  <p>Extratos, faturas (inclusive PDF com senha) e planilhas da B3 são lidos no próprio aparelho. O arquivo original não é enviado nem guardado; só os lançamentos que você confirma entram no cofre cifrado. A senha de um PDF é usada uma vez, só para abrir o arquivo, e não é guardada.</p>
+  <h3>2.6 O que não é coletado</h3>
+  <p>A Gaveta não usa cookies de rastreio, ferramentas de análise de audiência, anúncios nem pixels de redes sociais. Não pede CPF, localização, contatos, fotos nem acesso a contas bancárias.</p>
+</section>
+
+<section id="finalidades">
+  <h2>3. Para que e com qual base legal</h2>
+  <div class="tabela"><table>
+    <thead><tr><th>Finalidade</th><th>Dados</th><th>Base legal (LGPD, art. 7º)</th></tr></thead>
+    <tbody>
+      <tr><td>Criar e manter a sua conta, guardar e sincronizar o cofre entre aparelhos, criar grupos e convites</td><td>E-mail, chave derivada, cofre cifrado, metadados</td><td>Execução de contrato ou de procedimentos a pedido do titular (inciso V)</td></tr>
+      <tr><td>Enviar os e-mails de confirmação e de redefinição de acesso</td><td>E-mail</td><td>Execução de contrato (inciso V)</td></tr>
+      <tr><td>Proteger as contas, evitar abusos e investigar falhas e incidentes</td><td>Registros técnicos, endereço IP</td><td>Legítimo interesse (inciso IX), limitado ao necessário para a segurança</td></tr>
+      <tr><td>Notificações no celular</td><td>Endereço de push, horário e tipo do aviso, texto cifrado</td><td>Consentimento (inciso I), que você dá ao ligar e retira ao desligar</td></tr>
+      <tr><td>Cópia cifrada no seu Google Drive</td><td>Cofre cifrado, autorização do Google</td><td>Consentimento (inciso I), dado na janela do Google e revogável a qualquer momento</td></tr>
+      <tr><td>Buscar cotações e taxas que você pede</td><td>Códigos dos ativos, endereço IP</td><td>Execução de contrato (inciso V)</td></tr>
+      <tr><td>Guardar o registro de que você aceitou estes documentos</td><td>Data e versão do aceite, dentro do cofre</td><td>Exercício regular de direitos (inciso VI)</td></tr>
+    </tbody>
+  </table></div>
+  <p>Os dados não são usados para publicidade, perfilamento comercial nem vendidos ou cedidos a ninguém.</p>
+</section>
+
+<section id="compartilhamento">
+  <h2>4. Com quem os dados são compartilhados</h2>
+  <h3>4.1 Operadores (fornecedores que tratam dados em nome da Gaveta)</h3>
+  <ul>
+    <li><strong>Supabase</strong> (Supabase Pte. Ltd., de Singapura, com apoio técnico da Supabase, Inc., dos Estados Unidos): hospeda o banco de dados, o login e a função que envia as notificações. O projeto da Gaveta fica na região <strong>São Paulo (Brasil)</strong>. Recebe o e-mail, a chave derivada, o cofre cifrado, os metadados e os registros técnicos. Os e-mails de login são enviados pelo serviço de e-mail do Supabase <mark class="preencher">[preencher, se trocar: nome do serviço de e-mail próprio configurado no Supabase]</mark>.</li>
+    <li><strong>GitHub Pages</strong> (GitHub, Inc., dos Estados Unidos): entrega os arquivos do app e destas páginas. Pela documentação do GitHub, o endereço IP de quem visita um site do GitHub Pages é registrado e guardado por segurança.</li>
+  </ul>
+  <h3>4.2 Serviços que você liga</h3>
+  <ul>
+    <li><strong>Google Drive</strong>, se você ligar a cópia: o arquivo cifrado vai para a sua própria conta Google. A Gaveta pede só a permissão de ver os arquivos que ela mesma criou. O Google trata os dados da sua conta Google pela política de privacidade dele.</li>
+    <li><strong>Serviço de push do navegador</strong> (Google, Apple ou Mozilla, conforme o aparelho), se você ligar as notificações: recebe o endereço de push e o aviso já cifrado, com uma segunda cifra do próprio padrão de push. Esses serviços não conseguem ler o texto.</li>
+  </ul>
+  <h3>4.3 Fontes de cotações e taxas</h3>
+  <p>O seu aparelho consulta diretamente, sem passar pelo servidor da Gaveta: <strong>brapi.dev</strong> (ações, fundos imobiliários, ETFs e Ibovespa), <strong>AwesomeAPI</strong> (dólar e euro), <strong>CoinGecko</strong> (Bitcoin e Ethereum) e a <strong>API pública do Banco Central do Brasil</strong> (Selic, CDI e IPCA). Esses serviços recebem o endereço IP, o tipo de navegador e o que foi consultado. Eles nunca recebem o seu e-mail, valores, quantidades ou saldos.</p>
+  <p>A brapi recebe também o token que você mesmo criou na brapi. Com isso, ela pode saber quais códigos de ativos a sua conta da brapi consultou. Sem o token, a Gaveta só consulta quatro ativos de demonstração. O uso da brapi segue os termos e a política de privacidade da própria brapi.</p>
+  <h3>4.4 Autoridades</h3>
+  <p>Dados só são entregues a autoridades quando a lei ou uma ordem judicial obrigar. Mesmo nesse caso, só existe em claro o que está descrito nos itens 2.1 e 2.3; o conteúdo do cofre continua cifrado e não pode ser aberto por quem administra a Gaveta.</p>
+</section>
+
+<section id="internacional">
+  <h2>5. Transferência para outros países</h2>
+  <p>O banco de dados, o login e as cópias de segurança do provedor ficam em São Paulo. Mesmo assim, há tratamento fora do Brasil:</p>
+  <ul>
+    <li>o Supabase é uma empresa de fora do país: o suporte técnico pode acessar o ambiente a partir de outros países quando necessário, e registros técnicos e de uso do serviço são processados fora da região (segundo o Supabase, em centros de dados da União Europeia);</li>
+    <li>o GitHub Pages entrega os arquivos por uma rede mundial, com sede nos Estados Unidos;</li>
+    <li>os serviços de push, o Google Drive (se ligados) e algumas fontes de cotações funcionam fora do Brasil.</li>
+  </ul>
+  <p>Essas transferências acontecem porque são necessárias para prestar o serviço que você pediu (LGPD, art. 33, inciso IX, com o art. 7º, inciso V) e, no caso dos fornecedores, com as cláusulas contratuais de proteção de dados que eles adotam (art. 33, inciso II). O que sai do país sobre as suas finanças está sempre cifrado.</p>
+</section>
+
+<section id="retencao">
+  <h2>6. Por quanto tempo e como apagar</h2>
+  <ul>
+    <li><strong>Enquanto a conta existir</strong>, o cofre cifrado e os metadados ficam guardados.</li>
+    <li><strong>Excluir a conta</strong> (no app, em Segurança e dados &gt; Excluir conta) apaga na hora, do servidor, o login, o cofre, as inscrições de notificação e os avisos pendentes. A conta sai dos grupos: cada grupo continua com os outros membros, e um grupo que fica sem ninguém é apagado. Não há como desfazer.</li>
+    <li>Cópias de segurança internas do provedor, quando existem, são substituídas no ciclo próprio do provedor. Registros técnicos seguem o prazo de retenção do provedor.</li>
+    <li>O que fica fora do servidor continua com você: cópias que você baixou, a cópia no seu Google Drive e os dados no armazenamento do navegador. Apague-os pelo Drive e pelas configurações do navegador, se quiser.</li>
+    <li>Notificações já enviadas são apagadas do servidor em até 7 dias.</li>
+  </ul>
+</section>
+
+<section id="direitos">
+  <h2>7. Os seus direitos</h2>
+  <p>Pelo art. 18 da LGPD, você pode pedir: confirmação de que há tratamento; acesso aos dados; correção de dados incompletos, inexatos ou desatualizados; anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade com a lei; portabilidade; eliminação dos dados tratados com consentimento; informação sobre com quem os dados são compartilhados; informação sobre a possibilidade de não consentir e as consequências; revogação do consentimento; e oposição a tratamento que desrespeite a lei.</p>
+  <p>A maior parte você faz sozinho, na hora, dentro do app:</p>
+  <ul>
+    <li><strong>acesso e portabilidade</strong>: Segurança e dados &gt; Baixar cópia cifrada (cópia completa) ou Baixar lançamentos em CSV (planilha aberta);</li>
+    <li><strong>correção</strong>: edite os dados na própria tela;</li>
+    <li><strong>eliminação</strong>: Segurança e dados &gt; Excluir conta;</li>
+    <li><strong>revogação do consentimento</strong>: desligue as notificações e a cópia no Google Drive nas telas delas.</li>
+  </ul>
+  <p>Para os demais pedidos, escreva para o e-mail do item <a href="#contato">Contato</a>. A resposta vem em até 15 dias. Como o conteúdo do cofre é cifrado, quem administra a Gaveta só consegue informar o que existe em claro (itens 2.1 e 2.3); o conteúdo do cofre você mesmo acessa com a sua senha.</p>
+  <p>Você também pode reclamar à ANPD (art. 18, § 1º).</p>
+</section>
+
+<section id="seguranca">
+  <h2>8. Segurança</h2>
+  <ul>
+    <li>Cifra AES-256-GCM feita no seu aparelho, com uma chave aleatória por conta. Essa chave é protegida pela sua senha (PBKDF2-SHA256 com 600 mil repetições) e pela chave de recuperação.</li>
+    <li>No banco de dados, regras de acesso por linha (RLS) fazem cada conta enxergar só o próprio cofre e os grupos de que participa.</li>
+    <li>Comunicação sempre por HTTPS. O app não carrega scripts de terceiros e usa uma política de segurança de conteúdo (CSP) restritiva.</li>
+    <li>A chave e os dados abertos ficam só na memória do aparelho, e o app tranca sozinho depois de 10 minutos sem uso.</li>
+  </ul>
+  <p>Nenhum sistema é totalmente seguro. Se houver um incidente de segurança que possa trazer risco ou dano relevante a você, a ANPD e as pessoas afetadas serão comunicadas, como manda o art. 48 da LGPD.</p>
+</section>
+
+<section id="senha">
+  <h2>9. Senha e chave de recuperação</h2>
+  <p class="destaque"><strong>Se você perder a senha e também a chave de recuperação, os seus dados cifrados não podem ser recuperados por ninguém</strong>, nem por quem administra a Gaveta. Isso é consequência direta da cifra no aparelho, que impede o servidor de ler os seus dados.</p>
+  <p>Guarde a chave de recuperação em um lugar seguro, fora do aparelho, e faça cópias de segurança de vez em quando.</p>
+</section>
+
+<section id="armazenamento">
+  <h2>10. Cookies e armazenamento no aparelho</h2>
+  <p>A Gaveta não usa cookies. Ela usa o armazenamento local do navegador (localStorage e IndexedDB) e o cache do próprio app para funcionar:</p>
+  <ul>
+    <li>arquivos do app, para abrir sem internet;</li>
+    <li>tema, progresso do tutorial e outras preferências;</li>
+    <li>a cópia das taxas públicas do Banco Central;</li>
+    <li>a chave das notificações, que não sai do aparelho;</li>
+    <li>o atalho cifrado da trava com digital;</li>
+    <li>no modo local, o cofre cifrado.</li>
+  </ul>
+  <p>A sessão de login fica só na memória da aba. Nada disso serve para rastrear você. Ao limpar os dados do site no navegador, essas informações somem.</p>
+</section>
+
+<section id="grupos">
+  <h2>11. Grupos compartilhados</h2>
+  <p>Num grupo (por exemplo, de um casal), cada membro tem a chave do grupo e por isso <strong>vê e altera todas as finanças daquele grupo</strong>. Os membros também veem o e-mail uns dos outros. Quem sai ou é removido deixa de acessar os dados novos, mas o que já viu pode ter ficado no aparelho dessa pessoa. Convide só quem você confia. As suas finanças pessoais continuam separadas e não aparecem no grupo.</p>
+</section>
+
+<section id="terceiros">
+  <h2>12. Dados de outras pessoas que você registra</h2>
+  <p>Algumas telas guardam informações sobre outras pessoas, como nomes em Dividir despesas e em Quem me deve, ou uma chave Pix para acerto. Esses dados ficam no seu cofre cifrado e são de uso seu. Registre só o necessário e respeite a privacidade dessas pessoas.</p>
+</section>
+
+<section id="menores">
+  <h2>13. Crianças e adolescentes</h2>
+  <p>A Gaveta é pensada para adultos. Crianças (até 12 anos incompletos) não devem criar conta. Adolescentes podem usar com a autorização e o acompanhamento de pai, mãe ou responsável legal, que deve ajudar a criar a conta e a guardar a senha e a chave de recuperação. Se você souber de uma conta criada por criança sem essa autorização, escreva para o contato abaixo.</p>
+</section>
+
+<section id="automatizadas">
+  <h2>14. Cálculos automáticos</h2>
+  <p>O app calcula sozinho, no seu aparelho, coisas como o perfil do investidor, a separação dos gastos por centro de custo e as estimativas de imposto. Esses resultados são informativos, não produzem efeitos sobre você fora do app e podem ser revistos e alterados por você a qualquer momento.</p>
+</section>
+
+<section id="alteracoes">
+  <h2>15. Alterações desta política</h2>
+  <p>Esta política pode mudar quando o app mudar ou a lei exigir. Cada versão tem número e data de vigência no topo desta página. Quando houver mudança, um aviso aparece na Visão geral do app com o resumo do que mudou.</p>
+</section>
+
+<section id="contato">
+  <h2>16. Contato e ANPD</h2>
+  <p>Dúvidas, pedidos e reclamações sobre privacidade: <mark class="preencher">[preencher: e-mail de contato]</mark>.</p>
+  <p>Autoridade Nacional de Proteção de Dados (ANPD): <a href="https://www.gov.br/anpd/" rel="noopener noreferrer">gov.br/anpd</a>.</p>
+  <p>Veja também os <a href="termos.html">Termos de uso</a>.</p>
+</section>
+
+<p class="rodape">Gaveta · Política de Privacidade · Versão 1.0 · Em vigor desde 30/12/2026.</p>
+</main>
+</body>
+</html>
