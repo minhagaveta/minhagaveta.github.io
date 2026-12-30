@@ -39,6 +39,19 @@ export function parseDate(v) {
   return !isNaN(t) && t.toISOString().slice(0, 10) === iso && +y > 1990 ? iso : '';
 }
 
+/** Hora 'HH:MM' de uma célula (texto com hora, data com hora, fração de dia do Excel) ou ''. Meia-noite em ponto conta como "sem hora" (é o que os bancos põem quando não sabem). */
+export function parseTime(v) {
+  let h, m, r;
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) { const t = Math.round((v - Math.floor(v)) * 1440) % 1440; h = Math.floor(t / 60); m = t % 60; }
+  else if ((r = /(?:^|[\sT])(\d{1,2})[:h](\d{2})(?::\d{2}(?:\.\d+)?)?(?=$|[\s+\-zZ.])/.exec(String(v ?? '').trim()))) { h = +r[1]; m = +r[2]; }
+  else return '';
+  return h <= 23 && m <= 59 && (h || m) ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}` : '';
+}
+/** Hora do OFX (DTPOSTED = AAAAMMDDHHMMSS[fuso]). */
+const ofxTime = v => { const r = /^\d{8}(\d{2})(\d{2})/.exec(v); return r && +r[1] <= 23 && +r[2] <= 59 && (+r[1] || +r[2]) ? `${r[1]}:${r[2]}` : ''; };
+/** Quando todas as linhas têm a mesma hora, ela é de enfeite (muitos bancos põem 10:00 ou 12:00 em tudo): fica só a data. */
+const semHoraFalsa = tx => { const hs = new Set(tx.map(t => t.time)); if (tx.length > 1 && hs.size === 1) for (const t of tx) delete t.time; else for (const t of tx) if (!t.time) delete t.time; return tx; };
+
 const unesc = s => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#\d{1,6});/g, (m, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[e] ?? String.fromCodePoint(Math.min(+e.slice(1), 0x10ffff)));
 const tag = (s, name) => { const m = new RegExp(`<${name}>([^<\\r\\n]*)`, 'i').exec(s); return m ? unesc(m[1]).trim() : ''; };
 const isBalanceLine = d => /^saldo\b/.test(plain(d));
@@ -57,10 +70,11 @@ export function parseOFX(text) {
       const name = tag(chunk, 'NAME'), memo = tag(chunk, 'MEMO');
       const desc = !name || memo.includes(name) ? memo : !memo || name.includes(memo) ? name : `${name} ${memo}`;
       if (isBalanceLine(desc)) continue;
-      const date = parseDate(tag(chunk, 'DTPOSTED')), amount = parseMoney(tag(chunk, 'TRNAMT'), true);
+      const dt = tag(chunk, 'DTPOSTED'), date = parseDate(dt), amount = parseMoney(tag(chunk, 'TRNAMT'), true);
       if (!date || amount === null) { bad++; continue; }
-      if (amount) tx.push({ date, amount, desc: desc || 'Sem descrição', fitid: tag(chunk, 'FITID') });
+      if (amount) tx.push({ date, time: ofxTime(dt), amount, desc: desc || 'Sem descrição', fitid: tag(chunk, 'FITID') });
     }
+    semHoraFalsa(tx);
     const led = /<LEDGERBAL>([\s\S]{0,400})/i.exec(part)?.[1] ?? '';
     const balance = card ? null : parseMoney(tag(led, 'BALAMT'), true);
     return { kind: 'extrato', format: 'OFX', ext: `ofx:${tag(part, 'BANKID')}:${acct}`, account: `${card ? 'Cartão' : 'Conta'} ${org || tag(part, 'BANKID') || 'bancária'}${acct ? ' ' + acct.slice(-4) : ''}`.slice(0, 60), type: card ? 'cartao' : 'conta', tx, bad, balance, balanceDate: balance === null ? '' : parseDate(tag(led, 'DTASOF')) };
@@ -85,11 +99,12 @@ export function parseCSV(text) {
 }
 
 const COLS = {
-  date: /^(data|date|dia|data (do |da )?(lancamento|lanc\.?|movimento|movimentacao|mov\.?|operacao|transacao|compra|contabil|efetiva)|data mov\.?|dt\.?.*)$/,
+  date: /^(data|date|dia|data ?[/e-]? ?hora|data (do |da )?(lancamento|lanc\.?|movimento|movimentacao|mov\.?|operacao|transacao|compra|contabil|efetiva)|data mov\.?|dt\.?.*)$/,
   desc: /^(descricao|descricao do lancamento|historico|historico do lancamento|title|lancamento|estabelecimento|detalhes?|memo|description|titulo|complemento|favorecido|nome)$/,
   amount: /^(valor|amount|valor \(r\$\)|valor \(em r\$\)|valor r\$|valor em r\$|valor do lancamento|valor lancamento|valor da transacao|value|quantia|montante)$/,
   credit: /^(credito|creditos|entradas?|credito \(r\$\)|credito r\$|credito \(\+\)|valor credito|receitas?)$/, debit: /^(debito|debitos|saidas?|debito \(r\$\)|debito r\$|debito \(-\)|valor debito|despesas?)$/,
   balance: /^(saldo|balance|saldo \(r\$\)|saldo r\$|saldo do dia|saldo apos lancamento)$/, id: /^(identificador|id|id da transacao|documento|n(o|º|°)? ?(do )?documento|doc\.?)$/,
+  hora: /^(hora|horario|hora (da |do )?(transacao|lancamento|compra|operacao|movimento)|time)$/,
   sinal: /^(d\/c|c\/d|deb\/cred|cred\/deb|dc|natureza|sinal|tipo de lancamento|tipo de transacao|debito\/credito)$/,
 };
 export function guessColumns(rows) {
@@ -114,9 +129,10 @@ export function csvToStatement(rows, m) {
     if (m.sinal !== undefined && amount > 0 && /^(d\b|deb|saida|-)/.test(plain(r[m.sinal]))) amount = -amount;
     if (m.invert) amount = -amount;
     if (!amount) continue;
-    tx.push({ date, amount, desc: (desc || 'Sem descrição').slice(0, 300), fitid: m.id !== undefined ? r[m.id] || '' : '' });
+    tx.push({ date, time: parseTime(m.hora !== undefined ? r[m.hora] : r[m.date]), amount, desc: (desc || 'Sem descrição').slice(0, 300), fitid: m.id !== undefined ? r[m.id] || '' : '' });
     bal.push(m.balance !== undefined ? parseMoney(r[m.balance]) : null);
   }
+  semHoraFalsa(tx);
   let runningOk = null, balance = null, balanceDate = '';
   if (tx.length && bal.every(b => b !== null)) {
     const asc = tx.every((t, i) => !i || bal[i] === bal[i - 1] + t.amount), desc = tx.every((t, i) => i === tx.length - 1 || bal[i] === bal[i + 1] + t.amount);

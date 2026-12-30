@@ -5,6 +5,7 @@ const D = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3
 const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
 const novoId = () => crypto.randomUUID();
+import { procuraParecidos, origem } from './duplicados-calc.js';
 export const MAX_REGRAS = 100, MAX_VEZES = 600, MAX_PARCELAS = 120, MAX_FEITOS = 6000, MAX_LOTES = 20, JANELA = 365, GUARDA = 400;
 export const FREQS = { mensal: 'Todo mês', semanal: 'Toda semana', anual: 'Todo ano' };
 const ESTADOS = ['lancado', 'pulado', 'extrato'], ESPECIAIS = ['_receita', '_transf', '_invest'];
@@ -103,7 +104,10 @@ export function encontraExtrato(state, itens, chave = simples) {
     const ym = it.date.slice(0, 7), tol = Math.max(1, Math.round(Math.abs(it.amount) * 0.02)), alvo = k(it.desc);
     const c = state.tx.filter(t => !usados.has(t.id) && t.date.startsWith(ym) && Math.sign(t.amount) === Math.sign(it.amount) && Math.abs(t.amount - it.amount) <= tol && parecido(k(t.desc), alvo))
       .sort((a, b) => Math.abs(a.amount - it.amount) - Math.abs(b.amount - it.amount) || Math.abs(ms(a.date) - ms(it.date)) - Math.abs(ms(b.date) - ms(it.date)))[0];
-    if (c) { it.extrato = { id: c.id, desc: c.desc, date: c.date, amount: c.amount, account: c.account }; usados.add(c.id); }
+    // Barreira única de duplicados: o mesmo gasto lançado à mão, falando ou colado também conta (só os prováveis; os "talvez" vão para Revisar duplicados).
+    const d = c ? null : procuraParecidos(state, { date: it.date, desc: it.desc, amount: it.amount, account: it.account || 'Manual', src: 'auto' }, { ignorar: usados }).find(p => p.nivel === 'certo' || p.nivel === 'provavel')?.tx;
+    const e = c || d;
+    if (e) { it.extrato = { id: e.id, desc: e.desc, date: e.date, amount: e.amount, account: e.account, origem: origem(e) }; usados.add(e.id); }
   }
   return itens;
 }
@@ -118,7 +122,7 @@ export function lancar(state, itens, { chave, tipo = 'lancar', forca = false, ho
   const lote = novoId(), lancados = [], extrato = [];
   for (const it of lista) {
     if (!forca && it.extrato) { state.recur.done.push({ r: it.rule, d: it.date, st: 'extrato', tx: it.extrato.id, lote }); extrato.push(it); continue; }
-    const t = { id: novoId(), date: it.date, desc: it.desc.slice(0, 300), amount: it.amount, cat: catValida(state, it.cat, it.amount), account: it.account || 'Manual', fitid: '', importId: '', review: false, manual: true };
+    const t = { id: novoId(), date: it.date, desc: it.desc.slice(0, 300), amount: it.amount, cat: catValida(state, it.cat, it.amount), account: it.account || 'Manual', fitid: '', importId: '', review: false, manual: true, src: 'auto' };
     state.tx.push(t); state.recur.done.push({ r: it.rule, d: it.date, st: 'lancado', tx: t.id, lote }); lancados.push(it);
   }
   if (lista.length) fechaLote(state, tipo, lista.length, lote);

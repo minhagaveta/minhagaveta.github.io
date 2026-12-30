@@ -1,12 +1,13 @@
-import { makeBackend } from './backend.js'; import { Session } from './session.js'; import { LOCK_MINUTES } from './config.js';
+import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
 import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { botoesAtalho, lancarFalando } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
-let s = null, status = '', timer, retry, voltando = false; const rolagem = {};
-export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair };
+let s = null, status = '', timer, retry, voltando = false, ultimoUso = 0; const rolagem = {};
+let trancada = false, foraDesde = 0, graca = 0, pausada = 0, foraTimer; // trava rápida da tela (a chave do cofre continua na memória)
+export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair, trancar: () => trancar(), pausaTrava: () => { pausada++; let feito = false; return () => { if (!feito) { feito = true; pausada = Math.max(0, pausada - 1); } }; }, get trancada() { return trancada; } };
 
-const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]], ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['ferramentas', 'Ferramentas', 'ferramentas']]], ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['centros', 'Centros de custo', 'centros']]], ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]], ['Conta e ajuda', [['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
+const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['fechamento', 'Fechamento do mês', 'calendario'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]], ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['ferramentas', 'Ferramentas', 'ferramentas']]], ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['centros', 'Centros de custo', 'centros']]], ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]], ['Conta e ajuda', [['tutorial', 'Ajuda e tutorial', 'ajuda'], ['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
 
 /* ---------- Compartilhar para a Gaveta e atalhos do ícone: o pedido espera o login e fica só na memória (nunca no armazenamento). ---------- */
 let pedido = null;
@@ -49,7 +50,7 @@ aplicaTema(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('cha
 const seletorTema = () => h('label', { class: 'tema' }, icone('tema'), h('span', null, 'Aparência'), h('select', { id: 'tema', value: lerTema(), onchange: e => { try { localStorage.setItem('prumo-tema', e.target.value); } catch {} aplicaTema(e.target.value); } }, Object.entries(TEMAS).map(([k, n]) => h('option', { value: k }, n))));
 
 function tela() {
-  if (!s?.state) return;
+  if (!s?.state || trancada) return;
   some();
   let id = location.hash.slice(1); if (!TELAS[id]) id = 'visao';
   const ms = months(s.state); if (!ms.includes(app.mes)) app.mes = ms.at(-1) || '';
@@ -58,14 +59,14 @@ function tela() {
   const espaco = s.groups.length > 0 && h('label', { class: 'espaco' }, h('span', null, 'Finanças'), h('select', { id: 'espaco', value: s.active, onchange: e => trocaEspaco(e.target.value) }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name))));
   const lado = h('nav', { class: 'lado', id: 'menu', 'aria-label': 'Menu principal' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), espaco,
     GRUPOS.map(([g, it]) => h('div', { class: 'grupo' }, h('h2', null, g), it.map(([k, n, ic]) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: e => { app.params = {}; voltando = false; if (history.state?.menu) { e.preventDefault(); root.classList.remove('aberto'); history.replaceState(null, '', '#' + k); tela(); } else { root.classList.remove('aberto'); if (k === id) tela(); } } }, icone(ic), n, k === 'lancamentos' && rev > 0 && h('span', { class: 'selo', title: 'Lançamentos para revisar' }, rev, h('span', { class: 'vh' }, ' para revisar')), k === 'contas' && venc > 0 && h('span', { class: 'selo', title: 'Contas atrasadas ou que vencem hoje' }, venc, h('span', { class: 'vh' }, ' contas para pagar')))))),
-    h('footer', null, seletorTema(), h('span', null, s.email), h('span', { id: 'status' }, status), h('button', { onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')));
+    h('footer', null, seletorTema(), h('span', null, s.email), h('span', { id: 'status' }, status), travaLigada() && h('button', { id: 'trancar-tela', onclick: () => trancar() }, 'Trancar a tela'), h('button', { onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')));
   const [titulo, fn] = TELAS[id], main = h('main', { tabindex: -1, class: same ? '' : 'entra' }); main.append(...[fn(app, titulo)].flat());
   const naBase = BASE.some(([k]) => k === id), alerta = k => (k === 'lancamentos' && rev) || 0;
   const base = h('nav', { class: 'base nao-print', 'aria-label': 'Navegação rápida' }, BASE.map(([k, n, ic]) => k === '+' ? h('button', { type: 'button', class: 'lancar', 'aria-label': 'Lançar: entrada, saída, falar ou importar', onclick: lancar }, icone('somar'))
     : h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: () => { app.params = {}; voltando = false; vibra(6); if (k === id) { scrollTo({ top: 0, behavior: 'smooth' }); } } }, icone(ic), h('span', null, n), alerta(k) > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${alerta(k)} para revisar`)))),
     h('button', { type: 'button', 'aria-controls': 'menu', 'aria-current': !naBase && 'page', onclick: () => { vibra(6); abreMenu(); } }, icone('mais'), h('span', null, 'Mais'), venc > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${venc} contas para pagar`))));
   const chip = h('span', { id: 'status-topo', class: 'status-topo ' + statusClasse(), role: 'status' }, h('i', { 'aria-hidden': 'true' }), h('span', null, status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'));
-  root.replaceChildren(h('div', { class: 'topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip), h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base);
+  root.replaceChildren(h('div', { class: 'topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip, travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado'))), h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base);
   root.dataset.tela = id; document.title = `${titulo} | Gaveta`; scrollTo(0, same ? y : voltando ? rolagem[id] || 0 : 0); voltando = false;
   if (same && focus) document.getElementById(focus)?.focus({ preventScroll: true });
 }
@@ -76,9 +77,9 @@ async function trocaEspaco(id) {
 }
 app.trocaEspaco = trocaEspaco;
 async function sairPedido() { if (s?.unsaved && !await confirmar('Há uma alteração sem salvar', 'A última alteração ainda não foi gravada. Se sair agora, ela se perde.', 'Sair mesmo assim')) return; sair(); }
-async function sair(msg) { Drive.esquecer(); clearTimeout(timer); clearTimeout(retry); const x = s; s = null; document.querySelectorAll('dialog').forEach(d => d.close()); root.replaceChildren(); history.replaceState(null, '', location.pathname); app.params = {}; app.mes = app.filtro = app.periodo = ''; await x?.lock(); acesso('entrar'); if (msg) toast(msg); }
-/** Tranca por inatividade, mas nunca com alteração sem gravar: tenta gravar de novo e adia um minuto. */
-function vigia() { clearTimeout(timer); if (s?.state) timer = setTimeout(inativo, LOCK_MINUTES * 60000); }
+async function sair(msg) { Drive.esquecer(); clearTimeout(timer); clearTimeout(retry); clearTimeout(foraTimer); trancada = false; foraDesde = 0; const x = s; s = null; document.querySelectorAll('dialog').forEach(d => d.close()); root.replaceChildren(); history.replaceState(null, '', location.pathname); app.params = {}; app.mes = app.filtro = app.periodo = ''; await x?.lock(); acesso('entrar'); if (msg) toast(msg); }
+/** Tranca por inatividade, mas nunca com alteração sem gravar: tenta gravar de novo e adia um minuto. Com a tela trancada, tocar na tela não conta como uso. */
+function vigia() { if (trancada) return; clearTimeout(timer); if (s?.state) { ultimoUso = Date.now(); timer = setTimeout(inativo, LOCK_MINUTES * 60000); } }
 function inativo() {
   if (!s?.state) return;
   if (!s.unsaved) return sair('Tranquei o app por inatividade.');
@@ -86,6 +87,35 @@ function inativo() {
   toast('Não tranquei o app porque há uma alteração sem salvar. Estou tentando gravar de novo.', true);
 }
 for (const e of ['pointerdown', 'keydown', 'scroll']) addEventListener(e, vigia, { passive: true });
+
+/* ---------- Trava rápida da tela: cobre o app e tira o conteúdo da página; a chave do cofre continua na memória. ---------- */
+const travaLigada = () => !!s?.personal?.trava?.ativa;
+function trancar() {
+  if (!s?.state || trancada || !travaLigada()) return;
+  trancada = true; clearTimeout(foraTimer); some();
+  document.querySelectorAll('dialog').forEach(d => { d.close(); d.remove(); }); // nada do app fica na página, nem janelas abertas
+  root.classList.remove('aberto'); if (history.state?.menu) history.replaceState(null, '');
+  delete root.dataset.tela; document.title = 'Gaveta (trancada)'; document.getElementById('toast')?.replaceChildren();
+  root.replaceChildren(Trava.telaTrancada(app, { voltar: destrancar, sair: async m => { if (s?.dirty && !s.pending) s.save(); await sair(m); } }));
+}
+function destrancar() { if (!trancada) return; trancada = false; foraDesde = 0; tela(); vigia(); }
+// Escolher arquivo ou usar a câmera leva o app para trás: nesses casos ele espera pelo menos 1 minuto antes de trancar.
+addEventListener('click', e => { const el = e.target instanceof Element ? e.target : null; if (el?.closest('input[type=file]') || el?.closest('label')?.control?.type === 'file') graca = Date.now(); }, true);
+document.addEventListener('visibilitychange', () => {
+  if (!s?.state) return;
+  const t = s.personal?.trava, emGraca = pausada > 0 || Date.now() - graca < 60000; // pausada: pedido de digital aberto
+  if (document.visibilityState === 'hidden') {
+    foraDesde = Date.now(); if (!t?.ativa || trancada) return;
+    if (t.minutos === 0 && !emGraca) return trancar();
+    clearTimeout(foraTimer); foraTimer = setTimeout(() => { if (document.visibilityState === 'hidden') trancar(); }, Math.max(1, t.minutos) * 60000); // melhor esforço: o navegador pode atrasar
+    return;
+  }
+  clearTimeout(foraTimer);
+  // De volta: se passou do tempo sem uso, tranca de vez (o relógio do navegador pode ter parado em segundo plano).
+  if (ultimoUso && Date.now() - ultimoUso >= LOCK_MINUTES * 60000) { foraDesde = 0; return inativo(); }
+  if (t?.ativa && !trancada && foraDesde && Trava.deveTrancar(t.minutos, Date.now() - foraDesde, emGraca)) trancar();
+  foraDesde = 0;
+});
 addEventListener('popstate', e => { if (menuAberto() && !e.state?.menu) { root.classList.remove('aberto'); return; } voltando = true; });
 addEventListener('hashchange', () => { if (s?.state) tela(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && menuAberto()) fechaMenu(); });
@@ -95,6 +125,7 @@ function abrir(novo) {
   s = novo; status = backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador';
   s.onStatus = (k, m) => { status = k === 'salvando' ? 'Salvando…' : k === 'salvo' ? (backend.remote ? 'Salvo na nuvem' : 'Salvo neste navegador') : 'Não foi salvo'; if (k === 'salvo') Drive.agendar(s, e => { if (e) toast(`A cópia no Google Drive não foi atualizada. ${e.message}`, true); }); mostraStatus(); if (k === 'erro') { toast(`${m} A última alteração ainda não foi salva. Vou tentar de novo em 30 segundos.`, true); clearTimeout(retry); retry = setTimeout(() => { if (s?.dirty && !s.pending) s.save(); }, 30000); } };
   s.onConflict = () => { tela(); toast('Os dados mudaram em outro aparelho ou aba. Carreguei a versão mais nova; refaça a última alteração.', true); };
+  trancada = false; graca = foraDesde = 0; Trava.novaSessao();
   if (!location.hash) history.replaceState(null, '', '#visao'); tela(); vigia(); cumprePedido();
   setTimeout(() => { if (s?.state && !document.querySelector('dialog[open]')) passoAPasso(false); }, 300); // uma vez por aparelho
   if (!backend.remote) navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não apagar o cofre sozinho
@@ -128,6 +159,17 @@ function acesso(aba, email, aviso) {
     await mostrarChave(r.recoveryKey); abrir(n);
   }));
   if (aba === 'entrar') root.querySelector('form').append(h('button', { type: 'button', class: 'bt txt', onclick: () => esqueci() }, 'Esqueci a senha'));
+  if (aba === 'entrar' && Trava.entradaDisponivel()) root.querySelector('form .abas').after(entradaDigital());
+}
+/** Entrar com a digital (só onde o aparelho tem a extensão PRF e a pessoa ligou a opção). A senha continua logo abaixo. */
+function entradaDigital() {
+  const err = h('div', { role: 'alert' }), b = h('button', { type: 'button', class: 'bt pri', id: 'entrar-digital', onclick: async () => {
+    err.replaceChildren(); b.disabled = true; b.textContent = 'Aguarde…'; let ok = false;
+    try { const n = new Session(backend); await n.signInDevice(await Trava.abrirComDigital()); ok = true; abrir(n); Trava.depoisDeEntrarComDigital(app); }
+    catch (x) { if (x.vencida) { Digital.apagaPacote(); acesso('entrar', '', x.message); return; } err.replaceChildren(h('p', { class: 'nota erro' }, x.message)); }
+    finally { if (!ok) { b.disabled = false; b.textContent = 'Entrar com a digital'; } }
+  } }, 'Entrar com a digital');
+  return h('div', { class: 'entrada-digital pilha' }, b, err, h('div', { class: 'linha' }, h('span', { class: 'mudo peq' }, 'Prefere digitar?'), h('button', { type: 'button', class: 'bt txt', onclick: () => document.querySelector('.quadro input[name=email]')?.focus() }, 'Usar a senha')));
 }
 const camposNova = () => [campo('Chave de recuperação', h('input', { name: 'chave', required: true, autocomplete: 'off', spellcheck: 'false', placeholder: 'XXXX-XXXX-…' })), campo('Nova senha', senha('nova', 'new-password'), 'Pelo menos 12 caracteres.'), campo('Repita a nova senha', senha('repete', 'new-password'))];
 const voltar = () => h('button', { type: 'button', class: 'bt txt', onclick: () => acesso('entrar') }, 'Voltar para Entrar');

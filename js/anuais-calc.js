@@ -39,7 +39,7 @@ const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []
 const O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const id = v => S(v, 60) || crypto.randomUUID();
 const inteiro = (v, a, b, pad) => Number.isInteger(v) && v >= a && v <= b ? v : pad;
-const deps = v => L(v).map(d => ({ id: id(d.id), date: D(d.date), value: VS(d.value), ...(YM(d.ref) && { ref: d.ref }) })).filter(d => d.date && d.value).sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_DEP);
+const deps = v => L(v).map(d => ({ id: id(d.id), date: D(d.date), value: VS(d.value), ...(YM(d.ref) && { ref: d.ref }), ...(S(d.tx, 60) && { tx: S(d.tx, 60) }) })).filter(d => d.date && d.value).sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_DEP);
 export const anuaisVazio = () => ({ list: [], incluiMes: false });
 
 /** Valida as chaves deste módulo no estado. Recebe o objeto bruto e devolve só as chaves dele. */
@@ -169,4 +169,46 @@ export const achadosNosLancamentos = (state, hoje = hojeLocal()) => MODELOS.filt
 /** Conta única no formato de state.bills para um vencimento da despesa. */
 export function contaDe(x, o, date, value = o.value) {
   return { id: crypto.randomUUID(), name: (o.de > 1 ? `${x.name} (${o.parcela}/${o.de})` : x.name).slice(0, 60), amount: value, kind: 'unica', day: 1, date, cat: x.cat, paid: [] };
+}
+
+/* ---------- Caixinha: pagar a despesa com o dinheiro guardado ---------- */
+/** Conta a vencer (state.bills) ligada ao vencimento `ym` da despesa, se houver. */
+export const contaLigada = (state, x, ym) => { const c = x.contas.find(c => c.ref === ym); return c ? (state.bills || []).find(b => b.id === c.id) || null : null; };
+/** Descrição sugerida para o lançamento: "IPVA" ou "IPTU (2/10)". */
+export const descPagamento = (x, o) => (o.de > 1 ? `${x.name} (${o.parcela}/${o.de})` : x.name).slice(0, 300);
+/**
+ * Lançamentos do mesmo mês que parecem ser este pagamento: mesmo valor de saída, ou uma palavra do nome na descrição com valor próximo (até 10%).
+ * Serve de barreira contra lançar duas vezes o mesmo pagamento (pelo extrato, pela voz ou à mão).
+ */
+export function lancamentosIguais(tx, x, date, value) {
+  const ym = date.slice(0, 7), ws = palavrasDe(x.name, modelo(x.modelo));
+  return (tx || []).filter(t => t.amount < 0 && t.date.startsWith(ym) && ![RECEITA, TRANSF, INVEST].includes(t.cat)).map(t => {
+    const igual = -t.amount === value, d = plain(t.desc), nome = ws.some(w => palavraNa(d, w)), perto = Math.abs(-t.amount - value) <= value * 0.1;
+    return igual || (nome && perto) ? { t, igual, nome } : null;
+  }).filter(Boolean).sort((a, b) => (b.igual + b.nome) - (a.igual + a.nome) || Math.abs(dias(a.t.date, date)) - Math.abs(dias(b.t.date, date)));
+}
+/**
+ * Paga o vencimento `o` com a caixinha: (a) cria o lançamento de saída (manual), salvo se `jaLancado` for o id de um lançamento existente,
+ * (b) tira da caixinha o valor (até o que houver guardado) e (c) marca como paga a conta a vencer ligada. Devolve o que mudou, para desfazer.
+ */
+export function pagaComCaixinha(state, x, o, { value = o.value, date = hojeLocal(), desc = descPagamento(x, o), cat = x.cat, jaLancado = '', novoId = () => crypto.randomUUID() } = {}) {
+  if (!(Number.isSafeInteger(value) && value > 0)) throw new Error('Informe o valor pago.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Informe a data do pagamento.');
+  const centros = new Set((state.centers || []).map(c => c.id)), existente = jaLancado ? (state.tx || []).find(t => t.id === jaLancado) : null;
+  if (jaLancado && !existente) throw new Error('O lançamento escolhido não existe mais.');
+  const t = existente ? null : { id: novoId(), date, desc: String(desc || x.name).trim().slice(0, 300) || x.name, amount: -value, cat: centros.has(cat) ? cat : 'outros', account: 'Manual', fitid: '', importId: '', review: false, manual: true };
+  if (t) state.tx.push(t);
+  const usa = Math.min(guardado(x), value), dep = usa ? { id: novoId(), date, value: -usa, ref: o.ym, tx: (t || existente).id } : null;
+  if (dep) { x.deps.push(dep); x.deps.sort((a, b) => a.date.localeCompare(b.date)); if (x.deps.length > MAX_DEP) x.deps.shift(); }
+  const jaPago = x.pagos.includes(o.ym); if (!jaPago) x.pagos = [...x.pagos, o.ym].sort().slice(-36);
+  const conta = contaLigada(state, x, o.ym), ref = conta ? (conta.kind === 'unica' ? conta.date.slice(0, 7) : o.ym) : '', marcou = !!conta && !conta.paid.includes(ref);
+  if (marcou) conta.paid = [...conta.paid, ref].sort().slice(-36);
+  return { tx: t, existente, dep, usa, falta: value - usa, jaPago, conta, ref, marcou };
+}
+/** Desfaz o que pagaComCaixinha mudou. */
+export function desfazPagamento(state, x, r, ym) {
+  if (r.tx) state.tx = state.tx.filter(t => t.id !== r.tx.id);
+  if (r.dep) x.deps = x.deps.filter(d => d.id !== r.dep.id);
+  if (!r.jaPago) x.pagos = x.pagos.filter(m => m !== ym);
+  if (r.marcou) r.conta.paid = r.conta.paid.filter(m => m !== r.ref);
 }

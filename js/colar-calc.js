@@ -63,6 +63,17 @@ export function acharData(texto, hoje = hojeLocal()) {
   }
   return '';
 }
+/** Hora da notificação ou do comprovante ("às 14:22", "14h22", "12/12/2026 - 09:05:31"), ou ''. Ignora horários de vencimento e de agendamento. */
+export function acharHora(texto) {
+  const p = plain(texto), rx = /(?<![\d:,.])([01]?\d|2[0-3])\s?[:h]\s?([0-5]\d)(?::[0-5]\d)?(?!\d|[,.]\d)/g; let r;
+  while ((r = rx.exec(p))) {
+    const antes = p.slice(Math.max(0, r.index - 26), r.index);
+    if (/venc\w*\s*(em\s*)?[\d/]*\s*(as\s*)?$|\bate\s*(as\s*)?$/.test(antes)) continue;
+    if (/r\$\s*$/.test(antes)) continue;
+    return `${r[1].padStart(2, '0')}:${r[2]}`;
+  }
+  return '';
+}
 const soData = l => !relevantes(l).length && /^(hoje|ontem|anteontem|(seg|ter|qua|qui|sex|sab|dom)[a-z-]*,?\s*)?[\s,]*(\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?|\d{1,2}\s+(de\s+)?[a-z]{3,9}\.?(\s+(de\s+)?\d{4})?)?\s*$/.test(plain(l)) && /\d|hoje|ontem/.test(plain(l));
 
 /* ---------- Tipo, banco, cartão e parcelas ---------- */
@@ -163,7 +174,7 @@ function lerTrecho(linhas, dataFixa, hoje) {
   const dataTexto = acharData(texto, hoje), date = dataTexto || dataFixa || hoje;
   let desc = descricao(linhas, texto, t.tipo, sinal, banco);
   if (parcelas && !/\bem \d+x\b/.test(desc)) desc += ` (em ${parcelas}x)`;
-  return { date, dataAchada: !!(dataTexto || dataFixa), desc: desc.slice(0, 200), amount: sinal * valor, tipo: t.tipo, banco, final, parcelas, cartao: !!final || /\bcartao\b|compra no credito/.test(p) || t.tipo === 'compra', reconhecido: t.tipo !== 'outro', origem };
+  return { date, time: acharHora(texto), dataAchada: !!(dataTexto || dataFixa), desc: desc.slice(0, 200), amount: sinal * valor, tipo: t.tipo, banco, final, parcelas, cartao: !!final || /\bcartao\b|compra no credito/.test(p) || t.tipo === 'compra', reconhecido: t.tipo !== 'outro', origem };
 }
 const COMPROVANTE = /comprovante|id da transa|identificador|autenticacao|codigo da transa|dados do (pagador|recebedor)|quem (recebeu|pagou)|end ?to ?end/;
 /**

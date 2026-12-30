@@ -1,1 +1,28 @@
 /* Estilos de: trava */
+/* Tela trancada: cobre tudo; o conteúdo do app não fica na página. */
+.trancada{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--nav)}
+.trancada-caixa{width:100%;max-width:380px;background:var(--folha);color:var(--tinta);border:1px solid var(--linha);border-radius:10px;padding:26px 22px;box-shadow:0 18px 50px #0000004d}
+.trancada-caixa .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.trancada-caixa .logo img{width:30px;height:30px}
+.trancada-caixa h1{font-size:24px;margin:4px 0 0;line-height:1.2}
+.trancada-caixa .bt{justify-content:center;width:100%;min-height:48px}
+.trancada-caixa .bt.txt{width:auto;justify-self:center}
+.trancada-caixa input[name=pin]{font-size:24px;letter-spacing:.5em;text-align:center;min-height:52px}
+.trancada-caixa .ou{text-align:center;margin:-4px 0}
+.trava-msg:empty{display:none}
+
+/* Botão de trancar no topo (celular) */
+.topo .bt-trancar{margin-left:0;padding:0;width:40px;min-height:40px;display:grid;place-items:center;flex:none}
+.topo .bt-trancar svg{width:20px;height:20px}
+
+/* Entrar com a digital na tela de entrada */
+.entrada-digital{padding:14px;border:1px solid var(--linha);border-radius:8px;background:var(--claro)}
+.entrada-digital .bt.pri{justify-content:center;min-height:48px}
+.entrada-digital .bt.txt{justify-self:start}
+
+/* Tela de configuração */
+.trava-sit{align-items:center}
+.trava-lista{padding-left:18px;list-style:disc}
+.trava-lista li{line-height:1.45}
+.trava-duas{align-items:start}
+@media print{.trancada{display:none}}

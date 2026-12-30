@@ -1,1 +1,28 @@
-/* Estilos de: fechamento */
+/* Estilos de: fechamento do mês */
+.fech-topo{border-top:4px solid var(--latao)}
+.fech-selo{font-size:13px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--tinta2)}
+.fech-seq{background:var(--okf);color:var(--tinta)}
+.fech-frases{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-width:62ch}
+.fech-frases li{font-size:16px;line-height:1.45;padding-left:16px;position:relative}
+.fech-frases li::before{content:'';position:absolute;left:0;top:.62em;width:6px;height:6px;border-radius:50%;background:var(--traco)}
+.fech-frases li.forte{font-size:clamp(19px,2.4vw,23px);font-weight:620;line-height:1.3;letter-spacing:-.01em}
+.fech-frases li.forte::before{background:var(--ouro);top:.55em}
+.fech-lista{margin:0;padding-left:18px;display:grid;gap:6px}
+.fech-sug{border-left:4px solid var(--ouro)}
+.fech-sugs{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.fech-sugs .sug{display:grid;gap:8px;padding:14px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.fech-sugs .sug h3{font-size:16px;margin:0}
+.fech-sugs .sug p{margin:0}
+.fech-sugs .sug.feita{background:var(--claro)}
+.fech-sugs .sug.feita p{color:var(--tinta2)}
+.fech-guardados{list-style:none;margin:0;padding:0}
+.fech-guardados li{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--linha)}
+.fech-guardados li:last-child{border-bottom:0}
+.fech-guardados li>div{display:grid}
+.fech-guardados .num{font-weight:620;white-space:nowrap}
+.fech-guardados .num.neg{color:var(--errot)}
+.peq-titulo{font-size:14px;margin:4px 0 0}
+.fech-texto{margin:0;padding:12px 14px;border-radius:6px;background:var(--claro);white-space:pre-wrap;font:inherit;font-size:15px;line-height:1.5}
+.fech-cartao{border-left:4px solid var(--latao)}
+.fech-cartao p{margin:0}
+@media print{.fech-topo,.fech-sug,.fech-cartao{border-left:0;border-top:1px solid var(--linha)}.fech-sugs .sug{break-inside:avoid}#fech-nota{border:1px solid var(--linha)}}

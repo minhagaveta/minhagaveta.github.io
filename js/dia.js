@@ -4,6 +4,7 @@ import { parseMoney } from './parsers.js';
 import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify } from './finance.js';
 import * as P from './plano.js';
+import { conferirNovos, gravarConferidos } from './duplicados.js'; import { marcarHoras, aplicarHoras, horaAgora, horaValida } from './duplicados-calc.js';
 import { abrirColar } from './colar.js'; import { abrirNovaRegra } from './recorrentes.js'; import { abrirLeitor } from './boleto.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -73,11 +74,19 @@ export function lancarFalando(app) {
   const texto = h('textarea', { name: 'fala', id: 'fala', rows: 3, maxlength: 1000, placeholder: 'Ex.: gastei 68 no mercado, paguei 90 de internet e recebi 1.275 de um freela' });
   const status = h('p', { class: 'mudo peq', 'aria-live': 'polite' }, SR ? 'Toque no microfone e fale do seu jeito. Depois confira a lista.' : 'Este navegador não reconhece voz. Escreva a frase e toque em Ler frase.');
   const lista = h('div', { class: 'pilha j' }); let itens = [];
+  // Hora da compra: a dita na frase ("às 14h", "agora", "de manhã"); sem hora, pergunta com a hora atual já preenchida.
+  const campoHora = it => {
+    const dita = !!it.time, hj = P.hojeLocal(); if (!dita) it.time = it.date === hj ? horaAgora() : '';
+    const rotulo = dita ? (it.aprox ? 'Hora aproximada. Confira:' : 'Hora:') : it.date === hj ? 'Que horas foi? Confira:' : 'Que horas foi? (opcional)';
+    return h('label', { class: 'fala-hora' + (dita && !it.aprox ? '' : ' conferir') }, h('span', null, rotulo), h('input', { type: 'time', value: it.time, 'aria-label': `Hora de ${it.desc}`, onchange: e => { it.time = e.target.value; } }));
+  };
   const ler = () => {
-    itens = P.lerFala(texto.value).map(x => ({ ...x, ...classify(x.desc, x.amount, s.rules), ok: true }));
+    const marcado = marcarHoras(texto.value, horaAgora());
+    itens = aplicarHoras(P.lerFala(marcado), marcado).map(x => ({ ...x, ...classify(x.desc, x.amount, s.rules), ok: true }));
     lista.replaceChildren(...(itens.length ? [h('p', null, h('strong', null, plural(itens.length, 'lançamento', 'lançamentos')), ' para revisar')] : texto.value.trim() ? [h('p', { class: 'nota aviso' }, 'Não achei valores na frase. Fale o valor em número, como "gastei 68 no mercado".')] : []), ...itens.map((it, i) => h('div', { class: 'fala-item' },
       h('label', { class: 'marca-linha' }, h('input', { type: 'checkbox', checked: true, onchange: e => { it.ok = e.target.checked; } }), h('span', null, h('strong', null, it.desc), h('small', { class: 'mudo' }, ` ${dia(it.date)}`))),
       h('span', { class: 'num ' + (it.amount > 0 ? 'pos' : '') }, (it.amount > 0 ? '+ ' : '− ') + brl(Math.abs(it.amount))),
+      campoHora(it),
       h('select', { 'aria-label': `Centro de custo de ${it.desc}`, onchange: e => { it.cat = e.target.value; it.review = false; } }, opcoesCentro(s, it.cat)))));
   };
   let rec = null, ouvindo = false;
@@ -90,11 +99,12 @@ export function lancarFalando(app) {
     try { rec.start(); ouvindo = true; mic.setAttribute('aria-pressed', 'true'); mic.classList.add('on'); status.textContent = 'Ouvindo… fale naturalmente.'; } catch { status.textContent = 'Não consegui ligar o microfone.'; }
   } }, icone('mic'));
   janela('Lançar falando', h('div', { class: 'pilha' }, mic && h('div', { class: 'mic-area' }, mic), status, campo('Frase', texto), h('div', null, h('button', { type: 'button', class: 'bt', onclick: ler }, 'Ler frase')), lista,
+    h('p', { class: 'mudo peq' }, 'Diga a hora, como "às 14h" ou "agora". Ela ajuda a Gaveta a reconhecer o mesmo gasto quando o extrato chegar, sem lançar duas vezes.'),
     SR && h('p', { class: 'mudo peq' }, 'O reconhecimento de voz é do Chrome e passa o áudio pelo Google. Se preferir, escreva a frase.')),
-    { ok: 'Incluir lançamentos', onOk: () => {
+    { ok: 'Incluir lançamentos', onOk: async () => {
       rec?.abort?.(); if (!itens.length) ler(); const sel = itens.filter(i => i.ok); if (!sel.length) throw new Error('Não há lançamentos marcados para incluir.');
-      for (const i of sel) s.tx.push({ id: uid(), date: i.date, desc: i.desc.slice(0, 300), amount: i.amount, cat: i.amount > 0 && i.cat === 'outros' ? RECEITA : i.cat, account: 'Manual', fitid: '', importId: '', review: false, manual: true });
-      app.mes = sel[0].date.slice(0, 7); app.salvar(); toast(`${plural(sel.length, 'lançamento incluído', 'lançamentos incluídos')}.`);
+      const novos = sel.map(i => { const time = horaValida(i.time); return { id: uid(), date: i.date, ...(time && { time }), desc: i.desc.slice(0, 300), amount: i.amount, cat: i.amount > 0 && i.cat === 'outros' ? RECEITA : i.cat, account: 'Manual', fitid: '', importId: '', review: false, manual: true, src: 'voz' }; });
+      gravarConferidos(app, await conferirNovos(app, novos));
     } }).then(() => rec?.abort?.());
 }
 

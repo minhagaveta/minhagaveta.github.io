@@ -42,7 +42,7 @@ function desfazLote(app, st, id) {
 function resultado(app, r, verbo = 'Lançado') {
   const st = app.state, partes = [];
   if (r.lancados.length) partes.push(r.lancados.length === 1 ? `${verbo}: ${r.lancados[0].desc}, ${brl(r.lancados[0].amount)}` : `${plural(r.lancados.length, 'lançamento incluído', 'lançamentos incluídos')}`);
-  if (r.extrato.length) partes.push(`${plural(r.extrato.length, 'já tinha vindo', 'já tinham vindo')} no extrato e não ${r.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo`);
+  if (r.extrato.length) partes.push(`${plural(r.extrato.length, 'já estava', 'já estavam')} na Gaveta (pelo extrato ou lançado na mão) e não ${r.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo`);
   if (!partes.length) return;
   toast(partes.join('; ') + '.', false, r.lote && { rotulo: 'Desfazer', fn: () => desfazLote(app, st, r.lote) });
 }
@@ -165,7 +165,7 @@ function tela(app, t) {
   // O que entrou sozinho agora há pouco
   if (ultimoAuto && ultimoAuto.st === s && R.lotes.some(l => l.id === ultimoAuto.lote)) {
     const a = ultimoAuto;
-    out.push(h('div', { class: 'nota linha', role: 'status' }, h('span', { style: { flex: '1 1 260px' } }, [a.lancados.length && `Entraram sozinhos agora: ${a.lancados.map(i => `${i.desc} (${brl(i.amount)})`).join(', ')}.`, a.extrato.length && ` ${plural(a.extrato.length, 'já tinha vindo', 'já tinham vindo')} no extrato e não ${a.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo.`].filter(Boolean).join('')),
+    out.push(h('div', { class: 'nota linha', role: 'status' }, h('span', { style: { flex: '1 1 260px' } }, [a.lancados.length && `Entraram sozinhos agora: ${a.lancados.map(i => `${i.desc} (${brl(i.amount)})`).join(', ')}.`, a.extrato.length && ` ${plural(a.extrato.length, 'já estava', 'já estavam')} na Gaveta (pelo extrato ou lançado na mão) e não ${a.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo.`].filter(Boolean).join('')),
       h('button', { class: 'bt', onclick: () => { ultimoAuto = null; desfazLote(app, s, a.lote); } }, 'Desfazer')));
   }
   out.push(prontosFolha(app, hj), previsaoFolha(app, hj), regrasFolha(app, hj), loteFolha(app), exemplos, comoFunciona());
@@ -180,7 +180,7 @@ function prontosFolha(app, hj) {
     return h('li', { class: 'item-lista rec-item' },
       h('div', { class: 'linha' }, h('strong', null, it.desc), h('span', { class: 'empurra num ' + (it.amount > 0 ? 'pos' : '') }, sinal(it.amount))),
       h('p', { class: 'mudo peq' }, `${dia(it.date)} · ${nomeConta(it.account)} · ${nomeCentro(s, it.cat)}`),
-      it.extrato && h('p', { class: 'nota' }, `Parece que já veio no extrato: "${it.extrato.desc}", ${sinal(it.extrato.amount)} em ${dia(it.extrato.date)}${it.extrato.account && it.extrato.account !== 'Manual' ? `, ${it.extrato.account}` : ''}. Se for o mesmo, a Gaveta só marca e não lança de novo.`),
+      it.extrato && h('p', { class: 'nota' }, `${it.extrato.origem && it.extrato.origem !== 'extrato' ? 'Parece que já foi lançado' : 'Parece que já veio no extrato'}: "${it.extrato.desc}", ${sinal(it.extrato.amount)} em ${dia(it.extrato.date)}${it.extrato.account && it.extrato.account !== 'Manual' ? `, ${it.extrato.account}` : ''}. Se for o mesmo, a Gaveta só marca e não lança de novo.`),
       h('div', { class: 'linha rec-acoes' }, it.extrato
         ? [h('button', { class: 'bt', onclick: () => lancarItens(app, [it]) }, 'É o mesmo, não lançar'), h('button', { class: 'bt txt', onclick: () => lancarItens(app, [it], true) }, 'Lançar mesmo assim')]
         : h('button', { class: 'bt', 'aria-label': `Lançar ${it.desc} de ${dia(it.date)}`, onclick: () => lancarItens(app, [it]) }, 'Lançar'),

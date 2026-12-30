@@ -23,3 +23,5 @@
 .anuais-hist li{padding:2px 0;border-bottom:1px solid var(--linha);gap:14px}
 .anuais-hist li:last-child{border-bottom:0}
 .anuais-hist .bt{min-height:36px}
+.caixinha-saldo{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 12px;border-radius:8px;background:var(--claro)}
+.caixinha-saldo strong{font-size:20px}

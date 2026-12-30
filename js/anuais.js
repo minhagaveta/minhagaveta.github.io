@@ -1,8 +1,10 @@
 // Telas de: despesas do ano (as contas que não vêm todo mês). Calendário, quanto guardar por mês e o que já está guardado.
 import { h, brl, brl0, dia, plural, toast, campo, janela, confirmar, vibra, tabela } from './ui.js';
+import { uid } from './state.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as A from './anuais-calc.js';
+import * as D from './duplicados-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -60,8 +62,56 @@ function pagar(app, x, o) {
   } });
 }
 
+/* ---------- Caixinha: o dinheiro guardado de cada despesa ---------- */
+const ARTIGO = { ipva: 'do', licenciamento: 'do', 'seguro-carro': 'do', iptu: 'do', matricula: 'da', material: 'do', uniforme: 'do', 'seguro-casa': 'do', anuidade: 'da', assinaturas: 'das', revisao: 'da', natal: 'dos', 'maes-pais': 'do', aniversarios: 'dos', ferias: 'das', 'ir-contador': 'da', dedetizacao: 'da', 'ar-condicionado': 'da', 'plano-saude': 'do', conselho: 'do' };
+/** "Caixinha do IPVA"; numa despesa criada do zero, "Caixinha: Viagem da família" (sem adivinhar o artigo). */
+export const nomeCaixinha = x => ARTIGO[x.modelo] && x.name === A.modelo(x.modelo)?.nome ? `Caixinha ${ARTIGO[x.modelo]} ${x.name}` : `Caixinha: ${x.name}`;
+/** Lista dos lançamentos do mês que parecem ser este pagamento, para não lançar duas vezes. */
+function iguais(app, x, date, value, desc) {
+  let out = []; try { out = A.lancamentosIguais(app.state.tx, x, date, value); } catch {}
+  // A barreira única de duplicados (módulo duplicados), quando existir: soma o que ela achar, sem repetir.
+  if (typeof D.procuraParecidos === 'function') try {
+    for (const p of D.procuraParecidos(app.state, { date, amount: -value, desc: desc || x.name, account: 'Manual', manual: true }))
+      if (!out.some(a => a.t.id === p.tx.id)) out.push({ t: p.tx, igual: p.nivel === 'certo' || p.tx.amount === -value, nome: false });
+  } catch {}
+  return out.slice(0, 4);
+}
+/** Pagar com a caixinha: lança a saída no mês, tira o valor da caixinha e marca como paga a conta a vencer ligada. */
+function pagarComCaixinha(app, x, o) {
+  const s = app.state, tem = A.guardado(x), hj = hoje(), venc = A.dataVenc(x, o.ym), conta = A.contaLigada(s, x, o.ym);
+  const valor = dinheiro('v', o.value, { required: true }), data = h('input', { type: 'date', name: 'd', required: true, value: venc < hj ? venc : hj });
+  const desc = h('input', { name: 'desc', required: true, maxlength: 120, value: A.descPagamento(x, o) });
+  const centro = h('select', { name: 'c', value: s.centers.some(c => c.id === x.cat) ? x.cat : 'outros' }, s.centers.map(c => h('option', { value: c.id }, c.name)));
+  const conta3 = h('dl', { class: 'trio' }), dup = h('div', { class: 'pilha j', 'aria-live': 'polite' }), passos = h('ol', { class: 'passos-num' });
+  const atualiza = () => {
+    let v = 0; try { v = lerValor(valor.value, 'Valor'); } catch {}
+    const usa = Math.min(tem, v), falta = v - usa, ach = /^\d{4}-\d{2}-\d{2}$/.test(data.value) && v ? iguais(app, x, data.value, v, desc.value) : [];
+    conta3.replaceChildren(...[['Na caixinha', brl(tem)], ['Valor a pagar', brl(v)], ['Fica na caixinha', brl(tem - usa)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))));
+    dup.replaceChildren(...(ach.length ? [h('p', { class: 'nota aviso' }, `Parece que este pagamento já está nos lançamentos de ${mesTxt(data.value.slice(0, 7))}. Lançar de novo duplicaria a saída.`),
+      h('div', { class: 'opcoes' }, ach.map((a, i) => h('label', null, h('input', { type: 'radio', name: 'ja', value: a.t.id, checked: i === 0 && a.igual }), h('span', null, h('strong', null, `Usar o que já existe: ${dia(a.t.date)} ${a.t.desc}`), h('br'), h('small', { class: 'mudo' }, `${brl(-a.t.amount)}. Só tira da caixinha, sem criar outro lançamento.`)))),
+        h('label', null, h('input', { type: 'radio', name: 'ja', value: '', checked: !ach[0].igual }), h('span', null, h('strong', null, 'Criar um lançamento novo mesmo assim'), h('br'), h('small', { class: 'mudo' }, 'Use se for outro pagamento.'))))] : []));
+    passos.replaceChildren(h('li', null, `Entra um lançamento de saída de ${brl(v)} em ${/^\d{4}-\d{2}-\d{2}$/.test(data.value) ? dia(data.value) : 'data a escolher'}, em ${centro.selectedOptions[0]?.textContent || 'Outros'}. Se ele já existe, nada é lançado de novo.`),
+      h('li', null, usa ? `${brl(usa)} saem da caixinha.` : 'A caixinha está vazia: nada sai dela.', falta > 0 && usa ? ` Os ${brl(falta)} restantes saem do orçamento do mês.` : ''),
+      h('li', null, conta ? `A conta a vencer de ${dia(conta.date)} fica paga.` : `O vencimento de ${mesTxt(o.ym)} fica marcado como pago.`));
+  };
+  for (const el of [valor, data, centro]) el.addEventListener('input', atualiza);
+  desc.addEventListener('change', atualiza);
+  atualiza();
+  return janela(`Pagar com a caixinha: ${x.name}`, h('div', { class: 'pilha' },
+    h('p', { class: 'mudo' }, `Vencimento: ${vencTxt(o)}, ${brl(o.value)}. Confira o valor e a data em que você pagou.`), conta3,
+    h('div', { class: 'grade' }, campo('Valor pago', valor), campo('Data do pagamento', data)),
+    campo('Descrição do lançamento', desc), campo('Centro de custo', centro), dup,
+    h('div', { class: 'pilha j' }, h('strong', null, 'Ao confirmar'), passos)),
+  { ok: 'Pagar com a caixinha', onOk: f => {
+    const v = lerValor(f.get('v'), 'Valor'), d = f.get('d'); if (!v) throw new Error('Informe o valor pago.');
+    const r = A.pagaComCaixinha(s, x, o, { value: v, date: d, desc: f.get('desc'), cat: f.get('c'), jaLancado: f.get('ja') || '', novoId: uid });
+    app.salvar(); vibra();
+    toast(`${x.name} pago com a caixinha${r.usa ? `: ${brl(r.usa)} saíram dela` : ''}${r.tx ? ' e o lançamento entrou no mês' : ''}.`, false, { rotulo: 'Desfazer', fn: () => { A.desfazPagamento(s, x, r, o.ym); app.salvar(); toast('Desfeito: o lançamento saiu e o valor voltou para a caixinha.'); } });
+  } });
+}
+
 /* ---------- Conta a vencer ---------- */
-const contaLigada = (app, x, ym) => { const c = x.contas.find(c => c.ref === ym); return c && app.state.bills.find(b => b.id === c.id); };
+const contaLigada = (app, x, ym) => A.contaLigada(app.state, x, ym);
 function criarConta(app, x, p) {
   const s = app.state, ops = p.passos.slice(0, 12);
   if (!ops.length) return toast('Nenhum vencimento em aberto nos próximos 12 meses.');
@@ -135,7 +185,8 @@ function resumo(app, R) {
   return folha(null,
     h('p', { class: 'frase' }, R.porMes ? `Guarde ${brl0(R.porMes)} por mês para as despesas do ano.` : R.agora ? 'Há despesa vencendo este mês sem dinheiro guardado.' : 'As despesas dos próximos meses já estão cobertas pelo que você guardou.'),
     R.agora > 0 && h('p', { class: 'nota aviso' }, `${brl(R.agora)} vencem ainda este mês e não estão guardados. Esse valor precisa sair do orçamento deste mês.`),
-    trio([['Total no ano', brl(R.anual)], ['Já guardado', brl(R.guardado)], ['Ritmo tranquilo', `${brl(R.tranquilo)} por mês`]]),
+    h('p', { class: 'mudo' }, 'Cada despesa tem a sua ', termo('caixinha', 'caixinha'), ': você guarda um pouco por mês e, quando a conta chega, toca em Pagar com a caixinha. O app lança a saída no mês, tira o valor da caixinha e marca a conta como paga. O valor por mês já entra no Planejamento do mês.'),
+    trio([['Total no ano', brl(R.anual)], ['Nas caixinhas', brl(R.guardado)], ['Ritmo tranquilo', `${brl(R.tranquilo)} por mês`]]),
     R.porMes > R.tranquilo && h('p', { class: 'mudo' }, `O valor de agora está acima do ritmo tranquilo porque alguns vencimentos estão perto e ainda falta guardar. Quando todas as despesas estiverem em dia, basta guardar o total do ano dividido por 12: ${brl(R.tranquilo)} por mês.`),
     h('details', null, h('summary', null, 'Como o app calcula'), h('div', { class: 'pilha j' },
       h('p', null, 'Cada despesa é uma pequena ', termo('meta-financeira', 'meta financeira'), ': um valor com data. O app pega o que falta guardar para cada vencimento e divide pelos meses que sobram até lá. O total por mês é a soma de todas.'),
@@ -159,6 +210,7 @@ function cartao(app, x, p) {
   const conta = o && contaLigada(app, x, o.ym), centro = nomeCentro(s, x.cat);
   return h('li', { class: 'anuais-item', id: 'anual-' + x.id },
     h('div', { class: 'linha' }, h('h3', null, x.name), chip),
+    h('div', { class: 'caixinha-saldo' }, h('span', { class: 'mudo peq' }, nomeCaixinha(x)), h('strong', { class: 'num' }, brl(p.tem)), h('span', { class: 'mudo peq' }, p.tem ? 'guardados' : 'ainda vazia')),
     h('p', { class: 'mudo' }, comoVem(x), centro && ` Centro: ${centro}.`),
     o && [barra(p.pct, p.tem >= p.alvo ? 'ok' : ''),
       h('p', null, `Guardado ${brl(p.tem)} de ${brl(p.alvo)}${p.ciclo.length > 1 ? ` (as ${p.ciclo.length} parcelas que faltam)` : ''}.`, falta ? ` Faltam ${brl(falta)}.` : ''),
@@ -169,7 +221,8 @@ function cartao(app, x, p) {
     h('div', { class: 'linha' },
       o && h('button', { class: 'bt pri', onclick: () => movimento(app, x) }, 'Guardar'),
       p.tem > 0 && h('button', { class: 'bt', onclick: () => movimento(app, x, true) }, 'Retirar'),
-      o && h('button', { class: 'bt', onclick: () => pagar(app, x, o) }, `Paguei ${mesCurto(o.ym)}`),
+      o && h('button', { class: 'bt' + (p.tem > 0 && (p.agora > 0 || A.mesesEntre(mesAtual(), o.ym) <= 0) ? ' pri' : ''), onclick: () => pagarComCaixinha(app, x, o) }, 'Pagar com a caixinha'),
+      o && h('button', { class: 'bt', title: 'Marca como pago sem criar lançamento, para quando o pagamento já veio pelo extrato', onclick: () => pagar(app, x, o) }, `Paguei ${mesCurto(o.ym)}`),
       o && h('button', { class: 'bt', onclick: () => criarConta(app, x, p) }, 'Criar conta a vencer'),
       h('button', { class: 'bt txt', 'aria-label': `Editar ${x.name}`, onclick: () => editar(app, x) }, 'Editar'),
       h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.name}`, onclick: async () => {
@@ -199,15 +252,25 @@ const decimoTerceiro = () => folha('O 13º salário ajuda',
   h('p', null, 'Se for usar o 13º para essas despesas, registre com o botão Guardar em cada uma o quanto vai separar. Assim o calendário mostra o que ainda falta.'),
   h('p', { class: 'mudo' }, 'Despesas do ano não são emergência: você sabe que vão chegar. Guardar para elas à parte evita gastar a ', termo('reserva-emergencia', 'reserva de emergência'), ', que deve ficar para os imprevistos de verdade.'));
 
+/** Caixinha, reserva ou cofrinho? A diferença em poucas palavras. */
+export const diferencaGuardados = () => h('dl', { class: 'diferenca' },
+  h('div', null, h('dt', null, termo('reserva-emergencia', 'Reserva de emergência')), h('dd', null, 'Para o que ninguém espera: perder a renda, um problema de saúde, o carro quebrar. Fica parada, pronta para o dia ruim.')),
+  h('div', null, h('dt', null, termo('caixinha', 'Caixinhas')), h('dd', null, 'Para contas certas que não vêm todo mês, como IPVA, IPTU e matrícula. Você sabe o valor e a data; guarda um pouco por mês e paga com ela.')),
+  h('div', null, h('dt', null, termo('meta-financeira', 'Cofrinhos')), h('dd', null, 'Para sonhos com data: a viagem, o celular novo, a festa. Você escolhe o valor e o prazo, e o app mostra quanto guardar.')),
+  h('div', null, h('dt', null, termo('renda-variavel', 'Longo prazo')), h('dd', null, 'Para daqui a anos: investimentos que crescem com o tempo, como ações e fundos imobiliários. Não serve para pagar contas do mês.')));
+const qualDiferenca = app => h('details', null, h('summary', null, 'Caixinha, reserva ou cofrinho: qual a diferença?'), h('div', { class: 'pilha j' }, diferencaGuardados(),
+  h('p', { class: 'linha mudo peq' }, h('span', null, 'Veja tudo o que você guarda num lugar só em Reserva e metas.'), h('button', { class: 'bt txt', onclick: () => app.ir('metas') }, 'Abrir Reserva e metas'))));
+
 function tela(app, t) {
   const s = app.state, a = st(app), novo = h('button', { class: 'bt pri', onclick: () => editar(app) }, 'Nova despesa');
   const intro = h('p', { class: 'mudo' }, 'São as contas que não vêm todo mês, mas chegam todo ano: IPVA, IPTU, matrícula, seguro, presentes. Quando chegam juntas, apertam o mês. Dividindo o valor pelos meses que faltam, você guarda um pouco por mês e paga sem susto.');
   if (!a.list.length) return [cab(t, novo), h('div', { class: 'pilha' },
-    folha(null, h('p', { class: 'frase' }, 'Monte o calendário das despesas do ano.'), intro, modelos(app), h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => editar(app) }, 'Criar uma despesa do zero'))),
+    folha(null, h('p', { class: 'frase' }, 'Monte o calendário das despesas do ano.'), intro, h('p', { class: 'mudo' }, 'Cada despesa ganha uma ', termo('caixinha', 'caixinha'), ': o dinheiro que você separa aos poucos para pagá-la quando chegar.'), modelos(app), h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => editar(app) }, 'Criar uma despesa do zero'))),
     achados(app), decimoTerceiro())];
+  const alvo = app.params.guardar; if (alvo) { app.params = {}; const x = a.list.find(x => x.id === alvo); if (x) setTimeout(() => movimento(app, x), 0); }
   const R = A.resumo(a.list, mesAtual(), a.incluiMes), ordem = [...R.itens].sort((p, q) => (p.p.proxima?.ym || '9999').localeCompare(q.p.proxima?.ym || '9999') || q.p.porMes - p.p.porMes);
   return [cab(t, novo), h('div', { class: 'pilha' },
-    resumo(app, R), calendarioFolha(app),
+    resumo(app, R), qualDiferenca(app), calendarioFolha(app),
     folha(`Suas despesas (${a.list.length})`, h('ul', { class: 'anuais-lista' }, ordem.map(({ x, p }) => cartao(app, x, p)))),
     achados(app),
     a.list.length < A.MAX_ITENS && folha('Incluir mais', intro, modelos(app) || h('p', { class: 'mudo' }, 'Você já usou todos os modelos. Use Nova despesa para incluir outras.')),

@@ -19,6 +19,7 @@ const S = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : '';
 const D = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
 const I = v => Number.isSafeInteger(v) ? v : 0;
 const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+const HORA = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), ORIGENS_TX = ['extrato', 'manual', 'voz', 'colar', 'auto'];
 
 /** Aceita qualquer objeto (inclusive cópia restaurada) e devolve um estado íntegro. */
 export function normalizeState(o) {
@@ -28,7 +29,8 @@ export function normalizeState(o) {
   if (!s.centers.some(c => c.id === 'outros')) s.centers.push({ id: 'outros', name: 'Outros' });
   const ok = new Set([...s.centers, ...SPECIAL].map(c => c.id)), cat = c => ok.has(c) ? c : 'outros';
   s.demo = o.demo === true;
-  s.tx = L(o.tx).map(t => ({ id: S(t.id, 60) || uid(), date: D(t.date), desc: S(t.desc), amount: I(t.amount), cat: cat(t.cat), account: S(t.account, 80), fitid: S(t.fitid, 120), importId: S(t.importId, 60), review: t.review === true, manual: t.manual === true, ...(t.demo === true && { demo: true }) })).filter(t => t.date && t.amount);
+  // time: hora da compra 'HH:MM' (opcional; extratos e faturas costumam ter só a data). src: de onde veio (extrato, manual, voz, colar, auto).
+  s.tx = L(o.tx).map(t => ({ id: S(t.id, 60) || uid(), date: D(t.date), ...(HORA(t.time) && { time: t.time }), desc: S(t.desc), amount: I(t.amount), cat: cat(t.cat), account: S(t.account, 80), fitid: S(t.fitid, 120), importId: S(t.importId, 60), review: t.review === true, manual: t.manual === true, ...(ORIGENS_TX.includes(t.src) && { src: t.src }), ...(t.demo === true && { demo: true }) })).filter(t => t.date && t.amount);
   s.rules = L(o.rules).map(r => ({ key: S(r.key, 80), dir: r.dir === 'in' ? 'in' : 'out', cat: cat(r.cat) })).filter(r => r.key.length >= 3);
   s.accounts = L(o.accounts).map(a => ({ name: S(a.name, 80), type: a.type === 'cartao' ? 'cartao' : 'conta', ext: S(a.ext, 120), ...(a.demo === true && { demo: true }) })).filter(a => a.name);
   s.imports = L(o.imports).map(i => ({ id: S(i.id, 60), file: S(i.file, 160), at: S(i.at, 40), kind: i.kind === 'carteira' ? 'carteira' : 'extrato', account: S(i.account, 80), count: I(i.count), balance: Number.isSafeInteger(i.balance) ? i.balance : null, balanceDate: D(i.balanceDate), ...(i.demo === true && { demo: true }) }));

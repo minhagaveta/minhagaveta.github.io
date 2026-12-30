@@ -8,6 +8,7 @@ import { PLANEJAR } from './planejar.js';
 import { DIA, atalhos, avisosContas } from './dia.js';
 import { EXTRAS, avisosExtras, blocosVisao } from './extras.js';
 import { termo } from './glossario.js';
+import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -74,21 +75,32 @@ function lancamentos(app, t) {
   const corpo = h('div'); let busca = app.params.busca || '';
   const desenha = () => {
     const q = plain(busca), todos = app.periodo === 'todos', passa = x => (!app.filtro || (app.filtro === '?' ? x.review : x.cat === app.filtro)) && (!q || plain(x.desc + ' ' + x.account).includes(q));
-    const l = s.tx.filter(x => (todos || x.date.startsWith(app.mes)) && passa(x)).sort((a, b) => b.date.localeCompare(a.date)), fora = todos || l.length ? 0 : s.tx.filter(passa).length;
+    const l = s.tx.filter(x => (todos || x.date.startsWith(app.mes)) && passa(x)).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')), fora = todos || l.length ? 0 : s.tx.filter(passa).length;
     corpo.replaceChildren(l.length ? h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, `${plural(l.length, 'lançamento', 'lançamentos')}, saldo de ${brl(l.reduce((a, x) => a + x.amount, 0))}`), h('div', { class: 'rola' }, h('table', { class: 'empilha' }, h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Descrição'), h('th', null, 'Centro de custo'), h('th', { class: 'num' }, 'Valor'), h('th', null, h('span', { class: 'vh' }, 'Ações')))),
-      h('tbody', null, l.slice(0, 600).map(x => linhaTx(app, x, h('tr', { class: x.review && 'rev' }, h('td', null, dia(x.date)), h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, x.account))), h('td', null, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))), h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir'))))))), l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))) : h('div', { class: 'linha' }, h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês.'), fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`)));
+      h('tbody', null, l.slice(0, 600).map(x => linhaTx(app, x, h('tr', { class: x.review && 'rev' }, h('td', null, dia(x.date), x.time && h('small', { class: 'hora', 'aria-label': `às ${x.time}` }, x.time)), h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, x.account))), h('td', null, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))), h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir'))))))), l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))) : h('div', { class: 'linha' }, h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês.'), fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`)));
   };
   const per = escolha({ mes: 'Mês escolhido', todos: 'Todos os meses' }, app.periodo === 'todos' ? 'todos' : 'mes', { id: 'periodo', onchange: e => { app.periodo = e.target.value; desenha(); } });
   desenha();
-  return [cab(t, seletorMes(app), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento')), demoAviso(app), folha(null, h('div', { class: 'grade' },
+  return [cab(t, seletorMes(app), Dup.botaoRevisar(app), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento')), demoAviso(app), folha(null, h('div', { class: 'grade' },
     campo('Período', per), campo('Mostrar', h('select', { id: 'filtro', onchange: e => { app.filtro = e.target.value; desenha(); } }, h('option', { value: '' }, 'Tudo'), h('option', { value: '?', selected: app.filtro === '?' }, 'Para revisar'), opcoes(s, app.filtro))), campo('Buscar', h('input', { id: 'busca', type: 'search', value: busca, placeholder: 'Descrição ou conta', oninput: e => { busca = e.target.value; desenha(); } }))), corpo)].filter(Boolean);
 }
-export const novoTx = (app, dir = 'out') => janela(dir === 'in' ? 'Incluir entrada' : 'Incluir lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', h('input', { type: 'date', name: 'date', required: true, value: hoje() })), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200 })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', placeholder: '0,00' })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(app.state, dir === 'in' ? RECEITA : 'outros'))))), { ok: 'Incluir', onOk: f => {
-  const v = parseMoney(f.get('v')); if (!(v > 0)) throw new Error('Informe um valor maior que zero, como 45,90.');
-  let cat = f.get('cat'); if (f.get('dir') === 'in' && cat === 'outros') cat = RECEITA;
-  const st = app.state, x = { id: uid(), date: f.get('date'), desc: f.get('desc').trim(), amount: f.get('dir') === 'in' ? v : -v, cat, account: 'Manual', fitid: '', importId: '', review: false, manual: true }; st.tx.push(x); app.mes = f.get('date').slice(0, 7); app.salvar(); vibra();
-  toast(`Incluído: ${x.desc}, ${brl(x.amount)}.`, false, { rotulo: 'Desfazer', fn: () => { if (!mesmo(app, st)) return toast('Não deu para desfazer: você trocou de finanças.', true); st.tx = st.tx.filter(y => y !== x); app.salvar(); toast('Lançamento retirado.'); } });
-} });
+/** Campo de hora que acompanha a data: hora atual quando a data é hoje, vazio para outros dias (até a pessoa escolher). */
+function campoHora(data, inicial) {
+  const hj = hoje(); let auto = inicial === undefined ? (data.value === hj ? DC.horaAgora() : '') : inicial;
+  const hora = h('input', { type: 'time', name: 'time', value: auto, oninput: () => { auto = null; } });
+  data.addEventListener('change', () => { if (auto === null) return; auto = data.value === hj ? DC.horaAgora() : ''; hora.value = auto; });
+  return hora;
+}
+const dicaHora = 'A hora ajuda a não duplicar quando o extrato chegar. Se não lembrar, deixe em branco.';
+export const novoTx = (app, dir = 'out') => {
+  const data = h('input', { type: 'date', name: 'date', required: true, value: hoje() }), hora = campoHora(data);
+  return janela(dir === 'in' ? 'Incluir entrada' : 'Incluir lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', data), campo('Hora', hora, dicaHora), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200 })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', placeholder: '0,00' })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(app.state, dir === 'in' ? RECEITA : 'outros'))))), { ok: 'Incluir', onOk: async f => {
+    const v = parseMoney(f.get('v')); if (!(v > 0)) throw new Error('Informe um valor maior que zero, como 45,90.');
+    let cat = f.get('cat'); if (f.get('dir') === 'in' && cat === 'outros') cat = RECEITA;
+    const time = DC.horaValida(f.get('time')), x = { id: uid(), date: f.get('date'), ...(time && { time }), desc: f.get('desc').trim(), amount: f.get('dir') === 'in' ? v : -v, cat, account: 'Manual', fitid: '', importId: '', review: false, manual: true, src: 'manual' };
+    Dup.gravarConferidos(app, await Dup.conferirNovos(app, [x]));
+  } });
+};
 const mesmo = (app, st) => { try { return app.state === st; } catch { return false; } };
 /** Exclui na hora e oferece Desfazer no aviso, no lugar da janela de confirmação. */
 export function excluirTx(app, x) {
@@ -105,11 +117,12 @@ function linhaTx(app, x, tr) {
 export function editarTx(app, x) {
   const st = app.state, dir = x.amount > 0 ? 'in' : 'out';
   const excluir = h('button', { type: 'button', class: 'bt txt perigo', onclick: e => { e.target.closest('dialog').close(); excluirTx(app, x); } }, 'Excluir lançamento');
-  return janela('Editar lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', h('input', { type: 'date', name: 'date', required: true, value: x.date })), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200, value: x.desc })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', value: (Math.abs(x.amount) / 100).toFixed(2).replace('.', ',') })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(st, x.cat)))), x.account && x.account !== 'Manual' && h('p', { class: 'mudo peq' }, `Veio de ${x.account}.`), h('div', null, excluir)), { onOk: f => {
+  return janela('Editar lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', h('input', { type: 'date', name: 'date', required: true, value: x.date })), campo('Hora', h('input', { type: 'time', name: 'time', value: x.time || '' }), 'Opcional.'), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200, value: x.desc })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', value: (Math.abs(x.amount) / 100).toFixed(2).replace('.', ',') })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(st, x.cat)))), h('p', { class: 'mudo peq' }, `${DC.ORIGENS[DC.origem(x)]}${x.account && x.account !== 'Manual' ? `, ${x.account}` : ''}.`), h('div', null, excluir)), { onOk: f => {
     const v = parseMoney(f.get('v')); if (!(v > 0)) throw new Error('Informe um valor maior que zero, como 45,90.');
     if (!mesmo(app, st) || !st.tx.includes(x)) throw new Error('Este lançamento não existe mais. Feche e abra de novo.');
     const cat = f.get('cat'), mudouCat = cat !== x.cat;
     Object.assign(x, { date: f.get('date'), desc: f.get('desc').trim(), amount: f.get('dir') === 'in' ? v : -v, review: false });
+    const time = DC.horaValida(f.get('time')); if (time) x.time = time; else delete x.time;
     const n = mudouCat ? F.recategorize(st, x.id, cat) : 0; app.mes = x.date.slice(0, 7); app.salvar(); vibra();
     toast(n ? `Salvo, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}.` : 'Lançamento salvo.');
   } });
@@ -148,23 +161,50 @@ function mapear(app, r) {
 
 function revisarExtrato(app, r) {
   const s = app.state, conhecida = r.ext && s.accounts.find(a => a.ext === r.ext)?.name; let conta = conhecida || r.account || 'Conta principal', tipo = r.type;
-  const editados = new Map(), escolhidos = new Map(), res = h('div', { class: 'pilha j' }), corpo = h('tbody'), bt = h('button', { class: 'bt pri', id: 'confirma' }); let rows = [];
-  const calc = () => { rows = F.markDuplicates(s, conta, r.tx).map((x, i) => ({ ...x, i, ...F.classify(x.desc, x.amount, s.rules), ...(editados.has(i) && { cat: editados.get(i), review: false }) })); };
+  const editados = new Map(), escolhidos = new Map(), respostas = new Map(), ids = r.tx.map(() => uid()), res = h('div', { class: 'pilha j' }), corpo = h('tbody'), bt = h('button', { class: 'bt pri', id: 'confirma' }); let rows = [];
+  const calc = () => {
+    rows = F.markDuplicates(s, conta, r.tx).map((x, i) => ({ ...x, i, id: ids[i], ...F.classify(x.desc, x.amount, s.rules), ...(editados.has(i) && { cat: editados.get(i), review: false }) }));
+    F.parecidosNaImportacao(s, conta, rows).forEach((p, k) => { rows[k].par = p; });
+  };
   const usa = x => escolhidos.get(x.i) ?? !x.dup;
+  const pendentes = () => rows.filter(x => usa(x) && x.par && !respostas.has(x.i));
   const total = () => {
     const u = rows.filter(usa), dup = rows.filter(x => x.dup).length, rev = u.filter(x => x.review).length, ck = F.checkBalance(s, conta, rows.map(x => ({ ...x, dup: !usa(x) })), r.balance ?? null, r.balanceDate);
+    const qs = u.filter(x => x.par), falta = pendentes().length, entra = u.filter(x => respostas.get(x.i) !== 'existente').length;
     res.replaceChildren(...[h('dl', { class: 'trio' }, [['Entradas', brl(u.filter(x => x.amount > 0).reduce((a, x) => a + x.amount, 0))], ['Saídas', brl(-u.filter(x => x.amount < 0).reduce((a, x) => a + x.amount, 0))], ['Período', r.tx.length ? `${dia(r.tx.reduce((a, x) => x.date < a ? x.date : a, '9'))} a ${dia(r.tx.reduce((a, x) => x.date > a ? x.date : a, ''))}` : 'vazio']].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      dup > 0 && h('p', { class: 'nota' }, `${plural(dup, 'lançamento já importado foi desmarcado', 'lançamentos já importados foram desmarcados')}.`), rev > 0 && h('p', { class: 'nota aviso' }, `${plural(rev, 'lançamento não foi reconhecido', 'lançamentos não foram reconhecidos')}. Você pode corrigir agora ou depois.`),
+      dup > 0 && h('p', { class: 'nota' }, `${plural(dup, 'lançamento já importado foi desmarcado', 'lançamentos já importados foram desmarcados')}.`),
+      qs.length > 0 && h('div', { class: 'nota aviso pilha j' }, h('p', { style: { margin: 0 } }, `${plural(qs.length, 'lançamento deste arquivo parece', 'lançamentos deste arquivo parecem')} já ter sido lançado na mão, falando, colado ou pelo lançamento automático. Para cada um, diga se é o mesmo gasto (fica um só) ou outro gasto. ${falta ? `Faltam ${plural(falta, 'resposta', 'respostas')}.` : 'Tudo respondido.'}`),
+        falta > 0 && h('div', null, h('button', { type: 'button', class: 'bt', id: 'dup-todos', onclick: () => { for (const x of pendentes()) respostas.set(x.i, 'novo'); desenha(); } }, falta === 1 ? 'É o mesmo: ficar com o do extrato' : 'Para todos: é o mesmo, ficar com o do extrato'))),
+      rev > 0 && h('p', { class: 'nota aviso' }, `${plural(rev, 'lançamento não foi reconhecido', 'lançamentos não foram reconhecidos')}. Você pode corrigir agora ou depois.`),
       r.bad > 0 && h('p', { class: 'nota aviso' }, `${plural(r.bad, 'linha sem data ou valor válido foi ignorada', 'linhas sem data ou valor válido foram ignoradas')}.`),
       r.runningOk === true && h('p', { class: 'nota' }, 'Saldo conferido: cada linha do arquivo bate com a anterior.'), r.runningOk === false && h('p', { class: 'nota aviso' }, 'A coluna de saldo não acompanha os lançamentos. Pode faltar alguma linha no arquivo.'),
       ck && (ck.diff === 0 ? h('p', { class: 'nota' }, 'Saldo conferido com a importação anterior.') : h('p', { class: 'nota aviso' }, `Diferença de ${brl(ck.diff)} em relação à importação anterior. Pode faltar um período entre os dois arquivos.`))].filter(Boolean));
-    bt.textContent = u.length ? `Importar ${plural(u.length, 'lançamento', 'lançamentos')}` : 'Nada para importar'; bt.disabled = !u.length;
+    bt.textContent = falta ? `Responda ${plural(falta, 'pergunta', 'perguntas')} sobre repetidos` : entra ? `Importar ${plural(entra, 'lançamento', 'lançamentos')}` : u.length ? 'Confirmar' : 'Nada para importar'; bt.disabled = !u.length || falta > 0;
   };
-  const desenha = () => { calc(); corpo.replaceChildren(...rows.map(x => h('tr', { class: x.dup ? 'dup' : x.review ? 'rev' : null }, h('td', null, h('input', { type: 'checkbox', checked: usa(x), 'aria-label': `Importar ${x.desc}`, onchange: e => { escolhidos.set(x.i, e.target.checked); total(); } })), h('td', { class: 'desc' }, x.desc, h('small', null, dia(x.date), x.dup && ', já importado')), h('td', { class: 'num ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'larga' }, h('select', { 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { editados.set(x.i, e.target.value); x.cat = e.target.value; x.review = false; e.target.closest('tr').className = ''; total(); } }, opcoes(s, x.cat)))))); total(); };
+  // Pergunta embaixo da linha que parece o mesmo que algo lançado na mão.
+  const pergunta = x => {
+    const ex = x.par.tx, resp = respostas.get(x.i) || '';
+    const sel = h('select', { class: 'dup-sel', 'aria-label': `É o mesmo que ${ex.desc}?`, id: 'dup-q-' + x.i, value: resp, onchange: e => { if (e.target.value) respostas.set(x.i, e.target.value); else respostas.delete(x.i); e.target.closest('.dup-q').classList.toggle('respondida', !!e.target.value); total(); } },
+      h('option', { value: '' }, 'Escolha o que fazer…'), h('option', { value: 'novo' }, 'É o mesmo: ficar com o do extrato (recomendado)'), h('option', { value: 'existente' }, 'É o mesmo: ficar com o que já estava'), h('option', { value: 'ambos' }, 'São diferentes: importar e manter os dois'));
+    return h('tr', { class: 'dup-linha' }, h('td', { colspan: 4 }, h('div', { class: 'dup-q' + (resp ? ' respondida' : '') },
+      h('p', null, h('strong', null, `${DC.NIVEIS[x.par.nivel]}: `), `"${ex.desc}", ${DC.ORIGENS[DC.origem(ex)].toLowerCase()}, ${Dup.quando(ex)}, ${brl(ex.amount)}, ${Dup.conta(ex)}.`),
+      h('p', { class: 'mudo peq' }, Dup.motivosFrase(x.par.motivos), ' Se for o mesmo e ficar o do extrato, a hora e o centro de custo que você escolheu passam para ele.'), sel)));
+  };
+  const desenha = () => { calc(); corpo.replaceChildren(...rows.flatMap(x => [h('tr', { class: x.dup ? 'dup' : x.review ? 'rev' : null }, h('td', null, h('input', { type: 'checkbox', checked: usa(x), 'aria-label': `Importar ${x.desc}`, onchange: e => { escolhidos.set(x.i, e.target.checked); desenha(); } })), h('td', { class: 'desc' }, x.desc, h('small', null, dia(x.date), x.time && ` às ${x.time}`, x.dup && ', já importado')), h('td', { class: 'num ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'larga' }, h('select', { 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { editados.set(x.i, e.target.value); x.cat = e.target.value; x.review = false; e.target.closest('tr').className = ''; total(); } }, opcoes(s, x.cat)))), usa(x) && x.par && pergunta(x)].filter(Boolean))); total(); };
   bt.addEventListener('click', () => {
-    const u = rows.filter(usa); F.commitStatement(s, { ...r, account: conta, type: tipo }, u, r.file);
-    const novos = s.tx.slice(-u.length); u.forEach((x, k) => { if (editados.has(x.i)) F.recategorize(s, novos[k].id, editados.get(x.i)); });
-    app.mes = u.reduce((a, x) => x.date > a ? x.date : a, '').slice(0, 7); fila.shift(); app.salvar(); toast(`${plural(u.length, 'lançamento importado', 'lançamentos importados')}.`); if (!fila.length) app.ir('visao');
+    if (pendentes().length) return;
+    const u = rows.filter(usa), imp = u.filter(x => respostas.get(x.i) !== 'existente');
+    F.commitStatement(s, { ...r, account: conta, type: tipo }, imp, r.file);
+    for (const x of imp) if (editados.has(x.i)) F.recategorize(s, x.id, editados.get(x.i));
+    let n = 0;
+    for (const x of u) {
+      const resp = x.par && respostas.get(x.i), ex = resp && s.tx.find(t => t.id === x.par.tx.id); if (!ex) continue;
+      if (resp === 'ambos') DC.marcaDiferentes(s, x.id, ex.id);
+      else if (resp === 'novo') { const novo = s.tx.find(t => t.id === x.id); if (novo) { DC.mantemUm(s, novo, ex); n++; } }
+      else { DC.mantemUm(s, ex, { id: x.id, date: x.date, ...(x.time && { time: x.time }), desc: x.desc, amount: x.amount, cat: x.cat, account: conta, fitid: x.fitid || '', importId: '', review: x.review, manual: false, src: 'extrato' }); n++; }
+    }
+    app.mes = u.reduce((a, x) => x.date > a ? x.date : a, '').slice(0, 7); fila.shift(); app.salvar();
+    toast(`${plural(imp.length, 'lançamento importado', 'lançamentos importados')}.${n ? ` ${plural(n, 'repetido resolvido', 'repetidos resolvidos')}: ficou um de cada. O que saiu está em Revisar duplicados, em Apagados recentemente.` : ''}`); if (!fila.length) app.ir('visao');
   });
   desenha();
   return h('div', { class: 'pilha' }, folha(`Revise antes de importar: ${r.file}`, h('div', { class: 'grade' }, campo('Nome da conta', h('input', { value: conta, maxlength: 60, list: 'contas', onchange: e => { conta = e.target.value.trim() || 'Conta principal'; escolhidos.clear(); desenha(); } }), 'Use sempre o mesmo nome para o app reconhecer repetidos'), campo('Tipo', escolha({ conta: 'Conta', cartao: 'Cartão de crédito' }, tipo, { onchange: e => { tipo = e.target.value; } })), h('datalist', { id: 'contas' }, s.accounts.map(a => h('option', { value: a.name })))), res, h('div', { class: 'linha' }, bt, pular(app))),
@@ -281,7 +321,9 @@ function conta(app, t) {
   } });
   return [cab(t), h('div', { class: 'pilha' }, folha('Acesso', h('p', null, S.email),
     item('Senha', 'Trocar a senha não afeta seus dados.', h('button', { class: 'bt', onclick: () => janela('Trocar senha', h('div', { class: 'pilha' }, campo('Senha atual', pw('atual')), campo('Nova senha', pw('nova', 'new-password'), 'Pelo menos 12 caracteres.'), campo('Repita a nova senha', pw('rep', 'new-password'))), { ok: 'Trocar senha', onOk: async f => { if (f.get('nova') !== f.get('rep')) throw new Error('As duas senhas estão diferentes.'); await S.changePassword(f.get('atual'), senhaValida(f.get('nova'), S.email)); toast('Senha trocada.'); } }) }, 'Trocar senha')),
-    item('Chave de recuperação', 'Abre seus dados se você esquecer a senha. Gerar outra invalida a anterior.', h('button', { class: 'bt', onclick: async () => { let k; if (await janela('Gerar nova chave', campo('Senha atual', pw('atual')), { ok: 'Gerar nova chave', onOk: async f => { k = await S.newRecovery(f.get('atual')); } })) mostrarChave(k); } }, 'Gerar nova chave'))),
+    item('Chave de recuperação', 'Abre seus dados se você esquecer a senha. Gerar outra invalida a anterior.', h('button', { class: 'bt', onclick: async () => { let k; if (await janela('Gerar nova chave', campo('Senha atual', pw('atual')), { ok: 'Gerar nova chave', onOk: async f => { k = await S.newRecovery(f.get('atual')); } })) mostrarChave(k); } }, 'Gerar nova chave')),
+    item('Trava com digital', 'Tranca a tela com a digital, o rosto ou um PIN e, onde der, entra com a digital.', h('button', { class: 'bt', onclick: () => app.ir('trava') }, 'Abrir')),
+    item('Notificações', 'Avisos no celular de contas a vencer, fatura, despesas do ano e resumo do mês.', h('button', { class: 'bt', onclick: () => app.ir('notificacoes') }, 'Abrir'))),
     compartilhar(app), driveBox(),
     folha(S.active ? `Dados do grupo ${S.spaceName}` : 'Seus dados', item('Cópia de segurança', `A cópia completa sai cifrada com a senha da conta e permite restaurar tudo em qualquer aparelho. ${s.backupAt ? `Última cópia em ${new Date(s.backupAt).toLocaleDateString('pt-BR')}.` : 'Você ainda não fez nenhuma cópia.'} O CSV de lançamentos sai sem criptografia.`, h('button', { class: 'bt pri', onclick: copia }, 'Baixar cópia cifrada'), h('button', { class: 'bt', onclick: baixaCsv }, 'Baixar lançamentos em CSV')), item('Restaurar', 'Carrega uma cópia completa baixada deste app.', h('button', { class: 'bt', onclick: () => inp.click() }, 'Escolher cópia'), inp),
       item('Excluir conta', S.groups.length ? 'Apaga a conta e os seus dados pessoais. Você sai dos grupos, e os dados deles continuam com os outros membros. Não há como desfazer.' : 'Apaga a conta e todos os dados. Não há como desfazer.', h('button', { class: 'bt perigo', onclick: () => janela('Excluir conta e dados', h('div', { class: 'pilha' }, h('p', null, 'Baixe uma cópia antes, se quiser guardar algo. Depois de excluir, nem a chave de recuperação traz os dados de volta.'), campo('Senha atual', pw('atual'))), { ok: 'Excluir conta', perigo: true, onOk: async f => { await S.checkPassword(f.get('atual')); await S.backend.deleteAccount(); recomecar(); toast('Conta e dados excluídos.'); } }) }, 'Excluir conta'))),

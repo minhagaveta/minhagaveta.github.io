@@ -80,8 +80,8 @@ test('lançar: formato de state.tx, marca e não repete; desfazer o lote', () =>
   const r = C.lancar(s, C.prontos(s, hoje), { chave: merchantKey, hoje });
   assert.equal(r.lancados.length, 2); assert.equal(s.tx.length, 2);
   const t = s.tx[0];
-  assert.deepEqual(Object.keys(t).sort(), ['account', 'amount', 'cat', 'date', 'desc', 'fitid', 'id', 'importId', 'manual', 'review'].sort());
-  assert.equal(t.account, 'Manual'); assert.equal(t.manual, true); assert.equal(t.review, false); assert.equal(t.fitid, ''); assert.equal(t.amount, -150000); assert.equal(t.cat, 'moradia');
+  assert.deepEqual(Object.keys(t).sort(), ['account', 'amount', 'cat', 'date', 'desc', 'fitid', 'id', 'importId', 'manual', 'review', 'src'].sort());
+  assert.equal(t.account, 'Manual'); assert.equal(t.manual, true); assert.equal(t.src, 'auto'); assert.equal(t.review, false); assert.equal(t.fitid, ''); assert.equal(t.amount, -150000); assert.equal(t.cat, 'moradia');
   assert.deepEqual(s.recur.done.map(x => x.st), ['lancado', 'lancado']); assert.equal(s.recur.done[0].tx, t.id);
   assert.equal(C.prontos(s, hoje).length, 0);
   assert.equal(C.lancar(s, r.lancados, { chave: merchantKey }).lancados.length, 0, 'itens já lançados não entram de novo');

@@ -5,6 +5,7 @@ import { reserveTarget } from './profile.js';
 import { CLASSES } from './state.js';
 import { termo } from './glossario.js';
 import * as M from './metas-calc.js';
+import { diferencaGuardados } from './anuais.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -169,7 +170,7 @@ function cartaoMeta(app, m) {
 }
 function secaoCofrinhos(app) {
   const g = app.state.goals, ord = [...g.list].sort((a, b) => M.statusMeta(a).concluida - M.statusMeta(b).concluida || (a.due || '9999').localeCompare(b.due || '9999'));
-  return folha('Cofrinhos com prazo',
+  return h('section', { class: 'folha pilha', id: 'cofrinhos' }, h('h2', null, 'Cofrinhos com prazo'),
     h('p', { class: 'mudo' }, 'Separe dinheiro para objetivos com data: uma viagem, a troca do celular, o IPVA do ano que vem. Ver o valor por dia ajuda a manter o hábito.'),
     ord.length ? h('ul', { class: 'pilha cofrinhos' }, ord.map(m => cartaoMeta(app, m))) : h('div', { class: 'vazio' }, h('p', null, 'Nenhuma meta ainda. Que tal começar por algo que você quer para os próximos meses?')),
     h('div', null, g.list.length < M.MAX_METAS ? h('button', { class: 'bt' + (ord.length ? '' : ' pri'), onclick: () => editarMeta(app) }, 'Nova meta') : h('p', { class: 'mudo peq' }, `Você chegou ao limite de ${M.MAX_METAS} metas.`)));
@@ -229,10 +230,41 @@ function secaoLongoPrazo(app) {
         cc.contas ? h('p', null, `Essa renda cobre ${pct(cc.pct)} das contas mensais cadastradas (${brl(cc.total)} por mês)${cc.pagas.length ? `. Já paga inteiras: ${cc.pagas.join(', ')}.` : '.'}`)
           : h('p', { class: 'linha mudo' }, h('span', null, 'Cadastre as contas a vencer para ver quanto delas essa renda já paga.'), h('button', { class: 'bt txt', onclick: () => app.ir('contas') }, 'Contas a vencer'))],
     h('div', null, h('button', { class: 'bt', onclick: () => metaRenda(app) }, g.passive.target ? 'Mudar a meta' : 'Definir meta')));
-  return folha('Metas de longo prazo em ações e FIIs',
+  return h('section', { class: 'folha pilha', id: 'longo-prazo' }, h('h2', null, 'Metas de longo prazo em ações e FIIs'),
     h('p', { class: 'nota' }, 'Estas metas ficam separadas da reserva de emergência. A reserva não deve ficar em ativos que oscilam, como ações e FIIs, porque numa emergência você pode ter de vender na baixa. Aqui o prazo é de anos.'),
     h('div', { class: 'duas' }, blocoRV, blocoRenda),
     h('p', { class: 'mudo peq' }, 'No longo prazo, reinvestir os proventos faz os ', termo('juros-compostos', 'juros compostos'), ' trabalharem a seu favor: o que rendeu passa a render também. ', EDUCATIVO));
+}
+
+/* ---------- Para onde vai o que eu guardo ---------- */
+// Visão de leitura: as caixinhas continuam em anuais, os cofrinhos em goals, a reserva e o longo prazo onde já estão.
+function secaoParaOnde(app) {
+  const s = app.state, V = M.paraOndeVai(s, faixaDe(s), hoje()), mesTxt = mesNome(hoje().slice(0, 7)).toLowerCase();
+  const nomeMes = ym => mesNome(ym).toLowerCase();
+  const gavetas = [
+    ['reserva', termo('reserva-emergencia', 'Reserva de emergência'), 'Para imprevistos.', V.reserva.tem, V.reserva.alvo, V.reserva.alvo ? (V.reserva.completa ? 'Completa.' : `Meta: ${brl(V.reserva.alvo)}.`) : 'Informe o gasto essencial para ter uma meta.', () => document.getElementById('reserva')?.scrollIntoView({ behavior: 'smooth' }), 'Ver a reserva'],
+    ['caixinhas', termo('caixinha', 'Caixinhas'), 'Para contas certas que não vêm todo mês.', V.caixinhas.tem, V.caixinhas.alvo, V.caixinhas.n ? `${plural(V.caixinhas.n, 'caixinha', 'caixinhas')}${V.caixinhas.porMes ? `, guardar ${brl(V.caixinhas.porMes)} por mês` : ''}.` : 'Nenhuma ainda: crie em Despesas do ano.', () => app.ir('anuais'), V.caixinhas.n ? 'Abrir as caixinhas' : 'Criar caixinhas'],
+    ['cofrinhos', termo('meta-financeira', 'Cofrinhos'), 'Para sonhos com data.', V.cofrinhos.tem, V.cofrinhos.alvo, V.cofrinhos.n ? `${plural(V.cofrinhos.n, 'cofrinho', 'cofrinhos')}${V.cofrinhos.porMes ? `, guardar ${brl(V.cofrinhos.porMes)} por mês` : ''}.` : 'Nenhum ainda.', () => document.getElementById('cofrinhos')?.scrollIntoView({ behavior: 'smooth' }), 'Ver os cofrinhos'],
+    ['longo', termo('renda-variavel', 'Longo prazo'), 'Para daqui a anos.', V.longo.tem, V.longo.alvo, V.longo.alvo ? `Meta: ${brl(V.longo.alvo)}.` : 'Ações, FIIs, ETFs e exterior da Carteira.', () => document.getElementById('longo-prazo')?.scrollIntoView({ behavior: 'smooth' }), 'Ver o longo prazo'],
+  ];
+  const cor = { reserva: 'g4', caixinhas: 'g6', cofrinhos: 'g3', longo: 'g5' };
+  const barraTotal = V.total > 0 && h('div', { class: 'divisao', role: 'img', 'aria-label': gavetas.map(g => `${g[0]}: ${brl(g[3])}`).join(', ') }, gavetas.filter(g => g[3] > 0).map(g => h('span', { class: 'seg ' + cor[g[0]], style: { flexGrow: String(g[3]) }, title: brl(g[3]) }, g[3] / V.total >= .12 ? `${dec(g[3] / V.total * 100, 0)}%` : '')));
+  const mesLinhas = [['Reserva', V.mes.reserva, 'g4'], ['Caixinhas', V.mes.caixinhas, 'g6'], ['Cofrinhos', V.mes.cofrinhos, 'g3'], ['Aplicações do extrato', V.mes.investido, 'g5']];
+  return h('section', { class: 'folha pilha', id: 'para-onde' }, h('h2', null, 'Para onde vai o que eu guardo'),
+    h('p', { class: 'frase peq-frase' }, V.total ? `Você tem ${brl(V.total)} guardados, em quatro gavetas com propósitos diferentes.` : 'Seu dinheiro guardado vai aparecer aqui, separado pelo que ele vai pagar.'),
+    barraTotal, barraTotal && h('div', { class: 'legenda' }, gavetas.map(g => h('span', null, h('i', { class: cor[g[0]] }), g[0] === 'longo' ? 'Longo prazo' : g[0][0].toUpperCase() + g[0].slice(1)))),
+    h('div', { class: 'gavetas' }, gavetas.map(([k, titulo, para, tem, alvo, nota, ir, rot]) => h('article', { class: 'gaveta g-' + k },
+      h('h3', null, titulo), h('p', { class: 'para-que mudo' }, para), h('span', { class: 'valor' }, brl(tem)),
+      alvo > 0 && h('div', { class: 'medidor' + (tem >= alvo ? ' ok' : '') }, h('i', { style: { width: Math.min(100, tem / alvo * 100) + '%' } })),
+      h('p', { class: 'mudo peq' }, nota), h('div', null, h('button', { class: 'bt txt', onclick: ir }, rot))))),
+    h('div', { class: 'duas' },
+      h('div', { class: 'pilha j' }, h('h3', null, `Guardado em ${mesTxt}`), h('ul', { class: 'ex-lista' }, mesLinhas.map(([n, v, c]) => h('li', null, h('i', { class: 'ponto ' + c }), h('span', null, n), h('strong', { class: 'num' }, brl(v))))),
+        h('p', { class: 'mudo peq' }, `Total: ${brl(V.mes.total)}. Conta os depósitos registrados aqui e nas caixinhas, mais as aplicações do extrato.`)),
+      h('div', { class: 'pilha j' }, h('h3', null, 'Próximos prazos'), V.prazos.length ? h('ul', { class: 'prazos' }, V.prazos.slice(0, 6).map(x => h('li', null, h('span', { class: 'chip' }, x.tipo === 'caixinha' ? 'Caixinha' : 'Cofrinho'), h('span', null, h('strong', null, x.nome), h('br'), h('small', { class: 'mudo' }, `${dia(x.data)} · ${nomeMes(x.data.slice(0, 7))}`)), h('span', { class: 'num' }, `faltam ${brl(x.falta)}`))))
+        : h('p', { class: 'mudo' }, 'Nenhum prazo em aberto nas caixinhas e nos cofrinhos.'))),
+    h('details', null, h('summary', null, 'Qual a diferença entre reserva, caixinhas, cofrinhos e longo prazo?'), h('div', { class: 'pilha j' }, diferencaGuardados(),
+      h('p', { class: 'mudo peq' }, 'Separar o dinheiro pelo que ele vai pagar evita, por exemplo, usar a reserva de emergência para o IPVA, que você já sabia que vinha. Nada é contado duas vezes: as caixinhas ficam em Despesas do ano, os cofrinhos e a reserva aqui, e o longo prazo na Carteira.'),
+      h('p', { class: 'mudo peq' }, EDUCATIVO))));
 }
 
 /* ---------- Tela ---------- */
@@ -244,7 +276,7 @@ function metas(app, t) {
   return [cab(t, s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => editarMeta(app) }, 'Nova meta')),
     h('div', { class: 'pilha' },
       h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Primeiro a reserva para imprevistos, depois os sonhos com data, e por fim as metas de longo prazo. Tudo fica salvo no seu cofre cifrado.'),
-      secaoPoupeMais(app), secaoReserva(app),
+      secaoPoupeMais(app), secaoParaOnde(app), secaoReserva(app),
       h('div', { class: 'duas' }, secaoCofrinhos(app), secaoConstancia(app, novos)), secaoLongoPrazo(app))];
 }
 

@@ -1,1 +1,39 @@
-/* Estilos de: duplicados */
+/* Estilos de: duplicados (repetidos e horário) */
+.dup-lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dup-ficha{display:grid;gap:8px;align-content:start;border:1px solid var(--linha);border-radius:8px;padding:12px;background:var(--folha)}
+.dup-ficha.recomendado{border-color:var(--traco);background:var(--claro)}
+.dup-ficha .linha{flex-wrap:wrap;gap:6px}
+.dup-ficha .bt{justify-content:center;min-height:44px}
+.dup-dl{display:grid;gap:4px;margin:0}
+.dup-dl>div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;align-items:baseline}
+.dup-dl dt{color:var(--tinta2);font-size:13px}
+.dup-dl dd{margin:0;overflow-wrap:anywhere}
+.dup-dl dd.num{text-align:left;font-weight:650}
+.chip.dup-rec{background:var(--okf);color:var(--ok)}
+.chip.dup-forte{background:var(--aviso);border:1px solid var(--latao)}
+.dup-dica{display:block;margin-top:2px}
+.dup-pergunta .opcoes label{align-items:flex-start}
+.dup-pergunta .opcoes input{margin-top:3px}
+.dup-par{display:grid;gap:10px;border:1px solid var(--linha);border-radius:10px;padding:14px;background:var(--folha)}
+.dup-par>.linha{flex-wrap:wrap;gap:8px}
+.dup-par .nota{margin:0}
+.dup-como>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.dup-como ul{margin:6px 0 0;padding-left:20px;max-width:75ch}
+.dup-lixo{margin:0;padding:0;list-style:none}
+.dup-lixo li{gap:10px;flex-wrap:wrap}
+.dup-lixo-txt{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+/* Hora nas listas de lançamentos e nas prévias */
+.hora{display:block;color:var(--tinta2);font-size:12px;font-variant-numeric:tabular-nums}
+.dup-linha td{padding-top:0}
+table.empilha tr.dup-linha{padding-top:0}
+table.empilha tr.dup-linha td{grid-column:1/-1}
+.dup-q .dup-sel{width:100%}
+.dup-q{display:grid;gap:8px;border-left:3px solid var(--latao);background:var(--aviso);padding:10px 12px;border-radius:0 6px 6px 0}
+.dup-q p{margin:0}
+.dup-q select{min-height:44px;max-width:100%}
+.dup-q.respondida{border-left-color:var(--ok);background:var(--okf)}
+.fala-hora{display:flex;gap:8px;align-items:center;grid-column:1/-1;flex-wrap:wrap}
+.fala-hora input{min-height:40px}
+.fala-hora.conferir span{font-weight:600}
+dialog .dup-lado{max-height:none}
+@media (max-width:640px){.dup-lado{grid-template-columns:minmax(0,1fr)}.dup-dl>div{grid-template-columns:7em minmax(0,1fr)}}

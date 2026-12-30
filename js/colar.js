@@ -6,6 +6,7 @@ import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify, markDuplicates, recategorize } from './finance.js';
 import { termo } from './glossario.js';
 import * as C from './colar-calc.js';
+import { conferirNovos, gravarConferidos, quando } from './duplicados.js'; import { procuraParecidos, horaValida, NIVEIS, ORIGENS, origem } from './duplicados-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -33,10 +34,11 @@ const usa = x => x.escolhido ?? !x.dup;
 
 function cartao(app, x, total) {
   const s = app.state, id = k => `colar-${k}-${x.i}`;
-  const nota = h('div', { class: 'pilha j' }), outro = () => C.parecidos(s.tx, x).filter(t => t.account !== x.account);
+  // Barreira de repetidos: o mesmo gasto já lançado à mão, falando, pelo extrato ou em outra conta. A pergunta vem ao tocar em Incluir.
+  const nota = h('div', { class: 'pilha j' }), outro = () => x.date && x.amount ? procuraParecidos(s, { id: 'colar-' + x.i, date: x.date, time: horaValida(x.time), desc: x.desc, amount: x.amount, account: x.account, src: 'colar' }).filter(p => p.nivel !== 'certo') : [];
   const notas = () => nota.replaceChildren(...[
     x.dup && h('p', { class: 'nota' }, 'Este lançamento já foi gravado antes nesta conta, por isso veio desmarcado. Marque se for outro gasto igual.'),
-    !x.dup && outro().length > 0 && h('p', { class: 'nota aviso' }, `Já existe um lançamento de ${brl(x.amount)} nesta data em ${outro()[0].account}. Confira se não é o mesmo antes de incluir.`),
+    !x.dup && (p => p && h('p', { class: 'nota aviso' }, `${NIVEIS[p.nivel]}: "${p.tx.desc}", ${quando(p.tx)}, ${brl(p.tx.amount)}${p.tx.account && p.tx.account !== 'Manual' ? `, em ${p.tx.account}` : ''} (${ORIGENS[origem(p.tx)].toLowerCase()}). Ao incluir, a Gaveta pergunta se é o mesmo gasto.`))(outro()[0]),
     !x.dataAchada && h('p', { class: 'nota aviso' }, 'Não achei a data no texto, então usei a de hoje. Confira.'),
     !x.reconhecido && h('p', { class: 'nota aviso' }, 'Não reconheci se é entrada ou saída. Confira o tipo.'),
     x.parcelas > 0 && h('p', { class: 'nota' }, `Compra em ${x.parcelas}x: gravo o valor total na data da compra. Para ver as parcelas mês a mês, cadastre também em Cartões e parcelas.`),
@@ -47,6 +49,7 @@ function cartao(app, x, total) {
     h('div', { class: 'grade' },
       campo('Descrição', h('input', { id: id('desc'), maxlength: 200, value: x.desc, oninput: e => { x.desc = e.target.value; } })),
       campo('Data', h('input', { id: id('data'), type: 'date', value: x.date, onchange: e => { x.date = e.target.value; x.dataAchada = true; repetidos(s, [x]); notas(); } })),
+      campo('Hora', h('input', { id: id('hora'), type: 'time', value: x.time || '', onchange: e => { x.time = e.target.value; repetidos(s, [x]); notas(); } }), x.time ? 'Lida do texto.' : 'O texto não trazia a hora. Opcional.'),
       campo('Valor', h('input', { id: id('valor'), inputmode: 'decimal', autocomplete: 'off', value: reais(x.amount), onchange: e => { const v = parseMoney(e.target.value); if (v > 0) { x.amount = Math.sign(x.amount || -1) * v; repetidos(s, [x]); notas(); total(); caixa.querySelector('.num').textContent = (x.amount > 0 ? '+ ' : '− ') + brl(v); } } })),
       campo('Tipo', h('select', { id: id('dir'), value: x.amount > 0 ? 'in' : 'out', onchange: e => { x.amount = (e.target.value === 'in' ? 1 : -1) * Math.abs(x.amount); x.reconhecido = true; if (e.target.value === 'in' && x.cat === 'outros') x.cat = RECEITA; caixa.querySelector('select[id^="colar-cat"]').value = x.cat; repetidos(s, [x]); notas(); total(); caixa.querySelector('.num').textContent = (x.amount > 0 ? '+ ' : '− ') + brl(Math.abs(x.amount)); } }, h('option', { value: 'out' }, 'Saída'), h('option', { value: 'in' }, 'Entrada'))),
       campo(termo('centro-custo', 'Centro de custo'), h('select', { id: id('cat'), onchange: e => { x.cat = e.target.value; x.review = false; } }, opcoes(s, x.cat))),
@@ -55,7 +58,7 @@ function cartao(app, x, total) {
   notas(); return caixa;
 }
 
-function gravar(app, itens) {
+async function gravar(app, itens) {
   const s = app.state, sel = itens.filter(usa);
   if (!sel.length) throw new Error('Não há lançamentos marcados para incluir.');
   for (const x of sel) {
@@ -63,11 +66,12 @@ function gravar(app, itens) {
     if (!x.amount) throw new Error(`Informe o valor de "${x.desc || 'um lançamento'}", como 45,90.`);
     if (!x.desc.trim()) throw new Error('Todo lançamento precisa de uma descrição.');
   }
-  const novos = sel.map(x => ({ id: uid(), date: x.date, desc: x.desc.trim().slice(0, 300), amount: x.amount, cat: x.amount > 0 && x.cat === 'outros' ? RECEITA : x.cat, account: (x.account || 'Manual').slice(0, 80), fitid: '', importId: '', review: false, manual: true }));
-  s.tx.push(...novos);
-  sel.forEach((x, k) => { if (x.cat !== x.catSugerido) recategorize(s, novos[k].id, novos[k].cat); }); // aprende a correção para as próximas vezes
-  mem = null; app.params = {}; app.mes = sel.map(x => x.date).sort().at(-1).slice(0, 7); vibra(); app.salvar();
-  toast(`${plural(sel.length, 'lançamento incluído', 'lançamentos incluídos')}.`, false, { rotulo: 'Ver lançamentos', fn: () => app.ir('lancamentos') });
+  const novos = sel.map(x => { const time = horaValida(x.time); return { id: uid(), date: x.date, ...(time && { time }), desc: x.desc.trim().slice(0, 300), amount: x.amount, cat: x.amount > 0 && x.cat === 'outros' ? RECEITA : x.cat, account: (x.account || 'Manual').slice(0, 80), fitid: '', importId: '', review: false, manual: true, src: 'colar' }; });
+  const r = await conferirNovos(app, novos, { forcar: new Set(novos.filter((n, k) => sel[k].dup && sel[k].escolhido).map(n => n.id)) }); // pergunta antes, se parecer repetido
+  gravarConferidos(app, r, { depois: () => {
+    sel.forEach((x, k) => { if (x.cat !== x.catSugerido && r.gravar.includes(novos[k])) recategorize(s, novos[k].id, novos[k].cat); }); // aprende a correção para as próximas vezes
+    mem = null; app.params = {};
+  } });
 }
 
 function resultado(app, res) {
@@ -77,7 +81,7 @@ function resultado(app, res) {
   const total = () => { const u = r.itens.filter(usa), e = u.filter(x => x.amount > 0).reduce((a, x) => a + x.amount, 0), sd = -u.filter(x => x.amount < 0).reduce((a, x) => a + x.amount, 0);
     resumo.replaceChildren(h('strong', null, plural(u.length, 'lançamento marcado', 'lançamentos marcados')), u.length ? `: ${[sd && `saídas de ${brl(sd)}`, e && `entradas de ${brl(e)}`].filter(Boolean).join(' e ')}.` : '.');
     bt.textContent = u.length ? `Incluir ${plural(u.length, 'lançamento', 'lançamentos')}` : 'Nada para incluir'; bt.disabled = !u.length; };
-  bt.addEventListener('click', () => { err.replaceChildren(); try { gravar(app, r.itens); } catch (x) { err.replaceChildren(h('p', { class: 'nota erro' }, x.message)); } });
+  bt.addEventListener('click', async () => { err.replaceChildren(); bt.disabled = true; try { await gravar(app, r.itens); } catch (x) { err.replaceChildren(h('p', { class: 'nota erro' }, x.message)); } finally { bt.disabled = false; } });
   if (r.codigo === 'pix' || r.codigo === 'boleto') return res.replaceChildren(folha(r.codigo === 'pix' ? 'Isto é um Pix copia e cola' : 'Isto é um código de boleto',
     h('p', null, r.codigo === 'pix' ? ['O texto é um ', termo('pix-copia-cola', 'Pix copia e cola'), ': um código para pagar alguém, e não o registro de algo que já aconteceu. Por isso ele não vira lançamento aqui.'] : 'Os números são a linha digitável de um boleto: servem para pagar, e não registram algo que já aconteceu. Por isso não viram lançamento aqui.'),
     h('p', { class: 'mudo' }, 'Na tela de boleto e Pix você vê para quem é, o valor e o vencimento antes de pagar no app do banco.'),

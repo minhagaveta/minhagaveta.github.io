@@ -1,1 +1,71 @@
-/* Estilos de: ajuda */
+/* Estilos de: ajuda (Ajuda e tutorial) */
+.aj-ic svg{width:26px;height:26px;vertical-align:-4px;margin-right:8px;color:var(--traco)}
+.aj-abas button{min-height:44px}
+.aj-barra{margin:2px 0}
+
+/* Trilhas */
+.aj-trilhas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.aj-trilha{background:var(--folha);border:1px solid var(--linha);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.aj-trilha.feita{border-color:var(--ok)}
+.aj-trilha h2{font-size:17px;margin:0}
+.aj-trilha-cab{flex-wrap:nowrap;align-items:center}
+.aj-trilha-nome{display:grid;gap:2px}
+.aj-trilha-ic{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--claro);color:var(--traco);flex:none}
+.aj-trilha-ic svg{width:24px;height:24px}
+.aj-trilha.feita .aj-trilha-ic{background:var(--okf);color:var(--ok)}
+.aj-trilha .empurra-baixo{margin-top:auto}
+.aj-trilha .bt,.aj-passos .bt{min-height:44px}
+.aj-passos{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.aj-passos li{display:flex;gap:14px;align-items:flex-start;background:var(--folha);border:1px solid var(--linha);border-radius:12px;padding:16px}
+.aj-passos h3{margin:0}
+.aj-num{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--claro);color:var(--traco);font-weight:700;flex:none}
+.aj-passos li.visto .aj-num{background:var(--okf);color:var(--ok)}
+
+/* Chat */
+.aj-chat{max-width:820px}
+.aj-log{list-style:none;margin:0;padding:4px 0;display:grid;gap:12px}
+.aj-msg{display:flex;scroll-margin-bottom:150px}
+.aj-voce{justify-content:flex-end}
+.aj-bolha{max-width:min(640px,92%);padding:12px 15px;border-radius:14px;line-height:1.5;overflow-wrap:anywhere}
+.aj-app .aj-bolha{background:var(--claro);color:var(--tinta);border-top-left-radius:4px}
+.aj-voce .aj-bolha{background:var(--pri);color:#fff;border-top-right-radius:4px;font-weight:550}
+.aj-bolha h3{margin:0;font-size:16px}
+.aj-bolha p{margin:0}
+.aj-bolha .passos-num{margin:0}
+.aj-rot{font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--tinta2)}
+.aj-ex{background:var(--folha);border-left:3px solid var(--traco);padding:8px 12px;border-radius:0 6px 6px 0}
+.aj-bolha .bt{min-height:44px}
+.aj-chips{display:flex;flex-wrap:wrap;gap:8px}
+.aj-chip{min-height:40px;padding:7px 13px;border:1px solid var(--traco);border-radius:99px;background:var(--folha);color:var(--traco);font-weight:550;cursor:pointer;text-align:left}
+.aj-chip:hover{background:var(--claro)}
+.aj-chip[aria-pressed=true]{background:var(--traco);color:var(--folha)}
+.aj-voto{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--linha);padding-top:10px;margin-top:2px}
+.aj-voto .aj-chip{min-width:64px;text-align:center}
+.aj-form{display:grid;gap:6px;position:sticky;bottom:0;background:var(--folha);padding:10px 0 4px;border-top:1px solid var(--linha)}
+.aj-form-rot{font-weight:550;font-size:14px}
+.aj-form-linha{display:flex;gap:8px}
+.aj-form-linha input{flex:1;min-height:46px!important;font-size:16px}
+.aj-form-linha .bt{min-height:46px}
+
+/* Destaque na tela (coach mark) */
+dialog.aj-coach{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden;color:var(--tinta)}
+dialog.aj-coach::backdrop{background:transparent}
+dialog.aj-coach.sem-alvo{background:var(--veu)}
+.aj-coach-anel{position:fixed;border:3px solid var(--ouro);border-radius:10px;box-shadow:0 0 0 9999px var(--veu);pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}
+.aj-coach-balao{position:fixed;top:50%;left:50%;width:min(380px,calc(100vw - 24px));background:var(--folha);color:var(--tinta);border:1px solid var(--linha);border-radius:12px;padding:16px 18px 12px;box-shadow:0 12px 36px var(--sombra);display:grid;gap:8px;max-height:calc(100vh - 24px);overflow:auto}
+dialog.aj-coach.sem-alvo .aj-coach-balao{top:50%!important;left:50%!important;transform:translate(-50%,-50%)}
+.aj-coach-balao h2{margin:0;font-size:19px}
+.aj-coach-balao p{margin:0}
+.aj-coach-rot{font-size:12.5px;font-weight:650;color:var(--tinta2);text-transform:uppercase;letter-spacing:.05em}
+.aj-coach-bts{margin-top:4px}
+.aj-coach-bts .bt{min-height:44px}
+.aj-coach-bts .bt:focus-visible{outline:3px solid var(--traco);outline-offset:2px}
+
+@media(max-width:640px){
+  .aj-bolha{max-width:96%}
+  .aj-msg{scroll-margin-bottom:240px}
+  .aj-form{bottom:calc(70px + env(safe-area-inset-bottom))}
+  .aj-coach-balao{width:calc(100vw - 24px)}
+}
+@media(prefers-reduced-motion:reduce){.aj-coach-anel{transition:none}}
+@media print{.aj-form,.aj-voto{display:none}}

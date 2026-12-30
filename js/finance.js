@@ -14,10 +14,9 @@ const OUT = [
   ['moradia', /aluguel|condominio|energia|eletric|\bluz\b|cemig|enel\b|\bcpfl\b|copel|light\b|celesc|neoenergia|equatorial|\bagua\b|saneamento|sabesp|copasa|sanepar|\bgas\b|ultragaz|liquigas|comgas|internet|\b(vivo|claro|tim|oi)\b|financiamento imob|leroy|material de construcao/],
   ['lazer', /cinema|ingresso|teatro|\bshow\b|hotel|pousada|airbnb|booking|latam|\bgol\b|azul linhas|decolar|viagem|passagem|steam|playstation|xbox|nintendo|\bclube\b|parque/],
 ];
-const NOISE = /\b(compra|compras|no|na|de|do|da|dos|das|em|com|cartao|debito|credito|visa|mastercard|elo|pix|enviado|enviada|recebido|recebida|pelo|por|transferencia|transf|ted|doc|pagamento|pagto|pgto|efetuado|parcela|parc|via|qr|code|qrcode|br|bra|ltda|sa|me|eireli|cp|agencia|conta|banco)\b/g;
-
-/** Identidade do estabelecimento: sem números, datas nem termos genéricos. */
-export const merchantKey = d => plain(d).replace(/[^a-z ]+/g, ' ').replace(NOISE, ' ').split(/\s+/).filter(w => w.length > 1).slice(0, 4).join(' ');
+// A identidade do estabelecimento mora na barreira de duplicados (duplicados-calc.js), que o estado também usa.
+import { merchantKey, parecidosImportacao } from './duplicados-calc.js';
+export { merchantKey };
 
 export function classify(desc, amount, rules = []) {
   const key = merchantKey(desc), dir = amount > 0 ? 'in' : 'out';
@@ -45,7 +44,8 @@ function counter(account) {
   const seen = new Map(), n = k => { const c = (seen.get(k) || 0) + 1; seen.set(k, c); return `${k}#${c}`; };
   return t => { const base = `${account}|${t.date}|${t.amount}|`; return [n(base + 'd:' + plain(t.desc).replace(/\s+/g, ' ')), t.fitid ? n(base + 'f:' + t.fitid) : null]; };
 }
-/** Marca repetidos em relação ao que já foi gravado. Compras iguais no mesmo dia contam por ocorrência. */
+/** Marca repetidos do próprio extrato em relação ao que já foi gravado na mesma conta. Compras iguais no mesmo dia contam por ocorrência.
+ * Para os lançados na mão (à mão, falando, colados, automáticos) use `parecidosNaImportacao`, que pergunta antes. */
 export function markDuplicates(state, account, tx) {
   const have = new Set(), a = counter(account), b = counter(account);
   for (const t of state.tx) if (t.account === account) for (const k of a(t)) if (k) have.add(k);
@@ -59,10 +59,12 @@ export function checkBalance(state, account, rows, balance, date) {
   const sum = [...state.tx.filter(t => t.account === account), ...rows.filter(r => !r.dup)].filter(t => t.date > base.balanceDate && t.date <= date).reduce((s, t) => s + t.amount, 0);
   return { expected: base.balance + sum, diff: balance - base.balance - sum };
 }
+/** Prováveis repetidos entre as linhas novas e o que foi lançado na mão (lista paralela a `rows`, com null onde não há). */
+export const parecidosNaImportacao = (state, account, rows) => parecidosImportacao(state, rows, account);
 export function commitStatement(state, st, rows, file) {
   const id = uid(), ex = state.accounts.find(a => a.name === st.account);
   if (ex) { ex.type = st.type; ex.ext ||= st.ext; } else state.accounts.push({ name: st.account, type: st.type, ext: st.ext });
-  for (const r of rows) state.tx.push({ id: uid(), date: r.date, desc: r.desc, amount: r.amount, cat: r.cat, account: st.account, fitid: r.fitid || '', importId: id, review: r.review, manual: false });
+  for (const r of rows) state.tx.push({ id: r.id || uid(), date: r.date, ...(r.time && { time: r.time }), desc: r.desc, amount: r.amount, cat: r.cat, account: st.account, fitid: r.fitid || '', importId: id, review: r.review, manual: false });
   state.imports.push({ id, file, at: new Date().toISOString(), kind: 'extrato', account: st.account, count: rows.length, balance: st.balance ?? null, balanceDate: st.balanceDate || '' });
 }
 export function commitAssets(state, assets, refDate, file, b3) {

@@ -1,6 +1,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { normEmail, b64 } from './crypto.js';
 
+const SEM_NUVEM = 'Para avisar com o app fechado, a nuvem precisa estar ligada.';
 export class Conflict extends Error { constructor() { super('Os dados mudaram em outro aparelho ou aba.'); } }
 
 /** Cofre cifrado guardado só neste navegador. */
@@ -18,6 +19,12 @@ class LocalBackend {
   async create(payload) { return this.#put({ payload, rev: 1 }); }
   async save(payload, rev) { const cur = await this.load(); if (!cur || cur.rev !== rev) throw new Conflict(); return this.#put({ payload, rev: rev + 1 }); }
   async changeAuth() {}
+  /* Notificações com o app fechado exigem a nuvem (veja NOTIFICACOES.md). */
+  push = false;
+  async pushInscrever() { throw new Error(SEM_NUVEM); }
+  async pushDesligar() {}
+  async pushRegravar() { throw new Error(SEM_NUVEM); }
+  async pushTeste() { throw new Error(SEM_NUVEM); }
   async deleteAccount() { localStorage.removeItem('prumo.cofre.' + this.uid); }
   async signOut() { this.uid = null; }
 }
@@ -82,6 +89,16 @@ class SupabaseBackend {
   async groupPeople(groupId) { return this.#rpc('group_people', { p_group: groupId }); }
   async leaveGroup(groupId) { await this.#rpc('leave_group', { p_group: groupId }); }
   async removeMember(groupId, userId) { await this.#rpc('remove_member', { p_group: groupId, p_user: userId }); }
+  /* ---------- Notificações (tabelas push_* de supabase/notificacoes.sql) ---------- */
+  push = true;
+  /** Liga as notificações neste aparelho: guarda o endereço de push que o navegador deu (endpoint e chaves públicas). */
+  async pushInscrever({ aparelho, endpoint, p256dh, auth, nome }) { await this.#rpc('push_inscrever', { p_aparelho: aparelho, p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_nome: nome || '' }); }
+  /** Desliga neste aparelho: apaga a inscrição e os avisos pendentes dele. */
+  async pushDesligar(aparelho) { await this.#rpc('push_desligar', { p_aparelho: aparelho }); }
+  /** Troca os avisos pendentes do aparelho pelos novos: [{ send_at, tipo, payload_cifrado }] (texto já cifrado no aparelho). */
+  async pushRegravar(aparelho, itens) { return this.#rpc('push_regravar', { p_aparelho: aparelho, p_itens: itens }); }
+  /** Pede à Edge Function para mandar agora os avisos desta conta que já estão na hora (o de teste). */
+  async pushTeste() { return this.#http('/functions/v1/enviar-avisos', { method: 'POST', body: { teste: true } }); }
   async deleteAccount() { await this.#http('/rest/v1/rpc/delete_me', { method: 'POST', body: {} }); this.#s = null; }
   async signOut() { if (this.#s) { try { await this.#http('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* a sessão local é descartada de qualquer forma */ } } this.#s = null; this.uid = null; }
 }

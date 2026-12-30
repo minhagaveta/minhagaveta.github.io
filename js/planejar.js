@@ -6,7 +6,7 @@ import { months, mesLocal } from './finance.js';
 import { uid } from './state.js';
 import * as P from './plano.js';
 import { termo } from './glossario.js';
-const GID = { kakebo: 'kakebo', r503020: 'r503020', basezero: 'base-zero', envelopes: 'envelopes', potes: 'seis-potes' }; // método → verbete do glossário
+const GID = { kakebo: 'kakebo', r503020: 'r503020', basezero: 'base-zero', envelopes: 'envelopes', potes: 'seis-potes', pague: 'pague-se-primeiro' }; // método → verbete do glossário
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -26,6 +26,7 @@ function divisao(chave) {
     basezero: [seg(30, 'g1', ''), seg(18, 'g2', ''), seg(14, 'g3', ''), seg(12, 'g4', ''), seg(10, 'g5', ''), seg(16, 'g6', 'poupar'), h('span', { class: 'zero' }, '= 0')],
     envelopes: null,
     potes: [seg(55, 'g1', '55%'), seg(10, 'g3', '10'), seg(10, 'g5', '10'), seg(10, 'g6', '10'), seg(10, 'g2', '10'), seg(5, 'g4', '5')],
+    pague: [seg(20, 'g6', '20%'), seg(80, 'g1', 'livre para gastar')],
   }[chave];
   if (chave === 'envelopes') return h('div', { class: 'envs', 'aria-hidden': 'true' }, [[70, 'g1'], [100, 'g2'], [35, 'g3'], [0, 'g4']].map(([v, c]) => h('span', { class: 'env' }, h('i', { class: c, style: { height: v + '%' } }))), h('span', { class: 'mudo peq' }, 'limite por categoria'));
   return h('div', { class: 'divisao', 'aria-hidden': 'true' }, fig);
@@ -58,6 +59,11 @@ const COMO = {
     app: ['Confira em que pote entra cada centro de custo. Crie centros como Doações, se quiser acompanhar esse pote.', 'O app mostra quanto cada pote deveria receber com a sua renda e quanto recebeu.', 'Os potes de liberdade financeira e de longo prazo são comparados com o que sobrou das receitas.'],
     historia: 'O sistema dos seis potes ficou conhecido com o livro "Os segredos da mente milionária" (2005), do autor e palestrante T. Harv Eker. Ele propõe separar o dinheiro em potes de verdade, ou em contas diferentes, assim que ele entra.',
   },
+  pague: {
+    ideia: ['No dia em que o salário cai, antes de pagar qualquer outra coisa, você transfere uma parte para o futuro: a reserva de emergência, as caixinhas das contas do ano, os cofrinhos e os investimentos.', 'O que fica na conta é livre para gastar. Não precisa anotar categoria por categoria: se a parte do futuro já saiu, o resto pode ser gasto sem culpa.', 'Funciona porque inverte a ordem de sempre. Em vez de guardar o que sobra, que muitas vezes é nada, você gasta o que sobra depois de guardar.'],
+    app: ['Informe a renda e, se quiser, o dia em que o salário cai, em Renda e dia do salário.', 'Escolha a porcentagem em Personalizar. O modelo usa 20%, mas comece com o que couber, mesmo que seja 5%, e suba aos poucos.', 'No dia do salário, transfira o valor e registre em Reserva e metas ou nas caixinhas das Despesas do ano. O app mostra quanto já foi separado e quanto sobra para gastar.'],
+    historia: 'A ideia aparece no livro "O homem mais rico da Babilônia" (1926), de George S. Clason: uma parte de tudo o que você ganha é sua para guardar, e ele sugeria pelo menos um décimo. Décadas depois, David Bach popularizou a versão automática no livro "O milionário automático" (2003): programar a transferência para o dia do salário, para não depender da força de vontade.',
+  },
   dividas: {
     ideia: ['Quando há mais de uma dívida, você paga a parcela mínima de todas e coloca todo o dinheiro extra em uma só. Quando ela acaba, a parcela dela passa para a próxima.', 'Na bola de neve, você começa pela dívida de menor saldo. As vitórias rápidas ajudam a manter o ânimo.', 'Na avalanche, você começa pela dívida de juros mais altos. Costuma terminar antes e pagar menos juros.'],
     app: ['Cadastre cada dívida com o saldo, os juros ao mês e a parcela mínima.', 'Informe quanto consegue pagar a mais por mês, além das mínimas.', 'O app simula os dois jeitos e mostra o prazo, os juros e a ordem de quitação.'],
@@ -79,6 +85,7 @@ function exemplo(app, chave) {
   let slider = null, sel = null;
   if (chave === 'kakebo') slider = h('input', { type: 'range', min: 0, max: 40, step: 1, value: 10, id: 'ex-meta', 'aria-label': 'Meta de poupança em porcentagem' });
   if (chave === 'basezero') slider = h('input', { type: 'range', min: 0, max: 40, step: 1, value: 10, id: 'ex-poupar', 'aria-label': 'Quanto poupar, em porcentagem' });
+  if (chave === 'pague') slider = h('input', { type: 'range', min: 1, max: 40, step: 1, value: 20, id: 'ex-pague', 'aria-label': 'Quanto separar primeiro, em porcentagem' });
   if (chave === 'envelopes') slider = h('input', { type: 'range', min: 0, max: 120, step: 5, value: 60, id: 'ex-gasto', 'aria-label': 'Quanto já saiu do envelope, em porcentagem' });
   if (chave === 'semanas') sel = h('select', { id: 'ex-base', 'aria-label': 'Valor base' }, [100, 200, 500, 1000].map(v => h('option', { value: v }, `${brl0(v)} por semana`)));
   const sugest = P.sugestaoPorCentro(s), nomes = Object.fromEntries(s.centers.map(c => [c.id, c.name]));
@@ -89,7 +96,11 @@ function exemplo(app, chave) {
       const meta = Math.round(r * v / 100), livre = r - meta;
       out.push(h('p', null, `Com meta de ${v}%, você guarda ${brl(meta)} e pode gastar ${brl(livre)} no mês, cerca de ${brl(livre / 4.3)} por semana.`), linhas([['Meta de poupança', meta, 'g6'], ['Para os quatro grupos', livre, 'g1']]));
     } else if (chave === 'r503020') out.push(linhas([['Necessidades (50%)', r * .5, 'g1'], ['Desejos (30%)', r * .3, 'g2'], ['Poupar e investir (20%)', r * .2, 'g3']]));
-    else if (chave === 'potes') out.push(linhas([['Necessidades (55%)', r * .55, 'g1'], ['Liberdade financeira (10%)', r * .1, 'g3'], ['Educação (10%)', r * .1, 'g5'], ['Longo prazo (10%)', r * .1, 'g6'], ['Diversão (10%)', r * .1, 'g2'], ['Doação (5%)', r * .05, 'g4']]));
+    else if (chave === 'pague') {
+      const fut = Math.round(r * v / 100), livre = r - fut;
+      out.push(h('p', null, `Separando ${v}% no dia do salário, ${brl(fut)} vão para o futuro e ${brl(livre)} ficam livres, cerca de ${brl(livre / 4.3)} por semana, sem anotar categoria.`), linhas([['Para o futuro', fut, 'g6'], ['Livre para gastar', livre, 'g1']]),
+        h('p', { class: 'mudo peq' }, `Em um ano, são ${brl(fut * 12)} guardados, sem contar rendimentos.`));
+    } else if (chave === 'potes') out.push(linhas([['Necessidades (55%)', r * .55, 'g1'], ['Liberdade financeira (10%)', r * .1, 'g3'], ['Educação (10%)', r * .1, 'g5'], ['Longo prazo (10%)', r * .1, 'g6'], ['Diversão (10%)', r * .1, 'g2'], ['Doação (5%)', r * .05, 'g4']]));
     else if (chave === 'basezero') {
       const ids = Object.keys(sugest).length ? Object.entries(sugest).sort((a, b) => b[1] - a[1]).slice(0, 4) : [['moradia', r * .3], ['alimentacao', r * .2], ['transporte', r * .1], ['lazer', r * .08]];
       const poupar = Math.round(r * v / 100), soma = ids.reduce((a, [, x]) => a + x, 0) + poupar, falta = r - soma;
@@ -113,7 +124,7 @@ function exemplo(app, chave) {
   const usaRenda = !['dividas', 'semanas'].includes(chave);
   for (const el of [renda, slider, sel]) el?.addEventListener('input', desenha);
   desenha();
-  area.append(usaRenda && campo(base ? 'Sua renda (pode mudar para testar)' : 'Renda do exemplo', renda), slider && h('label', { class: 'campo' }, h('span', null, { kakebo: 'Meta de poupança', basezero: 'Quanto poupar', envelopes: 'Quanto já saiu do envelope' }[chave]), slider), sel && campo('Valor base', sel), extra);
+  area.append(usaRenda && campo(base ? 'Sua renda (pode mudar para testar)' : 'Renda do exemplo', renda), slider && h('label', { class: 'campo' }, h('span', null, { kakebo: 'Meta de poupança', basezero: 'Quanto poupar', envelopes: 'Quanto já saiu do envelope', pague: 'Quanto separar primeiro' }[chave]), slider), sel && campo('Valor base', sel), extra);
   return area;
 }
 
@@ -133,26 +144,32 @@ export function comoFunciona(app, chave, { usar } = {}) {
 
 /* ---------- Planejamento do mês ---------- */
 function escolherMetodo(app, t) {
-  const s = app.state, dor = app.params.dor || '', atual = s.plan.method;
-  const usa = k => { s.plan.method = k; app.params = {}; app.salvar(); toast(`Pronto. Seu mês agora segue o método ${P.METODOS[k].nome}.`); };
+  const s = app.state, dor = app.params.dor || '', atual = P.metodoAtual(s);
+  const usa = k => { P.usarMetodo(s, k); app.params = {}; app.salvar(); toast(`Pronto. Seu mês agora segue o método ${P.METODOS[k].nome}.`); };
   const ajuda = h('select', { id: 'dor', 'aria-label': 'O que mais incomoda hoje', value: dor, onchange: e => { app.params = { ...app.params, dor: e.target.value }; app.tela(); document.getElementById('card-' + e.target.value)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, h('option', { value: '' }, 'Escolha uma opção'), P.DORES.map(([k, n]) => h('option', { value: k }, n)));
   const cartoes = P.ORDEM.map(k => {
-    const m = P.METODOS[k];
+    const m = P.METODOS[k], pers = P.personal(s, k);
     return h('article', { class: 'metodo' + (dor === k ? ' indicado' : '') + (atual === k ? ' atual' : ''), id: 'card-' + k },
-      h('div', { class: 'linha' }, h('h2', null, termo(GID[k], m.nome)), dor === k && h('span', { class: 'etiqueta' }, 'Indicado para você'), atual === k && h('span', { class: 'etiqueta neutra' }, 'Em uso')),
+      h('div', { class: 'linha' }, h('h2', null, termo(GID[k], m.nome)), dor === k && h('span', { class: 'etiqueta' }, 'Indicado para você'), atual === k && h('span', { class: 'etiqueta neutra' }, 'Em uso'), pers && h('span', { class: 'etiqueta neutra' }, 'Personalizado')),
       h('p', null, m.resumo),
-      divisao(k),
+      pers ? divisaoGrupos(pers.grupos, P.modoDe(k)) : divisao(k),
       h('dl', { class: 'fichas' },
         h('div', null, h('dt', null, 'Para quem serve'), h('dd', null, m.paraQuem)),
         h('div', null, h('dt', null, 'Quanto trabalho dá'), h('dd', { class: 'linha' }, nivel(m.trabalho), h('span', null, m.trabalhoTxt))),
-        h('div', null, h('dt', null, 'Como divide o dinheiro'), h('dd', null, m.divide))),
+        h('div', null, h('dt', null, 'Como divide o dinheiro'), h('dd', null, pers ? `Do seu jeito: ${pers.grupos.map(g => g.nome + (g.pct != null ? ` ${dec(g.pct)}%` : '')).join(', ')}.` : m.divide))),
       h('div', { class: 'linha empurra-baixo' }, atual !== k && h('button', { class: 'bt pri', onclick: () => usa(k) }, 'Usar este'), h('button', { class: 'bt', onclick: () => comoFunciona(app, k, atual === k ? {} : { usar: () => usa(k) }) }, 'Como funciona')));
   });
   return [cab(t, atual && h('button', { class: 'bt', onclick: () => { app.params = {}; app.tela(); } }, 'Voltar ao meu plano')),
     h('div', { class: 'pilha' },
-      h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Escolha um jeito de planejar o mês. Todos usam os seus lançamentos e centros de custo, e você pode trocar quando quiser sem perder nada.'),
+      h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Escolha um jeito de planejar o mês. Todos usam os seus lançamentos e centros de custo, e você pode trocar quando quiser sem perder nada. Depois de escolher, toque em Personalizar para ajustar o modelo à sua realidade.'),
       h('div', { class: 'nota linha' }, h('span', { style: { flex: '1 1 220px' } }, 'Não sabe qual escolher? O que mais te incomoda hoje?'), h('span', { style: { flex: '1 1 260px' } }, ajuda)),
       h('div', { class: 'metodos' }, cartoes))];
+}
+/** Barra de divisão a partir de grupos personalizados (percentuais ou valores). */
+function divisaoGrupos(gs, modo) {
+  const peso = g => modo === 'pct' ? g.pct || 0 : modo === 'valor' ? g.valor || 0 : 1, tot = gs.reduce((s, g) => s + peso(g), 0);
+  if (!tot) return h('div', { class: 'divisao', 'aria-hidden': 'true' }, gs.map(g => h('span', { class: 'seg ' + g.cor, style: { flexGrow: '1' } })));
+  return h('div', { class: 'divisao', 'aria-hidden': 'true' }, gs.filter(g => peso(g) > 0).map(g => { const p = peso(g) / tot * 100; return h('span', { class: 'seg ' + g.cor, style: { flexGrow: String(peso(g)) }, title: g.nome }, modo === 'pct' && p >= 8 ? `${dec(g.pct, 0)}%` : ''); }));
 }
 
 /** Linha de comparação: planejado x real, com um marcador no alvo. modo 'limite' (bom ficar abaixo) ou 'atingir' (bom chegar). */
@@ -165,56 +182,81 @@ function metaLinha({ nome, ajuda, alvo, real, modo = 'limite', extra }) {
     h('div', { class: 'medidor' }, h('i', { style: { width: Math.min(100, real / max * 100) + '%' } }), alvo ? h('b', { style: { left: Math.min(100, alvo / max * 100) + '%' }, title: `Planejado: ${brl(alvo)}` }) : null),
     h('div', { class: 'linha peq' }, ajuda && h('span', { class: 'mudo' }, ajuda), h('span', { class: 'empurra estado' }, txt)));
 }
+/** Caixinhas das despesas do ano dentro do plano: quanto guardar neste mês e quanto já foi. */
+function linhaCaixinhas(app, r) {
+  const c = r.caixinhas; if (!c.n) return null;
+  return metaLinha({ nome: h('span', null, termo('caixinha', 'Caixinhas'), ' das despesas do ano'), alvo: c.alvo, real: c.guardado, modo: 'atingir', extra: h('i', { class: 'ponto g6' }),
+    ajuda: c.agora ? `Inclui ${brl(c.agora)} que vencem ainda este mês. Calculado em Despesas do ano.` : 'Para IPVA, IPTU, matrícula e outras contas que não vêm todo mês. Calculado em Despesas do ano.' });
+}
+const botaoCaixinhas = (app, r) => r.caixinhas.n ? h('button', { class: 'bt', onclick: () => app.ir('anuais') }, 'Abrir as caixinhas') : h('button', { class: 'bt txt', onclick: () => app.ir('anuais') }, 'Criar caixinhas para as despesas do ano');
 
 function ajustarRenda(app) {
-  const s = app.state, k = s.plan.method === 'kakebo';
+  const s = app.state, k = P.metodoAtual(s), kak = k === 'kakebo', pg = k === 'pague', dia = s.planCustom?.pague?.dia || '';
   return janela('Renda e meta do mês', h('div', { class: 'pilha' },
     campo('Renda do mês', dinheiro('renda', s.plan.income), 'Deixe em branco para o app usar as receitas do mês ou, sem elas, a média dos últimos meses.'),
-    k && campo('Meta de poupança', dinheiro('meta', s.plan.save), 'Quanto você quer guardar por mês antes de gastar.')),
-    { ok: 'Salvar', onOk: f => { s.plan.income = lerValor(f.get('renda'), 'Renda'); if (k) s.plan.save = lerValor(f.get('meta'), 'Meta'); app.salvar(); toast('Plano atualizado.'); } });
+    kak && campo('Meta de poupança', dinheiro('meta', s.plan.save), 'Quanto você quer guardar por mês antes de gastar.'),
+    pg && campo('Dia em que o salário cai (opcional)', h('input', { name: 'dia', type: 'number', min: 1, max: 31, inputmode: 'numeric', value: dia, placeholder: '5' }), 'É o dia de separar a parte do futuro, antes de gastar.')),
+    { ok: 'Salvar', onOk: f => {
+      s.plan.income = lerValor(f.get('renda'), 'Renda'); if (kak) s.plan.save = lerValor(f.get('meta'), 'Meta');
+      if (pg) { const d = f.get('dia') === '' ? 0 : +f.get('dia'); if (!(Number.isInteger(d) && d >= 0 && d <= 31)) throw new Error('O dia vai de 1 a 31, ou deixe em branco.'); s.planCustom ||= { metodo: 'pague', m: {}, pague: { dia: 0 } }; s.planCustom.pague = { dia: d }; }
+      app.salvar(); toast('Plano atualizado.');
+    } });
 }
 
 function mapear(app, metodo) {
-  const s = app.state, m = P.METODOS[metodo], grupos = m.grupos.filter(g => g[0] !== 'sobra');
-  return janela(metodo === 'potes' ? 'Em que pote entra cada centro' : 'Em que grupo entra cada centro', h('div', { class: 'pilha' },
+  const s = app.state, pers = P.personal(s, metodo), valor = P.modoDe(metodo) === 'valor', grupos = P.grupos(s, metodo).filter(g => !g.futuro);
+  const titulo = metodo === 'potes' ? 'Em que pote entra cada centro' : metodo === 'envelopes' ? 'Em que envelope entra cada centro' : 'Em que grupo entra cada centro';
+  return janela(titulo, h('div', { class: 'pilha' },
     h('p', { class: 'mudo' }, 'A escolha vale para todos os meses e não muda os seus lançamentos.'),
-    h('div', { class: 'grade' }, s.centers.map(c => campo(c.name, h('select', { name: c.id, value: P.grupoDe(s, metodo, c.id) }, grupos.map(([g, n]) => h('option', { value: g }, n))))))),
-    { ok: 'Salvar', onOk: f => { s.plan.maps[metodo] = Object.fromEntries(s.centers.map(c => [c.id, f.get(c.id)])); app.salvar(); toast('Divisão salva.'); } });
+    h('div', { class: 'grade' }, s.centers.map(c => campo(c.name, h('select', { name: c.id, value: P.grupoDe(s, metodo, c.id) || '' }, valor && h('option', { value: '' }, metodo === 'envelopes' ? 'Fora dos envelopes' : 'Linha própria'), grupos.map(g => h('option', { value: g.id }, g.nome))))))),
+    { ok: 'Salvar', onOk: f => {
+      if (pers) { let d = P.rascunho(s, metodo); for (const c of s.centers) d = P.op.mapear(d, c.id, f.get(c.id)); P.salvaPersonal(s, metodo, d); }
+      else s.plan.maps[metodo] = Object.fromEntries(s.centers.map(c => [c.id, f.get(c.id)]));
+      app.salvar(); toast('Divisão salva.');
+    } });
 }
 
 function definirValores(app, metodo) {
-  const s = app.state, vals = s.plan.amounts[metodo] || {}, sug = P.sugestaoPorCentro(s), bz = metodo === 'basezero', renda = P.rendaBase(s, app.mes).valor;
+  const s = app.state, pers = P.personal(s, metodo), vals = s.plan.amounts[metodo] || {}, sug = P.sugestaoPorCentro(s), bz = metodo === 'basezero', renda = P.rendaBase(s, app.mes).valor, cx = P.caixinhasDoMes(s, app.mes || mesLocal());
   const status = h('p', { class: 'nota', 'aria-live': 'polite' }), corpo = h('div', { class: 'grade' });
-  const inputs = [...s.centers.map(c => [c.id, c.name]), ...(bz ? [[P.POUPAR, 'Poupar e investir']] : [])].map(([id, n]) => [id, n, dinheiro(id, vals[id])]);
+  // Personalizado: um valor por grupo. Modelo: um valor por centro.
+  const sugGrupo = g => (pers ? s.centers.filter(c => pers.maps[c.id] === g.id) : [{ id: g.id }]).reduce((a, c) => a + (sug[c.id] || 0), 0);
+  const inputs = pers ? pers.grupos.map(g => [g.id, g.nome, dinheiro(g.id, g.valor), g.futuro ? 0 : sugGrupo(g)]) : [...s.centers.map(c => [c.id, c.name, dinheiro(c.id, vals[c.id]), sug[c.id] || 0]), ...(bz ? [[P.POUPAR, 'Poupar e investir', dinheiro(P.POUPAR, vals[P.POUPAR]), 0]] : [])];
   const soma = () => inputs.reduce((a, [, , el]) => { try { return a + lerValor(el.value, 'x'); } catch { return a; } }, 0);
   const conta = () => {
-    const t = soma();
+    const t = soma() + (bz ? cx.alvo : 0);
     if (bz) { const falta = renda - t; status.className = 'nota ' + (falta === 0 ? '' : falta > 0 ? 'aviso' : 'erro'); status.textContent = !renda ? `Distribuído: ${brl(t)}. Informe a renda em Renda e meta para o app conferir o zero.` : falta > 0 ? `Faltam ${brl(falta)} para distribuir.` : falta < 0 ? `Passou ${brl(-falta)} da renda de ${brl(renda)}.` : 'Cada real da renda tem destino.'; }
     else { status.className = 'nota'; status.textContent = `Total nos envelopes: ${brl(t)}${renda ? ` de ${brl(renda)} de renda` : ''}.`; }
   };
   corpo.append(...inputs.map(([, n, el]) => campo(n, el)));
   corpo.addEventListener('input', conta); conta();
-  const preencher = Object.keys(sug).length > 0 && h('button', { type: 'button', class: 'bt', onclick: () => { for (const [id, , el] of inputs) if (sug[id]) el.value = reais(sug[id]); conta(); } }, 'Usar a média dos últimos meses');
+  const preencher = Object.keys(sug).length > 0 && h('button', { type: 'button', class: 'bt', onclick: () => { for (const [, , el, v] of inputs) if (v) el.value = reais(v); conta(); } }, 'Usar a média dos últimos meses');
   return janela(bz ? 'Distribuir a renda' : 'Definir envelopes', h('div', { class: 'pilha' },
-    h('p', { class: 'mudo' }, bz ? 'Dê um destino a cada real, inclusive a poupança, até faltar zero.' : 'Dê limite só às categorias que quer controlar. Deixe em branco as outras.'),
+    h('p', { class: 'mudo' }, bz ? 'Dê um destino a cada real, inclusive a poupança, até faltar zero.' : 'Dê limite só ao que quer controlar. Deixe em branco o resto.'),
+    bz && cx.alvo > 0 && h('p', { class: 'nota' }, `${brl(cx.alvo)} já têm destino: as caixinhas das despesas do ano deste mês. O app conta esse valor sozinho.`),
     preencher, corpo, status),
-    { ok: 'Salvar', onOk: f => { const o = {}; for (const [id, n] of inputs) { const v = lerValor(f.get(id), n); if (v > 0) o[id] = v; } s.plan.amounts[metodo] = o; app.salvar(); toast(bz ? 'Distribuição salva.' : 'Envelopes salvos.'); } });
+    { ok: 'Salvar', onOk: f => {
+      if (pers) { let d = P.rascunho(s, metodo); for (const [id, n] of inputs) d = P.op.valor(d, id, lerValor(f.get(id), n)); P.salvaPersonal(s, metodo, d); }
+      else { const o = {}; for (const [id, n] of inputs) { const v = lerValor(f.get(id), n); if (v > 0) o[id] = v; } s.plan.amounts[metodo] = o; }
+      app.salvar(); toast(bz ? 'Distribuição salva.' : 'Envelopes salvos.');
+    } });
 }
 
 function planoKakebo(app, r) {
-  const s = app.state, ym = app.mes, agora = ym === mesLocal(), m = P.METODOS.kakebo;
+  const s = app.state, ym = app.mes, agora = ym === mesLocal(), gs = r.linhas;
   const dia = new Date().getDate(), sem = agora ? Math.min(3, Math.floor((dia - 1) / 7)) : -1;
   const notas = h('textarea', { name: 'nota', rows: 4, maxlength: 2000, id: 'kakebo-nota', value: s.plan.notes[ym] || '', placeholder: 'Ex.: pedir menos delivery nos dias de semana.' });
-  const poupou = r.sobra, meta = r.meta;
+  const poupou = r.sobra, meta = r.meta, cx = r.caixinhas;
   const frase = !r.renda.valor ? 'Informe a renda do mês para o kakebo calcular quanto dá para gastar.' : r.resta >= 0 ? `Ainda cabem ${brl(r.resta)} em gastos até o fim de ${mesNome(ym).toLowerCase()}${meta ? `, já separando ${brl(meta)} para a meta` : ''}.` : `Os gastos passaram ${brl(-r.resta)} do que cabia em ${mesNome(ym).toLowerCase()}.`;
   const total = r.semanas.map(w => Object.values(w).reduce((a, b) => a + b, 0)), maxSem = Math.max(1, ...total);
   return [
     folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], ['Meta de poupança', brl(meta)], ['Pode gastar', brl(r.disponivel)], ['Já gastou', brl(r.gasto)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      r.disponivel > 0 && h('div', { class: 'medidor grande' + (r.resta < 0 ? ' passou' : '') }, h('i', { style: { width: Math.min(100, r.gasto / r.disponivel * 100) + '%' } }))),
+      r.disponivel > 0 && h('div', { class: 'medidor grande' + (r.resta < 0 ? ' passou' : '') }, h('i', { style: { width: Math.min(100, r.gasto / r.disponivel * 100) + '%' } })),
+      cx.n > 0 && cx.alvo > 0 && h('p', { class: 'nota' + (meta && cx.alvo > meta ? ' aviso' : '') }, meta ? (cx.alvo > meta ? `As caixinhas das despesas do ano pedem ${brl(cx.alvo)} este mês, mais que a meta de poupança de ${brl(meta)}. Suba a meta em Renda e meta para o kakebo já contar esse dinheiro.` : `Da meta de ${brl(meta)}, ${brl(cx.alvo)} vão para as caixinhas das despesas do ano. Sobram ${brl(meta - cx.alvo)} para a reserva e os sonhos.`) : `As caixinhas das despesas do ano pedem ${brl(cx.alvo)} este mês. Inclua esse valor na meta de poupança.`)),
     h('div', { class: 'duas' },
-      folha('Os quatro grupos', h('ul', { class: 'pilha j' }, r.linhas.map((l, i) => metaLinha({ nome: l.nome, ajuda: l.ajuda, alvo: 0, real: l.real, extra: h('i', { class: 'ponto g' + (i + 1) }) }))), h('div', null, h('button', { class: 'bt', onclick: () => mapear(app, 'kakebo') }, 'Escolher o grupo de cada centro'))),
-      folha('Semana a semana', h('ul', { class: 'semanas' }, r.semanas.map((w, i) => h('li', { class: i === sem ? 'agora' : null }, h('span', null, P.SEMANAS[i], i === sem && h('small', null, ' (esta semana)')), h('span', { class: 'pilhada', role: 'img', 'aria-label': m.grupos.map(g => `${g[1]}: ${brl(w[g[0]])}`).join(', ') }, m.grupos.map((g, k) => w[g[0]] > 0 && h('i', { class: 'g' + (k + 1), style: { width: w[g[0]] / maxSem * 100 + '%' } }))), h('strong', { class: 'num' }, brl0(total[i]))))),
-        h('div', { class: 'legenda' }, m.grupos.map((g, k) => h('span', null, h('i', { class: 'g' + (k + 1) }), g[1]))),
+      folha(r.personalizado ? 'Os seus grupos' : 'Os quatro grupos', h('ul', { class: 'pilha j' }, gs.map(l => metaLinha({ nome: l.nome, ajuda: l.ajuda, alvo: 0, real: l.real, extra: h('i', { class: 'ponto ' + l.cor }) }))), h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => mapear(app, 'kakebo') }, 'Escolher o grupo de cada centro'))),
+      folha('Semana a semana', h('ul', { class: 'semanas' }, r.semanas.map((w, i) => h('li', { class: i === sem ? 'agora' : null }, h('span', null, P.SEMANAS[i], i === sem && h('small', null, ' (esta semana)')), h('span', { class: 'pilhada', role: 'img', 'aria-label': gs.map(g => `${g.nome}: ${brl(w[g.chave])}`).join(', ') }, gs.map(g => w[g.chave] > 0 && h('i', { class: g.cor, style: { width: w[g.chave] / maxSem * 100 + '%' } }))), h('strong', { class: 'num' }, brl0(total[i]))))),
+        h('div', { class: 'legenda' }, gs.map(g => h('span', null, h('i', { class: g.cor }), g.nome))),
         r.disponivel > 0 && agora && h('p', { class: 'mudo peq' }, `Para fechar o mês dentro do plano, o ideal é gastar até ${brl(Math.max(0, r.resta) / Math.max(1, 4 - sem))} por semana daqui em diante.`))),
     folha('Fim do mês: as quatro perguntas',
       h('ol', { class: 'perguntas' },
@@ -228,22 +270,31 @@ function planoKakebo(app, r) {
   ];
 }
 
+/** Aviso quando os percentuais personalizados não fecham 100%. */
+const avisoSoma = r => r.soma != null && Math.abs(r.soma - 100) >= 0.05 && h('p', { class: 'nota aviso' }, r.soma < 100 ? `Os percentuais somam ${dec(r.soma)}%: ${dec(100 - r.soma)}% da renda ficam sem destino. Ajuste em Personalizar.` : `Os percentuais somam ${dec(r.soma)}%, mais que a renda toda. Ajuste em Personalizar.`);
+/** Nota das caixinhas dentro do dinheiro para o futuro. */
+function notaCaixinhasFuturo(r) {
+  const c = r.caixinhas; if (!c.n || !c.alvo || !r.futuroAlvo) return null;
+  return h('p', { class: 'nota' + (c.alvo > r.futuroAlvo ? ' aviso' : '') }, c.alvo > r.futuroAlvo ? `As caixinhas das despesas do ano pedem ${brl(c.alvo)} este mês, mais que os ${brl(r.futuroAlvo)} para o futuro. Aumente a porcentagem do futuro em Personalizar ou reveja as despesas do ano.` : `Dos ${brl(r.futuroAlvo)} para o futuro, ${brl(c.alvo)} vão para as caixinhas das despesas do ano. Sobram ${brl(r.futuroAlvo - c.alvo)} para a reserva, os cofrinhos e os investimentos.`);
+}
 function planoPercentuais(app, r) {
-  const k = r.metodo, atingir = new Set(['sobra', 'educacao', 'doacao']), cores = { necessidades: 'g1', desejos: 'g2', sobra: 'g3', educacao: 'g5', diversao: 'g2', doacao: 'g4' };
-  const sobra = r.linhas.find(l => l.sobra), regra = 20;
-  const frase = !r.renda.valor ? 'Informe a renda do mês para comparar com a regra.' : `Sobraram ${pct(sobra.realPct)} da renda em ${mesNome(app.mes).toLowerCase()}. A regra pede ${regra}%.`;
+  const k = r.metodo, atingir = new Set(['sobra', 'educacao', 'doacao']);
+  const regra = r.futuroPct, futuro = r.linhas.filter(l => l.sobra), sobraPct = futuro.reduce((s, l) => s + l.realPct, 0);
+  const frase = !r.renda.valor ? 'Informe a renda do mês para comparar com a regra.' : `Sobraram ${pct(sobraPct)} da renda em ${mesNome(app.mes).toLowerCase()}. ${r.personalizado ? 'O seu plano' : 'A regra'} pede ${dec(regra)}%.`;
+  const titulo = r.personalizado ? (k === 'potes' ? 'Os seus potes' : 'As suas partes') : k === 'potes' ? 'Os seis potes' : 'As três partes';
   return [
-    folha(null, h('p', { class: 'frase' }, frase), divisaoReal(r)),
-    folha(k === 'potes' ? 'Os seis potes' : 'As três partes', h('ul', { class: 'pilha j' }, r.linhas.map(l => metaLinha({ nome: `${l.nome} (${l.pct}%)`, ajuda: l.ajuda, alvo: l.alvo, real: l.real, modo: atingir.has(l.chave) ? 'atingir' : 'limite', extra: h('i', { class: 'ponto ' + cores[l.chave] }) }))),
-      h('div', null, h('button', { class: 'bt', onclick: () => mapear(app, k) }, k === 'potes' ? 'Escolher o pote de cada centro' : 'Escolher o que é necessidade e desejo'))),
+    folha(null, h('p', { class: 'frase' }, frase), divisaoReal(r), avisoSoma(r)),
+    folha(titulo, h('ul', { class: 'pilha j' }, r.linhas.map(l => metaLinha({ nome: `${l.nome} (${dec(l.pct)}%)`, ajuda: l.ajuda, alvo: l.alvo, real: l.real, modo: l.sobra || atingir.has(l.chave) ? 'atingir' : 'limite', extra: h('i', { class: 'ponto ' + l.cor }) })), linhaCaixinhas(app, r)),
+      futuro.length > 1 && h('p', { class: 'mudo peq' }, 'O que sobrou das receitas se divide entre os grupos de futuro na proporção de cada um.'),
+      notaCaixinhasFuturo(r),
+      h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => mapear(app, k) }, k === 'potes' ? 'Escolher o pote de cada centro' : 'Escolher o grupo de cada centro'), botaoCaixinhas(app, r))),
   ];
 }
 /** Barra com o que aconteceu, ao lado da barra da regra. */
 function divisaoReal(r) {
   if (!r.renda.valor) return null;
-  const cores = { necessidades: 'g1', desejos: 'g2', sobra: 'g3', educacao: 'g5', diversao: 'g2', doacao: 'g4' };
   const barra = (titulo, itens) => h('div', { class: 'pilha j' }, h('span', { class: 'mudo peq' }, titulo), h('div', { class: 'divisao' }, itens.filter(([, v]) => v > 0).map(([n, v, c]) => h('span', { class: 'seg ' + c, style: { flexGrow: String(v) }, title: `${n}: ${pct(v)}` }, v >= 8 ? `${dec(v, 0)}%` : ''))));
-  return h('div', { class: 'pilha j' }, barra('A regra', r.linhas.map(l => [l.nome, l.pct, cores[l.chave]])), barra('O seu mês', r.linhas.map(l => [l.nome, l.realPct, cores[l.chave]])));
+  return h('div', { class: 'pilha j' }, barra(r.personalizado ? 'O seu plano' : 'A regra', r.linhas.map(l => [l.nome, l.pct, l.cor])), barra('O seu mês', r.linhas.map(l => [l.nome, l.realPct, l.cor])));
 }
 
 function planoValores(app, r) {
@@ -252,26 +303,137 @@ function planoValores(app, r) {
   const vazios = bz ? [] : r.linhas.filter(l => l.real >= l.alvo);
   const frase = bz ? (!r.renda.valor ? 'Informe a renda do mês para conferir o zero.' : r.falta > 0 ? `Faltam ${brl(r.falta)} da renda sem destino.` : r.falta < 0 ? `O plano passou ${brl(-r.falta)} da renda.` : 'Cada real da renda tem destino.')
     : vazios.length ? `${plural(vazios.length, 'envelope esvaziou', 'envelopes esvaziaram')} em ${mesNome(app.mes).toLowerCase()}: ${vazios.map(l => l.nome).join(', ')}.` : 'Todos os envelopes ainda têm dinheiro.';
-  const linhas = r.linhas.filter(l => bz ? l.alvo > 0 || l.real > 0 : true);
+  const linhas = r.linhas.filter(l => bz ? l.alvo > 0 || l.real > 0 : true), nomes = Object.fromEntries(app.state.centers.map(c => [c.id, c.name]));
+  const quais = l => r.personalizado && l.centros?.length && !(l.centros.length === 1 && nomes[l.centros[0]] === l.nome) ? `Junta: ${l.centros.map(c => nomes[c]).join(', ')}.` : '';
+  const futuros = r.futuros || (bz ? [{ chave: 'poupar', nome: 'Poupar e investir', alvo: r.poupar, real: r.poupado }] : []);
   return [
     folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], [bz ? 'Planejado' : 'Nos envelopes', brl(r.planejado)], ['Gasto no mês', brl(r.gasto)], !bz && ['Fora dos envelopes', brl(r.fora)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))),
-    folha(bz ? 'Planejado e realizado' : 'Seus envelopes', h('ul', { class: 'pilha j' }, linhas.map(l => metaLinha({ nome: l.nome, alvo: l.alvo, real: l.real, ajuda: !bz && l.real >= l.alvo && l.alvo ? 'Envelope vazio: segure esses gastos até o mês que vem.' : '' })),
-      bz && metaLinha({ nome: 'Poupar e investir', alvo: r.poupar, real: r.poupado, modo: 'atingir', ajuda: 'Comparado com o que sobrou das receitas.' })),
-      h('div', null, h('button', { class: 'bt', onclick: () => definirValores(app, r.metodo) }, bz ? 'Mudar a distribuição' : 'Mudar os envelopes'))),
+    folha(bz ? 'Planejado e realizado' : 'Seus envelopes', h('ul', { class: 'pilha j' }, linhas.map(l => metaLinha({ nome: l.nome, alvo: l.alvo, real: l.real, extra: l.cor && h('i', { class: 'ponto ' + l.cor }), ajuda: [!bz && l.real >= l.alvo && l.alvo ? 'Envelope vazio: segure esses gastos até o mês que vem.' : '', quais(l), l.solto ? 'Sem grupo: dê um destino a este centro em Personalizar.' : ''].filter(Boolean).join(' ') })),
+      bz && futuros.map(f => metaLinha({ nome: f.nome, alvo: f.alvo, real: f.real, modo: 'atingir', extra: f.cor && h('i', { class: 'ponto ' + f.cor }), ajuda: futuros.length > 1 ? 'Parte do que sobrou das receitas, na proporção do valor planejado.' : 'Comparado com o que sobrou das receitas.' })),
+      linhaCaixinhas(app, r)),
+      !bz && r.caixinhas.n > 0 && r.caixinhas.alvo > 0 && h('p', { class: 'mudo peq' }, `Fora dos envelopes, separe também ${brl(r.caixinhas.alvo)} para as caixinhas das despesas do ano: é dinheiro guardado, não gasto.`),
+      h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => definirValores(app, r.metodo) }, bz ? 'Mudar a distribuição' : 'Mudar os envelopes'), r.personalizado && h('button', { class: 'bt', onclick: () => mapear(app, r.metodo) }, bz ? 'Escolher o grupo de cada centro' : 'Escolher o envelope de cada centro'), botaoCaixinhas(app, r))),
   ];
 }
 
+/** Pague-se primeiro: quanto separar no dia do salário, quanto já foi separado e quanto sobra para gastar. */
+function planoPague(app, r) {
+  const ym = app.mes, sep = r.separado, alvo = r.alvoSeparar, falta = Math.max(0, alvo - sep.total), fut = r.linhas.filter(l => l.sobra), mes = mesNome(ym).toLowerCase();
+  const quando = r.dia ? `No dia ${r.dia}, assim que o salário cair` : 'Assim que a renda cair';
+  const passado = ym < mesLocal();
+  const frase = !r.renda.valor ? 'Informe a renda do mês para o app calcular quanto separar primeiro.' : passado ? (falta > 0 ? `Em ${mes}, você separou ${brl(sep.total)} dos ${brl(alvo)} planejados para o futuro.` : `Em ${mes}, você separou ${brl(sep.total)} para o futuro: o plano foi cumprido.`) : falta > 0 ? `${quando}, separe ${brl(alvo)} (${dec(r.futuroPct)}%) para o futuro. Faltam ${brl(falta)}.` : `Você já separou ${brl(sep.total)} para o futuro em ${mes}. O resto é livre para gastar sem culpa.`;
+  const partes = [['Reserva de emergência', sep.reserva, 'g4'], ['Caixinhas', sep.caixinhas, 'g6'], ['Cofrinhos', sep.cofrinhos, 'g3'], ['Aplicações do extrato', sep.investido, 'g5']];
+  return [
+    folha(null, h('p', { class: 'frase' }, frase), avisoSoma(r),
+      h('dl', { class: 'trio' }, [['Separar primeiro', brl(alvo)], ['Já separado', brl(sep.total)], ['Livre para gastar', brl(r.livre)], ['Ainda pode gastar', brl(r.resta)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', { class: a === 'Ainda pode gastar' && r.resta < 0 ? 'neg' : null }, b)))),
+      r.livre > 0 && h('div', { class: 'medidor grande' + (r.resta < 0 ? ' passou' : '') }, h('i', { style: { width: Math.min(100, r.gasto / r.livre * 100) + '%' } })),
+      r.livre > 0 && h('p', { class: 'mudo peq' }, r.resta >= 0 ? `Gastou ${brl(r.gasto)} dos ${brl(r.livre)} livres em ${mes}.` : `Os gastos passaram ${brl(-r.resta)} do que estava livre. O que foi separado continua guardado.`)),
+    h('div', { class: 'duas' },
+      folha('Para onde foi o que você separou', h('ul', { class: 'pilha j' }, fut.length > 1 ? fut.map(l => metaLinha({ nome: `${l.nome} (${dec(l.pct)}%)`, ajuda: l.ajuda, alvo: l.alvo, real: l.real, modo: 'atingir', extra: h('i', { class: 'ponto ' + l.cor }) }))
+        : metaLinha({ nome: 'Separado no mês', alvo, real: sep.total, modo: 'atingir', extra: h('i', { class: 'ponto ' + (fut[0]?.cor || 'g6') }) }), linhaCaixinhas(app, r)),
+        h('ul', { class: 'ex-lista' }, partes.map(([n, v, c]) => h('li', null, h('i', { class: 'ponto ' + c }), h('span', null, n), h('strong', { class: 'num' }, brl(v))))),
+        notaCaixinhasFuturo(r),
+        h('p', { class: 'mudo peq' }, 'Conta como separado o que você registrou como guardado na reserva, nas caixinhas e nos cofrinhos neste mês, mais as aplicações do extrato. Se o mesmo dinheiro foi registrado nos dois lugares, ele aparece duas vezes.'),
+        h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => app.ir('metas') }, 'Guardar na reserva ou num cofrinho'), botaoCaixinhas(app, r))),
+      folha('O resto é livre', h('p', null, 'Neste método você não precisa dividir os gastos por categoria. Se a parte do futuro já foi separada, o que sobra pode ser gasto como você quiser.'),
+        h('p', { class: 'mudo' }, 'Quer acompanhar algumas categorias mesmo assim? Em Personalizar, separe o grupo Livre para gastar em dois, como Casa e Lazer, e escolha os centros de cada um.'),
+        r.linhas.filter(l => !l.sobra).length > 1 && h('ul', { class: 'pilha j' }, r.linhas.filter(l => !l.sobra).map(l => metaLinha({ nome: `${l.nome} (${dec(l.pct)}%)`, alvo: l.alvo, real: l.real, extra: h('i', { class: 'ponto ' + l.cor }) }))))),
+  ];
+}
+
+/* ---------- Personalizar o método ---------- */
+let ed = null; // rascunho em edição: { k, d, antes }
+function abrirPersonalizar(app, k) { ed = null; app.params = { personalizar: k }; app.tela(); }
+function personalizar(app, t, k) {
+  const s = app.state, m = P.METODOS[k], modo = P.modoDe(k), renda = P.rendaBase(s, app.mes || mesLocal()).valor || 500000, nomes = Object.fromEntries(s.centers.map(c => [c.id, c.name]));
+  if (!ed || ed.k !== k) ed = { k, d: P.rascunho(s, k), antes: P.rascunho(s, k) };
+  const sai = () => { ed = null; app.params = {}; app.tela(); };
+  const corpo = h('div', { class: 'pilha' }), soma = h('div', { 'aria-live': 'polite' }), previa = h('div', { class: 'pilha j' });
+  const nomeGrupo = modo === 'valor' && k === 'envelopes' ? 'envelope' : k === 'potes' ? 'pote' : 'grupo';
+  const aplica = (f, redesenha = true) => { try { ed.d = f(ed.d); } catch (x) { toast(x.message, true); return false; } if (redesenha) desenha(); else atualiza(); return true; };
+  const centrosDe = id => s.centers.filter(c => ed.d.maps[c.id] === id);
+  const marcaCentros = (lista, marcados = []) => h('div', { class: 'opcoes duas-col' }, lista.length ? lista.map(c => h('label', null, h('input', { type: 'checkbox', name: 'c', value: c.id, checked: marcados.includes(c.id) }), c.name)) : h('p', { class: 'mudo peq' }, 'Nenhum centro para mover.'));
+  const lerPct = v => { const n = parseMoney(String(v ?? '').replace('%', '').trim() || '0'); if (n == null || n < 0 || n > 10000) throw new Error('A porcentagem vai de 0 a 100.'); return n / 100; };
+
+  // Janelas das operações que mudam a estrutura.
+  const novo = futuro => janela(futuro ? 'Novo grupo para o futuro' : `Novo ${nomeGrupo}`, h('div', { class: 'pilha' },
+    campo('Nome', h('input', { name: 'n', required: true, maxlength: 40, placeholder: futuro ? 'Ex.: Investimentos' : 'Ex.: Pets' })),
+    modo === 'pct' && campo('Porcentagem da renda', h('input', { name: 'p', inputmode: 'decimal', autocomplete: 'off', placeholder: '5' }), 'Tire de outro grupo depois, para a soma fechar 100%.'),
+    modo === 'valor' && campo(k === 'envelopes' ? 'Limite do mês' : 'Valor do mês', dinheiro('v', 0)),
+    !futuro && h('fieldset', null, h('legend', null, 'Centros que passam a entrar nele'), marcaCentros(s.centers))),
+  { ok: 'Criar', onOk: f => { if (!aplica(d => P.op.novo(d, { nome: f.get('n'), pct: modo === 'pct' ? lerPct(f.get('p')) : 0, valor: modo === 'valor' ? lerValor(f.get('v'), 'Valor') : 0, futuro, centros: f.getAll('c') }, k))) throw new Error('Confira os dados.'); } });
+  const juntar = g => { const outros = ed.d.grupos.filter(x => x.id !== g.id && x.futuro === g.futuro); if (!outros.length) return toast(`Não há outro ${g.futuro ? 'grupo de futuro' : nomeGrupo} para juntar.`, true);
+    return janela(`Juntar ${g.nome} com outro`, h('div', { class: 'pilha' }, h('p', { class: 'mudo' }, `Os centros, ${modo === 'pct' ? 'a porcentagem' : modo === 'valor' ? 'o valor' : 'os gastos'} e o lugar de ${g.nome} passam para o grupo escolhido.`),
+      campo('Juntar com', h('select', { name: 'b' }, outros.map(x => h('option', { value: x.id }, x.nome)))), campo('Nome do grupo unido (opcional)', h('input', { name: 'n', maxlength: 40, placeholder: 'Deixe em branco para manter o nome' }))),
+    { ok: 'Juntar', onOk: f => { if (!aplica(d => P.op.juntar(d, f.get('b'), g.id, f.get('n')))) throw new Error('Não deu para juntar.'); } }); };
+  const separar = g => janela(`Separar ${g.nome} em dois`, h('div', { class: 'pilha' },
+    h('p', { class: 'mudo' }, `O grupo novo leva parte ${modo === 'pct' ? `dos ${dec(g.pct)}%` : modo === 'valor' ? 'do valor' : 'dos centros'} de ${g.nome}.`),
+    campo('Nome do grupo novo', h('input', { name: 'n', required: true, maxlength: 40, placeholder: 'Ex.: Delivery' })),
+    modo === 'pct' && campo(`Quanto da porcentagem vai para ele (de ${dec(g.pct)}%)`, h('input', { name: 'p', inputmode: 'decimal', autocomplete: 'off', placeholder: dec((g.pct || 0) / 2) })),
+    modo === 'valor' && campo(`Quanto do valor vai para ele (de ${brl(g.valor)})`, dinheiro('v', 0)),
+    !g.futuro && h('fieldset', null, h('legend', null, 'Centros que vão para o grupo novo'), marcaCentros(centrosDe(g.id)))),
+  { ok: 'Separar', onOk: f => { if (!aplica(d => P.op.separar(d, g.id, { nome: f.get('n'), pct: modo === 'pct' ? lerPct(f.get('p')) : 0, valor: modo === 'valor' ? lerValor(f.get('v'), 'Valor') : 0, centros: f.getAll('c') }, k))) throw new Error('Confira os dados.'); } });
+
+  const cores = g => h('div', { class: 'cor-escolha', role: 'group', 'aria-label': `Cor de ${g.nome}` }, P.CORES.map((c, i) => h('button', { type: 'button', class: c, 'aria-pressed': String(g.cor === c), 'aria-label': `Cor ${i + 1}`, onclick: () => aplica(d => P.op.cor(d, g.id, c)) })));
+  const cartao = g => {
+    const cs = centrosDe(g.id), nome = h('input', { value: g.nome, maxlength: 40, 'aria-label': `Nome de ${g.nome}`, oninput: e => { if (e.target.value.trim()) aplica(d => P.op.renomear(d, g.id, e.target.value), false); } });
+    const num = modo === 'pct' ? h('span', { class: 'pct-campo' }, h('input', { value: dec(g.pct || 0), inputmode: 'decimal', autocomplete: 'off', 'aria-label': `Porcentagem de ${g.nome}`, oninput: e => { try { aplica(d => P.op.pct(d, g.id, lerPct(e.target.value)), false); } catch (x) { toast(x.message, true); } } }), h('span', { 'aria-hidden': 'true' }, '%'))
+      : modo === 'valor' ? dinheiro('v-' + g.id, g.valor, { 'aria-label': `${k === 'envelopes' ? 'Limite' : 'Valor'} de ${g.nome}`, oninput: e => { try { aplica(d => P.op.valor(d, g.id, lerValor(e.target.value, 'Valor')), false); } catch {} } }) : null;
+    return h('li', { class: 'pers-grupo', 'data-g': g.id },
+      h('div', { class: 'linha' }, h('i', { class: 'ponto ' + g.cor }), nome, num),
+      cores(g),
+      !g.futuro && h('p', { class: 'mudo peq' }, cs.length ? `Centros: ${cs.map(c => c.name).join(', ')}.` : modo === 'valor' ? 'Nenhum centro ainda.' : 'Nenhum centro: recebe os centros novos que não tiverem grupo.'),
+      g.futuro && h('p', { class: 'mudo peq' }, h('span', { class: 'etiqueta neutra' }, 'Para o futuro'), ' ', k === 'pague' ? 'Comparado com o que você separou no mês.' : 'Comparado com o que sobra das receitas depois dos gastos.'),
+      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt', onclick: () => separar(g) }, 'Separar em dois'), h('button', { type: 'button', class: 'bt txt', onclick: () => juntar(g) }, 'Juntar com outro'),
+        modo === 'valor' && h('button', { type: 'button', class: 'bt txt perigo', 'aria-label': `Tirar ${g.nome}`, onclick: () => aplica(d => P.op.excluir(d, g.id)) }, 'Tirar')));
+  };
+  const atualiza = () => {
+    if (modo === 'pct') { const c = P.confereSoma(ed.d); soma.replaceChildren(h('p', { class: 'nota ' + (c.ok ? '' : 'aviso') }, c.ok ? 'Os percentuais somam 100%. Cada real da renda tem um lugar.' : c.falta > 0 ? `Soma: ${dec(c.soma)}%. Faltam ${dec(c.falta)}% para fechar 100%. Dá para salvar assim, mas essa parte da renda fica sem destino.` : `Soma: ${dec(c.soma)}%. Passou ${dec(-c.falta)}% de 100%. Tire de algum grupo.`)); }
+    else if (modo === 'valor') { const t = ed.d.grupos.reduce((a, g) => a + g.valor, 0); soma.replaceChildren(h('p', { class: 'nota' }, `Total planejado: ${brl(t)}${P.rendaBase(s, app.mes || mesLocal()).valor ? ` de ${brl(renda)} de renda` : ''}.`)); }
+    const difs = P.diferencas(ed.antes, ed.d, s.centers), err = P.problemas(ed.d, k);
+    const barra = (titulo, d) => h('div', { class: 'pilha j' }, h('span', { class: 'mudo peq' }, titulo), divisaoGrupos(d.grupos, modo));
+    previa.replaceChildren(barra('Como está', ed.antes), barra('Como fica', ed.d),
+      modo !== 'livre' && h('ul', { class: 'ex-lista' }, ed.d.grupos.map(g => h('li', null, h('i', { class: 'ponto ' + g.cor }), h('span', null, g.nome + (g.pct != null ? ` (${dec(g.pct)}%)` : '')), h('strong', { class: 'num' }, brl(modo === 'pct' ? Math.round(renda * (g.pct || 0) / 100) : g.valor))))),
+      modo === 'pct' && h('p', { class: 'mudo peq' }, `Valores com renda de ${brl(renda)}${P.rendaBase(s, app.mes || mesLocal()).valor ? '' : ' (exemplo)'}.`),
+      difs.length ? h('div', { class: 'pilha j' }, h('strong', null, 'O que muda'), h('ul', { class: 'pers-difs' }, difs.map(x => h('li', null, x)))) : h('p', { class: 'mudo' }, 'Nada mudou ainda.'),
+      err.map(x => h('p', { class: 'nota erro' }, x)));
+  };
+  const desenha = () => {
+    const gasto = ed.d.grupos.filter(g => !g.futuro);
+    corpo.replaceChildren(
+      folha(`Seus ${nomeGrupo === 'grupo' ? 'grupos' : nomeGrupo + 's'}`, h('ul', { class: 'pers-lista' }, ed.d.grupos.map(cartao)), soma,
+        h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => novo(false) }, `Novo ${nomeGrupo}`), k !== 'kakebo' && k !== 'envelopes' && h('button', { type: 'button', class: 'bt', onclick: () => novo(true) }, 'Novo grupo para o futuro'))),
+      folha('Em que grupo entra cada centro', h('p', { class: 'mudo' }, 'Mude aqui para juntar ou separar categorias. Vale para todos os meses e não muda os seus lançamentos.'),
+        h('div', { class: 'grade' }, s.centers.map(c => campo(c.name, h('select', { value: ed.d.maps[c.id] || '', onchange: e => aplica(d => P.op.mapear(d, c.id, e.target.value)) },
+          (modo === 'valor' || !ed.d.maps[c.id]) && h('option', { value: '' }, modo === 'valor' ? (k === 'envelopes' ? 'Fora dos envelopes' : 'Linha própria') : `Automático (${ed.d.grupos.find(g => g.id === P.METODOS[k].padrao?.[c.id])?.nome || ed.d.grupos.find(g => g.id === ed.d.resto)?.nome || gasto[0]?.nome})`),
+          gasto.map(g => h('option', { value: g.id }, g.nome))))))),
+      folha('Prévia', previa));
+    atualiza();
+  };
+  desenha();
+  const salvar = () => { try { P.salvaPersonal(s, k, ed.d); } catch (x) { return toast(x.message, true); } const n = m.nome; ed = null; app.params = {}; app.salvar(); toast(`Pronto. O ${n} agora segue o seu jeito.`); };
+  const original = async () => { if (!await confirmar('Voltar ao modelo original', `Os grupos voltam a ser os do ${m.nome}. Seus lançamentos não mudam, e as escolhas que você fez nos grupos do modelo continuam valendo.`, 'Voltar ao original', false)) return; P.voltaOriginal(s, k); ed = null; app.params = {}; app.salvar(); toast(`O ${m.nome} voltou ao modelo original.`); };
+  return [cab(`Personalizar: ${m.nome}`, h('button', { class: 'bt txt', onclick: sai }, 'Cancelar')),
+    h('div', { class: 'pilha' },
+      h('p', { class: 'mudo', style: { maxWidth: '70ch' } }, `Comece pelo modelo e ajuste à sua realidade: renomeie, mude ${modo === 'pct' ? 'as porcentagens' : modo === 'valor' ? 'os valores' : 'os grupos'}, crie, junte ou separe ${nomeGrupo}s e escolha as cores. Confira a prévia e salve. Nada muda nos seus lançamentos.`),
+      corpo,
+      h('div', { class: 'pers-rodape' }, h('button', { class: 'bt pri', onclick: salvar }, 'Salvar o meu jeito'), h('button', { class: 'bt', onclick: sai }, 'Cancelar'),
+        (P.personal(s, k) || P.diferencas(P.rascunho({ ...s, planCustom: { m: {} } }, k), ed.d, s.centers).length > 0) && h('button', { class: 'bt txt empurra', onclick: original }, 'Voltar ao modelo original')))];
+}
+
 function plano(app, t) {
-  const s = app.state, k = s.plan.method;
+  const s = app.state, k = P.metodoAtual(s);
   if (!k || app.params.escolher) return escolherMetodo(app, t);
+  if (app.params.personalizar && P.METODOS[app.params.personalizar]) return personalizar(app, t, app.params.personalizar);
   const m = P.METODOS[k], ym = app.mes || mesLocal(), r = P.planoDoMes(s, ym, k);
   if (!app.mes) app.mes = ym;
   const origem = { informada: 'informada por você', mes: `receitas de ${mesNome(ym).toLowerCase()}`, tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' }[r.renda.origem];
   const seletor = mesesDados(s).length > 0 && h('div', { class: 'mes' }, (() => { const ms = mesesDados(s), i = ms.indexOf(app.mes), vai = x => { app.mes = x; app.tela(); }; return [h('button', { class: 'bt', 'aria-label': 'Mês anterior', disabled: i <= 0, onclick: () => vai(ms[i - 1]) }, '‹'), h('select', { 'aria-label': 'Mês', value: app.mes, onchange: e => vai(e.target.value) }, [...ms].reverse().map(x => h('option', { value: x }, mesNome(x)))), h('button', { class: 'bt', 'aria-label': 'Próximo mês', disabled: i < 0 || i >= ms.length - 1, onclick: () => vai(ms[i + 1]) }, '›')]; })());
   const topo = h('div', { class: 'faixa-metodo' },
-    h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, 'Método em uso'), h('h2', null, termo(GID[k], m.nome)), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
-    h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, k === 'kakebo' ? 'Renda e meta' : 'Renda do mês'), h('button', { class: 'bt txt', onclick: () => { app.params = { escolher: true }; app.tela(); } }, 'Trocar método')));
-  const corpo = k === 'kakebo' ? planoKakebo(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r);
+    h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, r.personalizado ? 'Método em uso, do seu jeito' : 'Método em uso'), h('h2', null, termo(GID[k], m.nome)), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
+    h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, k === 'kakebo' ? 'Renda e meta' : k === 'pague' ? 'Renda e dia do salário' : 'Renda do mês'),
+      h('button', { class: 'bt', onclick: () => abrirPersonalizar(app, k) }, 'Personalizar'), h('button', { class: 'bt txt', onclick: () => { app.params = { escolher: true }; app.tela(); } }, 'Trocar método')));
+  const corpo = k === 'kakebo' ? planoKakebo(app, r) : k === 'pague' ? planoPague(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r);
   return [cab(t, seletor), h('div', { class: 'pilha' }, topo, !s.tx.length && h('p', { class: 'nota aviso' }, 'Importe seus lançamentos para comparar o plano com o que aconteceu.'), ...corpo)];
 }
 
@@ -355,14 +517,14 @@ const AJUDA = [
   ['Navegar pelo celular', ['A barra de baixo leva a Início, Lançamentos e Planejar com um toque. As outras telas ficam em Mais. O voltar do Android fecha o menu ou a janela aberta antes de sair da tela.', 'Em Lançamentos, toque num lançamento para editar a data, o valor, a descrição ou o centro de custo. Arraste para a esquerda para excluir; o aviso que aparece embaixo tem Desfazer.', 'Na Visão geral, deslize o resumo do mês para o lado para ver o mês anterior ou o seguinte. O selo no alto mostra quando o que você fez foi salvo.']],
   ['Lançar falando e atalhos', ['Toque no botão + no meio da barra de baixo (no computador, nos atalhos da Visão geral), escolha Falar e diga, por exemplo, "gastei 68 no mercado e recebi 1.275 de um freela". O app monta os lançamentos para você conferir.', 'Fale os valores em número. O reconhecimento de voz é do Chrome e passa o áudio pelo Google; se preferir, escreva a frase.', 'Os atalhos Entrada e Saída incluem um lançamento à mão.']],
   ['Contas a vencer', ['Cadastre as contas do mês, como aluguel, luz e internet, com o dia do vencimento.', 'A Visão geral avisa quando uma conta vence hoje, está perto de vencer ou atrasou. Marque como paga quando pagar.', 'Toque em Lembrete na agenda para o Google Agenda avisar no celular todo mês, mesmo com o app fechado.']],
-  ['Planejamento do mês', ['Escolha entre kakebo, 50/30/20, base zero, envelopes e seis potes. Os cartões mostram para quem cada um serve e quanto trabalho dá.', 'Toque em Como funciona para ver a ideia, um exemplo com os seus números e a história do método.', 'Trocar de método não apaga nada.']],
+  ['Planejamento do mês', ['Escolha entre kakebo, 50/30/20, base zero, envelopes, seis potes e pague-se primeiro. Os cartões mostram para quem cada um serve e quanto trabalho dá.', 'Toque em Como funciona para ver a ideia, um exemplo com os seus números e a história do método.', 'Toque em Personalizar para deixar o método do seu jeito: renomear, mudar as porcentagens, criar, juntar ou separar grupos e escolher as cores. Voltar ao modelo original desfaz tudo isso.', 'As caixinhas das despesas do ano entram no plano sozinhas, como dinheiro para o futuro.', 'Trocar de método não apaga nada.']],
   ['Ferramentas', ['O simulador de dívidas compara a bola de neve com a avalanche.', 'O desafio das 52 semanas acompanha a sua reserva semana a semana.']],
   ['Carteira e perfil do investidor', ['Importe o relatório de Posição da B3 ou cadastre os investimentos à mão.', 'Responda as 9 perguntas do perfil para ver se a carteira está dentro do teto do seu perfil.', 'O Relatório junta tudo e pode ser salvo em PDF.']],
   ['Finanças compartilhadas', ['Em Segurança e dados, crie um grupo, como Casa, e convide outra pessoa com um código.', 'O grupo tem lançamentos, plano e carteira próprios. Troque entre Pessoal e o grupo no alto do menu.']],
   ['Segurança e celular', ['Seus dados são cifrados neste aparelho antes de serem gravados. Nem quem administra o app consegue lê-los.', 'Guarde a chave de recuperação e baixe uma cópia cifrada de vez em quando.', 'No Chrome do Android, toque em ⋮ e em Instalar app para ter a Gaveta na tela inicial.']],
 ];
 function ajuda(app, t) {
-  return [cab(t, h('button', { class: 'bt', onclick: () => app.ir('glossario') }, 'Glossário e guias'), h('button', { class: 'bt pri', onclick: () => passoAPasso(true) }, 'Ver o passo a passo')), h('div', { class: 'pilha', style: { maxWidth: '760px' } },
+  return [cab(t, h('button', { class: 'bt', onclick: () => app.ir('tutorial') }, 'Trilhas e dúvidas'), h('button', { class: 'bt', onclick: () => app.ir('glossario') }, 'Glossário e guias'), h('button', { class: 'bt pri', onclick: () => passoAPasso(true) }, 'Ver o passo a passo')), h('div', { class: 'pilha', style: { maxWidth: '760px' } },
     h('p', { class: 'mudo' }, 'Toque num assunto para abrir.'),
     h('div', { class: 'sanfona' }, AJUDA.map(([n, itens], i) => h('details', { open: i === 0 || null }, h('summary', null, n), h('ul', null, itens.map(x => h('li', null, x)))))),
     h('p', null, 'Quer entender um método de planejamento? Abra ', h('a', { href: '#plano', onclick: () => { app.params = { escolher: true }; } }, 'Planejamento do mês'), ' e toque em Como funciona.'),

@@ -116,3 +116,22 @@ export async function inviteHash(code) { const h = new Uint8Array(await crypto.s
 const inviteKey = async code => aes(await hkdf(enc.encode(cleanKey(code, inviteMsg)), 'convite-chave'), ['encrypt', 'decrypt']);
 export async function sealInvite(code, obj) { return seal(await inviteKey(code), enc.encode(JSON.stringify(obj)), 'convite', 'invite'); }
 export async function openInvite(code, box) { try { return JSON.parse(dec.decode(await open(await inviteKey(code), box, 'convite', 'invite'))); } catch { throw new Error('Este código não abre o convite. Confira se copiou inteiro.'); } }
+
+/* ---------- Entrar com a digital neste aparelho (WebAuthn com a extensão PRF) ---------- */
+// O autenticador do aparelho só devolve a saída PRF (32 bytes secretos, fixos para a credencial e o sal) depois da digital ou do rosto.
+// Dela sai, por HKDF, a chave AES-GCM que cifra o pacote do aparelho (chave do cofre, e-mail e, com a nuvem, a chave de autenticação).
+// No armazenamento do navegador fica só o texto cifrado, o id da credencial e o sal do PRF. Sem PRF não há como ligar esta opção.
+async function deviceKey(prf, credId) {
+  const p = new Uint8Array(prf); if (p.length < 32) throw new Error('A digital não devolveu a chave esperada.');
+  return aes(await hkdf(p, 'digital|' + credId), ['encrypt', 'decrypt']);
+}
+export async function sealDevice(prf, credId, obj) { return seal(await deviceKey(prf, credId), enc.encode(JSON.stringify(obj)), credId, 'digital'); }
+export async function openDevice(prf, credId, box) {
+  try { return JSON.parse(dec.decode(await open(await deviceKey(prf, credId), box, credId, 'digital'))); }
+  catch { throw new Error('A digital não abriu o cofre neste aparelho. Entre com a senha e ligue a digital de novo.'); }
+}
+/** Bytes da chave do cofre, conferindo a senha. Só para montar o pacote do aparelho; quem chama apaga depois de usar. */
+export const rawWithPassword = (env, id, kek) => rawFromPassword(env, id, kek);
+export const importDek = rawB64 => aes(unb64(rawB64), ['encrypt', 'decrypt']);
+/** Marca da senha e da chave de recuperação atuais: muda quando qualquer uma das duas é trocada. */
+export async function envTag(env) { return b64(await crypto.subtle.digest('SHA-256', enc.encode(`${env?.pwd?.ct || ''}|${env?.rec?.ct || ''}`))); }

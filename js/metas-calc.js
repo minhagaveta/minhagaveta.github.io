@@ -1,5 +1,6 @@
 // Cálculos e dados de: reserva de emergência, cofrinhos com prazo e metas de longo prazo. Puro (sem DOM), testável no Node.
 // Não importa state.js nem finance.js (finance depende de state, que depende deste arquivo): as contas do mês ficam aqui.
+import { plano as planoAnual, guardado as guardadoAnual, dataVenc } from './anuais-calc.js';
 const RECEITA = '_receita', TRANSF = '_transf', INVEST = '_invest'; // iguais aos de state.js
 export const ESSENCIAIS = ['moradia', 'alimentacao', 'transporte', 'saude', 'educacao', 'impostos'];
 export const RV = ['acoes', 'fii', 'etf', 'exterior'];
@@ -35,7 +36,7 @@ export function normaliza(o) {
   out.medals = Object.fromEntries(Object.entries(O(g.medals)).filter(([k, v]) => MEDALHAS.some(m => m[0] === k) && D(v)));
   out.checkin = g.checkin !== false;
   out.smt = typeof g.smt === 'string' && /^\d{4}-\d{2}$/.test(g.smt) ? g.smt : '';
-  return { goals: out };
+  return { goals: out, planCustom: normalizaPersonal(O(o).planCustom) };
 }
 
 /* ---------- Datas ---------- */
@@ -169,4 +170,53 @@ export function poupeMais(state, hoje = hojeLocal()) {
   const tipica = mediana(use.map(x => m[x].receita));
   if (!m[mes] || use.length < 2 || tipica <= 0 || ult < tipica * 1.05) return null;
   return { mes, ultimo: ult, tipica, alta: (ult / tipica - 1) * 100, atual: state.plan?.save || 0, opcoes: [1, 2].map(pp => ({ pp, mais: Math.round(tipica * pp / 100), novo: (state.plan?.save || 0) + Math.round(tipica * pp / 100) })) };
+}
+
+/* ---------- Personalização do Planejamento do mês (chave planCustom) ---------- */
+// Fica aqui, e não em plano.js, porque plano.js importa state.js e finance.js: validar lá criaria um ciclo state → extras-estado → plano → state.
+// Formato: { metodo: '' | 'pague', m: { [método]: { grupos: [{ id, nome, ajuda, cor, pct, valor, futuro }], maps: { centro: grupo }, resto } }, pague: { dia } }
+export const PLAN_METODOS = ['kakebo', 'r503020', 'basezero', 'envelopes', 'potes', 'pague'], PLAN_VALOR = ['basezero', 'envelopes'], MAX_GRUPOS = 12;
+const GID = /^[a-z0-9][a-z0-9_-]{0,39}$/, CID = /^[a-z0-9][a-z0-9_-]{0,59}$/;
+const pctOk = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v * 10) / 10 : null;
+export const personalVazio = () => ({ metodo: '', m: {}, pague: { dia: 0 } });
+/** Valida a personalização dos métodos. Recebe o objeto bruto (pode ser lixo) e devolve sempre um objeto íntegro. */
+export function normalizaPersonal(o) {
+  const p = O(o), out = personalVazio();
+  out.metodo = p.metodo === 'pague' ? 'pague' : '';
+  out.pague.dia = Number.isInteger(O(p.pague).dia) && p.pague.dia >= 1 && p.pague.dia <= 31 ? p.pague.dia : 0;
+  for (const [k, d] of Object.entries(O(p.m))) {
+    if (!PLAN_METODOS.includes(k)) continue;
+    const valor = PLAN_VALOR.includes(k), vistos = new Set();
+    const grupos = L(O(d).grupos).map(g => ({ id: typeof g.id === 'string' && GID.test(g.id) ? g.id : '', nome: S(g.nome, 40) || 'Grupo', ajuda: S(g.ajuda, 120),
+      cor: typeof g.cor === 'string' && /^g[1-6]$/.test(g.cor) ? g.cor : 'g1', pct: valor || k === 'kakebo' ? null : pctOk(g.pct) ?? 0, valor: valor ? V(g.valor) : 0, futuro: g.futuro === true }))
+      .filter(g => g.id && !vistos.has(g.id) && vistos.add(g.id)).slice(0, MAX_GRUPOS);
+    const gasto = grupos.filter(g => !g.futuro).map(g => g.id);
+    if (!grupos.length || (!valor && !gasto.length)) continue;
+    const maps = Object.fromEntries(Object.entries(O(O(d).maps)).filter(([c, g]) => CID.test(c) && gasto.includes(g)).slice(0, 80));
+    out.m[k] = { grupos, maps, resto: gasto.includes(O(d).resto) ? d.resto : valor ? '' : gasto[0] };
+  }
+  return out;
+}
+
+/* ---------- Para onde vai o que eu guardo: reserva, caixinhas, cofrinhos e longo prazo ---------- */
+const positivosNoMes = (deps, ym) => (deps || []).filter(d => d.value > 0 && d.date.startsWith(ym)).reduce((s, d) => s + d.value, 0);
+/** Quanto foi separado no mês em cada lugar (só os depósitos, sem as retiradas e pagamentos). investido: aplicações líquidas do extrato. */
+export function separadoNoMes(state, ym) {
+  const g = state.goals || goalsVazio(), a = state.anuais?.list || [];
+  const reserva = positivosNoMes(g.reserve.deposits, ym), cofrinhos = g.list.reduce((s, m) => s + positivosNoMes(m.deposits, ym), 0), caixinhas = a.reduce((s, x) => s + positivosNoMes(x.deps, ym), 0);
+  const investido = Math.max(0, (state.tx || []).filter(t => t.cat === INVEST && t.date.startsWith(ym)).reduce((s, t) => s - t.amount, 0));
+  return { reserva, caixinhas, cofrinhos, investido, total: reserva + caixinhas + cofrinhos + investido };
+}
+/** As quatro gavetas do dinheiro guardado, lidas de onde já estão (goals, anuais e carteira), sem copiar nada. */
+export function paraOndeVai(state, faixa = [3, 6], hoje = hojeLocal()) {
+  const g = state.goals || goalsVazio(), ym = hoje.slice(0, 7), a = state.anuais || { list: [], incluiMes: false }, R = reserva({ ...state, goals: g }, faixa, hoje);
+  const cx = a.list.map(x => { const p = planoAnual(x, ym, a.incluiMes); return { id: x.id, nome: x.name, tem: guardadoAnual(x), alvo: p.alvo, porMes: p.porMes, prox: p.proxima?.ym || '', data: p.proxima ? dataVenc(x, p.proxima.ym) : '' }; });
+  const cf = g.list.map(m => { const st = statusMeta(m, hoje); return { id: m.id, nome: m.name, tem: st.tem, alvo: m.target, due: m.due, concluida: st.concluida, porMes: st.ritmo && !st.ritmo.vencida ? st.ritmo.porMes : 0 }; });
+  const soma = (l, k) => l.reduce((s, i) => s + i[k], 0), rv = rendaVariavel(state.assets);
+  const caixinhas = { tem: soma(cx, 'tem'), alvo: soma(cx, 'alvo'), porMes: soma(cx, 'porMes'), n: cx.length, itens: cx };
+  const cofrinhos = { tem: soma(cf, 'tem'), alvo: soma(cf, 'alvo'), porMes: soma(cf, 'porMes'), n: cf.length, itens: cf };
+  const prazos = [...cx.filter(i => i.data && i.tem < i.alvo).map(i => ({ tipo: 'caixinha', id: i.id, nome: i.nome, data: i.data, falta: i.alvo - i.tem })),
+    ...cf.filter(i => i.due && !i.concluida).map(i => ({ tipo: 'cofrinho', id: i.id, nome: i.nome, data: i.due, falta: Math.max(0, i.alvo - i.tem) }))].sort((p, q) => p.data.localeCompare(q.data));
+  const reservaG = { tem: R.tem, alvo: R.alvo, completa: R.completa, fonte: R.fonte }, longo = { tem: rv, alvo: g.rv.target };
+  return { reserva: reservaG, caixinhas, cofrinhos, longo, total: R.tem + caixinhas.tem + cofrinhos.tem + rv, mes: separadoNoMes({ ...state, goals: g }, ym), prazos };
 }
