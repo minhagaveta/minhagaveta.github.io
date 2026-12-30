@@ -26,6 +26,8 @@ const cotDe = app => (app.state.cot ||= C.normaliza({}).cot);
 const mem = { viaUrl: false, dono: null, q: new Map(), serie: new Map(), err: new Map(), fx: null, fxAt: 0, cr: null, crAt: 0, fxErr: '', bloqueio: null, rodando: false, ibovFora: false };
 function confere(app) { if (mem.dono !== app.session) Object.assign(mem, { dono: app.session, q: new Map(), serie: new Map(), err: new Map(), fx: null, fxAt: 0, cr: null, crAt: 0, fxErr: '', bloqueio: null, ibovFora: false, viaUrl: false }); }
 /** Cotações já em memória (para outras telas lerem sem gastar consultas). Map ticker → cotação. */
+/** Dólar e euro em memória ({ USD: { preco }, EUR: { preco } }) ou null. */
+export const fxEmMemoria = () => mem.fx;
 export const emMemoria = () => new Map([...mem.q].map(([k, v]) => [k, v.d]));
 
 /* ---------- Rede ---------- */

@@ -215,5 +215,5 @@ test('outros formatos de extrato: Excel (XLSX), tabela HTML salva como .xls e co
   const [h] = await P.readFile('e.xls', bytes(html)); assert.equal(h.kind, 'extrato'); assert.deepEqual(h.tx.map(t => [t.desc, t.amount]), [['PADARIA & CIA', -1250], ['SALARIO', 500000]]);
   const [c] = await P.readFile('e.csv', bytes('Data Mov.;Histórico;Débito;Crédito\n05/12/2026;TARIFA;15,00;\n06/12/2026;PIX RECEBIDO;;200,00\n'));
   assert.deepEqual(c.tx.map(t => t.amount), [-1500, 20000]);
-  await assert.rejects(P.readFile('e.pdf', bytes('%PDF-1.4 x')), /PDF ainda não/);
+  await assert.rejects(P.readFile('e.pdf', bytes('%PDF-1.4 x')), /Não consegui ler este PDF/);
 });

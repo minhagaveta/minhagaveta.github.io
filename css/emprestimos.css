@@ -1,1 +1,26 @@
-/* emprestimos */
+/* Estilos de: emprestimos (Quem me deve) */
+.emp-saldo{font-weight:620;text-align:right}.emp-saldo.pos{color:var(--ok)}.emp-saldo.neg{color:var(--errot)}
+.emp-nome{font-size:17px}
+.emp-detalhe>summary,.emp-reg details>summary{cursor:pointer;font-weight:600;padding:6px 0}
+.emp-detalhe>ul{margin-top:8px}
+.emp-reg{border:1px solid var(--linha);border-radius:8px;padding:12px 14px;background:var(--folha)}
+.emp-reg.acertado{background:var(--claro)}
+.emp-reg p{margin:0}
+.emp-barra{height:8px;border-radius:99px;background:var(--trilho);overflow:hidden}
+.emp-barra i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.emp-parcelas{display:grid;gap:4px;margin-top:6px}
+.emp-parcelas .num{min-width:84px}
+.emp-movs{border-top:1px dashed var(--linha);padding-top:8px}
+.emp-movs .bt.txt,.emp-reg .bt.txt{min-height:36px}
+.emp-dica{display:block;font-weight:400;margin-top:2px}
+.emp-check{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--linha);border-radius:6px;background:var(--folha);cursor:pointer}
+.emp-check input{margin-top:3px;flex:none}
+.emp-lanc{display:grid;gap:8px;border:0;padding:0;margin:0}
+.emp-lanc legend{font-weight:600;margin-bottom:6px}
+.emp-abas .bt{min-width:110px}
+.emp-msg{width:100%;font:inherit;line-height:1.4;resize:vertical}
+/* O QR fica preto no branco também no tema escuro: leitores precisam de contraste. */
+.emp-qr{background:#fff;padding:6px;border-radius:8px;width:min(240px,100%);margin:8px auto 0;border:1px solid var(--linha)}
+.emp-qr svg{display:block;width:100%;height:auto}
+.emp-visao .linha{align-items:center}
+.emp-reg .chip{display:inline-block;margin-top:2px}

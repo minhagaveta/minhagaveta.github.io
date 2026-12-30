@@ -1,1 +1,23 @@
-/* viagem */
+/* Estilos de: viagem (orçamento de viagem) */
+.vg-lista{list-style:none;margin:0;padding:0}
+.vg-cartao{display:grid;gap:8px;padding:14px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.vg-cartao h3{font-size:16px}
+.vg-cartao .bt{min-height:44px}
+.vg-cats li{display:grid;gap:6px;padding:10px 0;border-top:1px solid var(--linha)}
+.vg-cats li:first-child{border-top:0;padding-top:0}
+.vg-cats li.passou .num{color:var(--erro)}
+.vg-orc-linha{border:1px solid var(--linha);border-radius:8px;padding:8px 12px 10px;margin:0;display:grid;gap:8px}
+.vg-orc-linha legend{font-weight:600;padding:0 4px}
+.vg-orc-linha .linha{flex-wrap:nowrap}
+.vg-orc-linha .linha input{flex:1 1 50%;min-width:0}
+.vg-orc-linha .linha select{flex:1 1 50%;min-width:0}
+.vg-gastos{list-style:none;margin:0;padding:0}
+.vg-gasto{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center}
+.vg-gasto .marca-linha{cursor:pointer;min-height:40px;align-items:center}
+.vg-gasto .marca-linha strong{overflow-wrap:anywhere}
+.vg-gasto .vg-cat{grid-column:1/-1;max-width:260px}
+.vg-gasto.marcado{background:var(--claro);border-radius:6px;padding:8px 10px;border-top-color:transparent}
+.vg-res .bt{min-height:40px}
+.vg-frase{max-width:34ch}
+@media (max-width:640px){.vg-gasto .vg-cat{max-width:none}.vg-res li{flex-wrap:wrap}}
+.vg-esconde[hidden]{display:none!important}

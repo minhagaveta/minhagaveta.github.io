@@ -22,8 +22,9 @@ import { normaliza as ajuda } from './ajuda-calc.js';
 import { normaliza as carro } from './carro-calc.js';
 import { normaliza as viagem } from './viagem-calc.js';
 import { normaliza as emprestimos } from './emprestimos-calc.js';
+import { normaliza as bancos } from './bancos-calc.js';
 
-const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos];
+const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos];
 /** Recebe o objeto bruto (pode faltar tudo) e devolve só as chaves novas, já validadas. */
 export function normalizaExtras(o) {
   const src = o && typeof o === 'object' ? o : {}, out = {};

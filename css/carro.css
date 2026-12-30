@@ -1,1 +1,17 @@
-/* carro */
+/* Estilos de: carro (diário do carro) */
+.car-abas{overflow-x:auto;scrollbar-width:none}.car-abas button{white-space:nowrap;min-height:44px}
+.car-veics{display:flex;flex-wrap:wrap;gap:8px}.car-veics .bt{min-height:44px}
+.car-corpo{margin-top:16px}
+.car-lista{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.car-item,.car-lembrete{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--linha)}
+.car-item:first-child,.car-lembrete:first-child{border-top:0;padding-top:0}
+.car-item p,.car-lembrete p{margin:0}
+.car-lembrete.vencido{border-left:4px solid var(--erro);padding-left:12px}
+.car-lembrete.perto{border-left:4px solid var(--latao);padding-left:12px}
+.car-lembrete .bt{min-height:44px}
+.car-tipos{display:flex;flex-wrap:wrap;gap:8px}.car-tipos .bt{min-height:44px}
+.car-graf{max-width:560px}
+.legenda i.car-misto{background:var(--tinta2)}
+.car-lancar{display:grid;gap:10px}
+.car-veredito{margin:0;font-size:18px;font-weight:600}
+@media (max-width:640px){.car-abas button{padding:10px 9px}.car-tipos .bt{flex:1 1 40%}.car-lembrete .linha .bt{flex:1 1 auto}}

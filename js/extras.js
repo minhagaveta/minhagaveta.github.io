@@ -22,8 +22,9 @@ import * as ajuda from './ajuda.js';
 import * as carro from './carro.js';
 import * as viagem from './viagem.js';
 import * as emprestimos from './emprestimos.js';
+import * as bancos from './bancos.js';
 
-const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos];
+const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos];
 export const EXTRAS = Object.assign({}, ...MODS.map(m => m.TELAS || {}));
 /** Cartões extras na tela Ferramentas: [tela, nome, descrição]. */
 export const FERR_EXTRAS = MODS.flatMap(m => m.FERR || []);

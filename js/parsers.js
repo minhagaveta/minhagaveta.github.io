@@ -1,4 +1,5 @@
 import { readXlsx } from './xlsx.js';
+import { lerPDF, ErroPDF } from './pdf.js';
 export const MAX_BYTES = 10 * 1024 * 1024, MAX_ROWS = 20000;
 export const plain = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -202,11 +203,12 @@ function linhasDeExtrato(rows, formato) {
 }
 
 /** Identifica o arquivo pelo conteúdo. Devolve uma lista de resultados a revisar. */
-export async function readFile(name, bytes) {
+/** `opcoes.senha`: senha do PDF protegido (usada só nesta leitura, nunca guardada). */
+export async function readFile(name, bytes, opcoes = {}) {
   if (!bytes.length) throw new Error('O arquivo está vazio.');
   if (bytes.length > MAX_BYTES) throw new Error('O arquivo passa de 10 MB. Exporte um período menor.');
   const sig = String.fromCharCode(...bytes.subarray(0, 4));
-  if (sig === '%PDF') throw new Error('PDF ainda não é aceito. No app ou no site do banco, procure exportar o extrato em OFX, Excel (XLS ou XLSX) ou CSV.');
+  if (sig === '%PDF' || /%PDF-/.test(String.fromCharCode(...bytes.subarray(0, 1024)))) return [await lerPDFExtrato(bytes, opcoes.senha)];
   if (sig.startsWith('PK')) {
     const sheets = await readXlsx(bytes);
     try { return [parseB3(sheets)]; } catch { /* não é a Posição da B3: tenta como extrato */ }
@@ -222,4 +224,114 @@ export async function readFile(name, bytes) {
   const r = linhasDeExtrato(parseCSV(text), 'CSV');
   if (!r) throw new Error('Não reconheci o arquivo. Use OFX, CSV, Excel (XLSX) ou a planilha Posição da B3.');
   return [r];
+}
+
+/* ---------- Fatura ou extrato em PDF (o texto vem de js/pdf.js) ---------- */
+const MESES = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+const LONGOS = new Set(['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']);
+const mesDe = t => { const x = plain(t).replace(/\.$/, ''); return (x.length === 3 || LONGOS.has(x)) && MESES[x.slice(0, 3)] || 0; };
+const VALOR = /^[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}[-+DC]?$/;
+const iso = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : ''; };
+const ano = y => y.length === 2 ? 2000 + +y : +y;
+/** Data no começo de tk[i]: 05/12, 05/12/2025, 05/DEZ, "05 DEZ", "05 de dez. 2025". Devolve { d, m, y, n } (n = palavras usadas). */
+export function dataPDF(tk, i) {
+  let r = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{4}|\d{2}))?$/.exec(tk[i] || '');
+  if (r && +r[2] >= 1 && +r[2] <= 12 && +r[1] >= 1 && +r[1] <= 31) return { d: +r[1], m: +r[2], y: r[3] ? ano(r[3]) : 0, n: 1 };
+  if ((r = /^(\d{1,2})[/-]([A-Za-zç]{3,9})\.?$/.exec(tk[i] || '')) && mesDe(r[2])) return { d: +r[1], m: mesDe(r[2]), y: 0, n: 1 };
+  if (/^\d{1,2}$/.test(tk[i] || '') && +tk[i] >= 1 && +tk[i] <= 31) {
+    let j = i + 1; if (plain(tk[j]) === 'de') j++;
+    const m = mesDe(tk[j] || ''); if (!m) return null;
+    let k = j + 1; if (plain(tk[k]) === 'de' && /^\d{4}$/.test(tk[k + 1] || '')) k++;
+    return /^\d{4}$/.test(tk[k] || '') ? { d: +tk[i], m, y: +tk[k], n: k - i + 1 } : { d: +tk[i], m, y: 0, n: j - i + 1 };
+  }
+  return null;
+}
+/** Junta sinais e símbolos ao número: "- R$ 1.234,56" vira "-1.234,56"; "50,00 D" vira "50,00D". */
+const normalizaLinha = t => String(t).replace(/[\u2212\u2013\u2014]/g, '-').replace(/\u00a0/g, ' ')
+  .replace(/(^|\s)([-+])\s*R\$\s*/gi, '$1$2').replace(/(^|[^A-Za-z])R\$\s*/gi, '$1 ')
+  .replace(/(^|\s)([-+])\s+(?=\d[\d.]*,\d{2}(?:\s|$|[-+DC]))/g, '$1$2').replace(/(\d,\d{2})\s+([-+DC])(?=\s|$)/g, '$1$2').replace(/\s+/g, ' ').trim();
+const IGNORA = [
+  ['saldo', /^saldo\b|\bsaldo (anterior|do dia|final|disponivel|em conta)\b|^s ?a ?l ?d ?o\b/],
+  ['total', /^(total|subtotal|sub-total|valor total|total geral)\b/],
+  ['resumo', /^(resumo|limite|valor (minimo|da fatura)|pagamento minimo|minimo|fatura anterior|lancamentos( no cartao| nacionais| internacionais| do mes| atuais)?$|encargos( financeiros| totais| do mes| cobrados)?$|juros (do rotativo|rotativo|de financiamento)|taxa de juros|cet\b|custo efetivo|credito rotativo|parcelamento de fatura|proxima fatura|demais faturas|compras parceladas)/],
+];
+const PAGAMENTO = /^(pagamento|pagto|pgto|pag\.? ?fat|pagamento de fatura|credito de pagamento)\b/;
+const ESTORNO = /\bestorno|\bestornad|\bdevolu|\breembols|\bcashback|\bcredito (de|por|ref)|\bajuste a credito/;
+const CREDITO_CONTA = /credito|recebid|deposito|salario|rendimento|estorno|devolu|resgate|reembols/;
+const BANCOS = [['Nubank', /nubank|nu pagamentos/], ['Itaú', /\bitau\b|itaucard/], ['Bradesco', /bradesco/], ['Santander', /santander/], ['Caixa', /caixa economica|\bcaixa\b/], ['Banco do Brasil', /banco do brasil|ourocard/], ['Inter', /banco inter\b|\binter\b/], ['C6', /\bc6\b/], ['Sicredi', /sicredi/], ['Sicoob', /sicoob/], ['BTG', /\bbtg\b/], ['XP', /\bxp (investimentos|visa|cartao)/]];
+
+/** Data de referência (vencimento, fechamento, fim do período ou a maior data com ano) para completar o ano das datas DD/MM. */
+function referencia(txts, hoje) {
+  const data = s => { let r = /(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})\b/.exec(s); if (r) return iso(ano(r[3]), +r[2], +r[1]); if ((r = /(\d{1,2}) (?:de )?([a-z]{3,9})\.?,? (?:de )?(\d{4})/.exec(s)) && mesDe(r[2])) return iso(+r[3], mesDe(r[2]), +r[1]); return ''; };
+  for (const re of [/vencimento|vence em|venc\b|venc\./, /fechamento|data de corte|corte\b/]) for (const t of txts) { const i = t.search(re); if (i >= 0) { const d = data(t.slice(i, i + 60)); if (d) return d; } }
+  for (const t of txts) { const r = /(\d{1,2}\/\d{1,2}\/\d{4}) ?(?:a|ate|-) ?(\d{1,2}\/\d{1,2}\/\d{4})/.exec(t); if (r) return data(r[2]); }
+  let max = ''; for (const t of txts) for (const m of t.matchAll(/\d{1,2}\/\d{1,2}\/\d{4}/g)) { const d = data(m[0]); if (d > max) max = d; }
+  return max || hoje;
+}
+
+/**
+ * Lançamentos de uma fatura de cartão ou extrato a partir das linhas de texto do PDF (strings ou { texto }).
+ * Devolve o mesmo formato da importação de CSV/OFX, mais `pdf` (achados, ignorados, total da fatura).
+ */
+export function parsePDFTexto(linhas, hoje = new Date().toISOString().slice(0, 10)) {
+  const cru = linhas.map(l => String(typeof l === 'string' ? l : l?.texto ?? '')).filter(l => l.trim()), txt = cru.map(normalizaLinha), baixo = txt.map(plain), tudo = baixo.join('\n');
+  const cartao = /\bfatura\b/.test(tudo) && /venciment|pagamento minimo|limite/.test(tudo) || /pagamento minimo/.test(tudo);
+  const ref = referencia(baixo, hoje), refT = Date.parse(ref + 'T00:00:00Z');
+  const brutos = [], ignorados = []; let dolarAntes = false, ultimaData = null, anterior = false, totalDoc = null;
+  const motivo = d => { for (const [m, re] of IGNORA) if (re.test(d)) return m; return cartao && PAGAMENTO.test(d) ? 'pagamento' : ''; };
+  const completa = ({ d, m, y }) => { if (y) return iso(y, m, d); const ry = +ref.slice(0, 4); let r = iso(ry, m, d); if (r && Date.parse(r + 'T00:00:00Z') > refT + 20 * 864e5) r = iso(ry - 1, m, d); return r; };
+  txt.forEach((linha, li) => {
+    const tk = linha.split(' '), lb = baixo[li], lc = plain(cru[li]);
+    // Cabeçalho com dólar e real: diz em que ordem vêm as colunas de valor.
+    if (/us\$|\busd\b|dolar/.test(lc) && /(^|[^u])r\$|\breais\b/.test(lc) && !dataPDF(tk, 0)) dolarAntes = lc.search(/us\$|\busd\b|dolar/) < lc.search(/(^|[^u])r\$|\breais\b/);
+    const achou = [];
+    for (let i = 0; i < tk.length;) {
+      const dt = dataPDF(tk, i); if (!dt) { if (achou.length || i === 0) break; i++; continue; }
+      let j = i + dt.n; const ini = j; while (j < tk.length && !VALOR.test(tk[j])) j++;
+      if (j >= tk.length || j === ini) break;
+      const vals = []; while (j < tk.length && VALOR.test(tk[j])) { if (!/^(us\$|usd)$/i.test(tk[j - 1] || '')) vals.push(tk[j]); j++; }
+      const desc = tk.slice(ini, j - vals.length).filter(w => !/^(us\$|usd)$/i.test(w)).join(' ').replace(/^[•*·.]{2,}\s*\d{4}\s+/, '').trim();
+      achou.push({ dt, desc, v: vals.length > 1 && dolarAntes ? vals[vals.length - 1] : vals[0] }); i = j;
+    }
+    // Extrato que só põe a data na primeira linha do dia
+    if (!achou.length && !cartao && anterior && ultimaData && /[a-z]/i.test(tk[0] || '') && !dataPDF(tk, 0)) {
+      const j = tk.findIndex(w => VALOR.test(w)); if (j > 0) achou.push({ dt: ultimaData, desc: tk.slice(0, j).join(' '), v: tk[j] });
+    }
+    anterior = achou.length > 0;
+    if (!achou.length) {
+      const m = tk.some(w => VALOR.test(w)) && motivo(plain(tk.filter(w => !VALOR.test(w)).join(' ')));
+      if (m) { ignorados.push({ texto: linha.slice(0, 120), motivo: m }); if (m === 'total' && totalDoc === null && /fatura|lancamentos|a pagar/.test(lb)) totalDoc = parseMoney(tk.filter(w => VALOR.test(w)).pop()); }
+      return;
+    }
+    for (const a of achou) {
+      ultimaData = a.dt; const d = plain(a.desc), m = motivo(d);
+      if (m) { ignorados.push({ texto: `${a.desc} ${a.v}`.slice(0, 120), motivo: m }); continue; }
+      const date = completa(a.dt), v = parseMoney(a.v.replace(/\+$/, '')), cred = /^\+|[C+]$/.test(a.v);
+      if (!date || v === null || !a.desc) continue;
+      brutos.push({ date, desc: a.desc.slice(0, 300), v, cred, d });
+    }
+  });
+  // Sinal: numa fatura, o lado que aparece mais é o dos gastos; crédito marcado e estorno entram como entrada.
+  const neg = brutos.filter(b => b.v < 0).length, pos = brutos.length - neg, semSinal = !brutos.some(b => b.v < 0 || b.cred);
+  const tx = [];
+  for (const b of brutos) {
+    let amount = cartao ? (neg > pos ? b.v : -b.v) : semSinal ? (CREDITO_CONTA.test(b.d) ? Math.abs(b.v) : -Math.abs(b.v)) : b.v;
+    if (cartao && b.cred) amount = Math.abs(b.v);
+    if (cartao && amount < 0 && ESTORNO.test(b.d)) amount = -amount;
+    if (amount) tx.push({ date: b.date, amount, desc: b.desc, fitid: '' });
+  }
+  const cab = baixo.slice(0, 40).filter(l => !dataPDF(l.split(' '), 0)).join('\n'), banco = BANCOS.find(([, re]) => re.test(cab))?.[0], fim = /final:? ?(\d{4})\b/.exec(cab)?.[1];
+  const account = banco ? `${cartao ? 'Cartão' : 'Conta'} ${banco}${fim ? ' final ' + fim : ''}` : cartao ? `Cartão de crédito${fim ? ' final ' + fim : ''}` : '';
+  const soma = -tx.reduce((a, t) => a + t.amount, 0);
+  return { kind: 'extrato', format: 'PDF', ext: '', account, type: cartao ? 'cartao' : 'conta', tx, bad: 0, balance: null, balanceDate: '', runningOk: null,
+    pdf: { linhas: txt.length, lancamentos: tx.length, ignorados, referencia: ref, total: cartao ? totalDoc : null, soma: cartao ? soma : null, semSinal: !cartao && semSinal && tx.length > 0 } };
+}
+
+/** PDF de fatura ou extrato: lê o texto (com a senha, se houver) e acha os lançamentos. A senha não é guardada. */
+export async function lerPDFExtrato(bytes, senha) {
+  const doc = await lerPDF(bytes, senha || '');
+  const r = parsePDFTexto(doc.linhas);
+  if (!r.tx.length) throw new ErroPDF(`Li o PDF (${doc.paginas === 1 ? '1 página' : doc.paginas + ' páginas'}), mas não encontrei lançamentos com data, descrição e valor. Alguns bancos montam o PDF de um jeito que não dá para ler. Exporte em OFX ou CSV, que funcionam melhor.`, 'sem-lancamentos');
+  r.pdf.paginas = doc.paginas; r.pdf.cifrado = doc.cifrado;
+  return r;
 }

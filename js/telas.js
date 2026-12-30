@@ -131,21 +131,58 @@ const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffs
 
 /* ---------- Importar ---------- */
 let fila = [];
+// PDF com senha esperando a senha: só na memória desta tela, apagado ao abrir ou descartar. A senha nunca é guardada.
+let senhaPDF = [];
+const PDF_DICA = new Set(['sem-texto', 'sem-lancamentos', 'cripto', 'ilegivel']);
 async function receber(app, files) {
-  const erros = [];
-  for (const f of files) try { for (const r of await readFile(f.name, new Uint8Array(await f.arrayBuffer()))) fila.push({ ...r, file: f.name }); } catch (e) { erros.push(`${f.name}: ${e.message}`); }
-  app.params.erros = erros; app.tela();
+  const erros = []; let dica = false;
+  for (const f of files) { let bytes = null; try { bytes = new Uint8Array(await f.arrayBuffer()); for (const r of await readFile(f.name, bytes)) fila.push({ ...r, file: f.name }); } catch (e) {
+    if (e.codigo === 'senha') { senhaPDF.push({ nome: f.name, bytes }); continue; }
+    erros.push(`${f.name}: ${e.message}`); dica ||= PDF_DICA.has(e.codigo);
+  } }
+  senhaPDF.dono = app.session; app.params.erros = erros; app.params.dicaPDF = dica; app.tela();
+}
+const comoExportar = app => EXTRAS.bancos && h('button', { type: 'button', class: 'bt', id: 'ir-bancos', onclick: () => app.ir('bancos') }, 'Como exportar o extrato do meu banco');
+/** Pede a senha do PDF. Ela vai direto para a leitura e some: não fica no estado, no armazenamento nem nesta tela. */
+function pedeSenha(app, p) {
+  const inp = h('input', { type: 'password', id: 'pdf-senha', name: 'senha', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', required: true, autofocus: true, maxlength: 128 });
+  const bt = h('button', { class: 'bt pri', id: 'pdf-abrir' }, 'Abrir PDF'), larga = () => { senhaPDF.shift(); p.bytes = null; };
+  return h('form', { class: 'folha pilha', id: 'pdf-senha-form', onsubmit: async e => {
+    e.preventDefault(); let senha = inp.value; inp.value = ''; bt.disabled = true; bt.textContent = 'Abrindo…';
+    try { const rs = await readFile(p.nome, p.bytes, { senha }); senha = ''; larga(); for (const r of rs) fila.push({ ...r, file: p.nome }); }
+    catch (x) { senha = ''; if (x.codigo === 'senha' || x.codigo === 'senha-errada') p.errou = (p.errou || 0) + 1; else { larga(); app.params.erros = [...(app.params.erros || []), `${p.nome}: ${x.message}`]; app.params.dicaPDF ||= PDF_DICA.has(x.codigo); } }
+    app.tela();
+  } },
+  h('h2', null, `Este PDF tem senha: ${p.nome}`),
+  h('p', null, 'Digite a senha que o banco usa para abrir a fatura ou o extrato. Muitos bancos usam os primeiros dígitos do CPF; a regra costuma vir no e-mail ou na mensagem que trouxe o arquivo.'),
+  p.errou > 0 && h('p', { class: 'nota erro', role: 'alert' }, `A senha não abriu o PDF${p.errou > 1 ? ` (${p.errou} tentativas)` : ''}. Confira maiúsculas, pontos e quantos dígitos o banco pede.`),
+  campo('Senha do PDF', inp, 'A senha fica só neste aparelho e não é guardada: serve apenas para abrir este arquivo agora.'),
+  h('div', { class: 'linha' }, bt, h('button', { type: 'button', class: 'bt txt', onclick: () => { larga(); app.tela(); } }, 'Descartar arquivo')));
+}
+/** O que a leitura do PDF achou e o que deixou de fora (totais, pagamentos, saldo). */
+function resumoPDF(r) {
+  const p = r.pdf; if (!p) return null;
+  const nomes = { total: 'total ou subtotal', pagamento: 'pagamento da fatura anterior', saldo: 'saldo', resumo: 'resumo da fatura' };
+  return h('div', { class: 'pilha j', id: 'pdf-resumo' },
+    h('p', { class: 'nota' }, `Li ${p.paginas === 1 ? '1 página' : `${p.paginas} páginas`} do PDF${p.cifrado ? ' (aberto com senha)' : ''} e achei ${plural(p.lancamentos, 'lançamento', 'lançamentos')}. Confira as linhas abaixo antes de importar: cada banco monta o PDF de um jeito.`),
+    p.total !== null && p.total !== undefined && (p.total === p.soma ? h('p', { class: 'nota' }, `A soma dos lançamentos confere com o total da fatura, ${brl(p.total)}.`) : h('p', { class: 'nota aviso' }, `A soma dos lançamentos (${brl(p.soma)}) é diferente do total que aparece no PDF (${brl(p.total)}). Pode ser saldo anterior, encargos ou alguma linha que não consegui ler. Confira com a fatura.`)),
+    p.semSinal && h('p', { class: 'nota aviso' }, 'O PDF não mostra se cada valor é entrada ou saída. Considerei entrada só o que parece crédito (salário, depósito, recebido) e saída o resto. Confira.'),
+    p.ignorados.length > 0 && h('details', null, h('summary', null, `Deixei de fora ${plural(p.ignorados.length, 'linha de resumo', 'linhas de resumo')} (totais, pagamento da fatura anterior, saldo)`),
+      h('ul', { class: 'mudo peq' }, p.ignorados.slice(0, 30).map(i => h('li', null, `${i.texto} (${nomes[i.motivo] || i.motivo})`)))));
 }
 function importar(app, t) {
   const s = app.state, dono = app.session;
   if (fila.length && fila.dono && fila.dono !== dono) fila = [];
+  if (senhaPDF.length && senhaPDF.dono !== dono) senhaPDF = [];
   fila.dono = dono;
+  if (senhaPDF.length) return [cab(t), pedeSenha(app, senhaPDF[0])];
   if (fila.length) return [cab(t), fila[0].kind === 'mapear' ? mapear(app, fila[0]) : fila[0].kind === 'carteira' ? revisarCarteira(app, fila[0]) : revisarExtrato(app, fila[0])];
   const toque = matchMedia('(pointer: coarse)').matches; // celular: não há como arrastar arquivos
-  const inp = h('input', { type: 'file', id: 'arquivo', class: 'vh', multiple: true, accept: '.ofx,.qfx,.csv,.txt,.xlsx,.xls,.html,.htm,text/csv,text/html,application/vnd.ms-excel,text/plain,application/x-ofx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream', onchange: e => receber(app, [...e.target.files]) });
-  const z = h('div', { class: 'solta', ondragover: e => { e.preventDefault(); z.classList.add('sobre'); }, ondragleave: () => z.classList.remove('sobre'), ondrop: e => { e.preventDefault(); receber(app, [...e.dataTransfer.files]); } }, h('h2', null, toque ? 'Escolha os arquivos' : 'Solte os arquivos aqui'), h('p', { class: 'mudo' }, `Extrato ou fatura em OFX ou CSV, e carteira na planilha de Posição da B3. Até 10 MB cada.${toque ? ' Os arquivos baixados do banco costumam ficar na pasta Downloads.' : ''}`), h('button', { class: 'bt pri', onclick: () => inp.click() }, 'Escolher arquivos'), inp, h('p', { class: 'peq mudo' }, 'A leitura acontece neste aparelho. O arquivo original não é enviado nem guardado.'));
-  return [cab(t), demoAviso(app), h('div', { class: 'pilha' }, app.params.erros?.map(e => h('p', { class: 'nota erro', role: 'alert' }, e)), z,
-    folha('Onde encontrar os arquivos', h('div', { class: 'estudo' }, [['Extrato do banco', 'No aplicativo ou internet banking, abra o extrato e procure exportar, compartilhar ou salvar como OFX. Se não houver, use Excel (XLS ou XLSX) ou CSV. PDF ainda não é aceito.'], ['Fatura do cartão', 'Exporte em CSV ou OFX. Sem ela, o app só enxerga o pagamento da fatura, não os gastos.'], ['Carteira de investimentos', 'Em investidor.b3.com.br, baixe o relatório de Posição em Excel. O que não está na B3 entra pela tela Carteira.']].map(([a, b]) => h('div', null, h('h3', null, a), h('p', { class: 'mudo' }, b))))),
+  const inp = h('input', { type: 'file', id: 'arquivo', class: 'vh', multiple: true, accept: '.ofx,.qfx,.csv,.txt,.xlsx,.xls,.html,.htm,.pdf,application/pdf,text/csv,text/html,application/vnd.ms-excel,text/plain,application/x-ofx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/octet-stream', onchange: e => receber(app, [...e.target.files]) });
+  const z = h('div', { class: 'solta', ondragover: e => { e.preventDefault(); z.classList.add('sobre'); }, ondragleave: () => z.classList.remove('sobre'), ondrop: e => { e.preventDefault(); receber(app, [...e.dataTransfer.files]); } }, h('h2', null, toque ? 'Escolha os arquivos' : 'Solte os arquivos aqui'), h('p', { class: 'mudo' }, `Extrato ou fatura em OFX, CSV, Excel ou PDF (também com senha), e carteira na planilha de Posição da B3. Até 10 MB cada.${toque ? ' Os arquivos baixados do banco costumam ficar na pasta Downloads.' : ''}`), h('button', { class: 'bt pri', onclick: () => inp.click() }, 'Escolher arquivos'), inp, h('p', { class: 'peq mudo' }, 'A leitura acontece neste aparelho. O arquivo original não é enviado nem guardado.'));
+  return [cab(t), demoAviso(app), h('div', { class: 'pilha' }, app.params.erros?.map(e => h('p', { class: 'nota erro', role: 'alert' }, e)),
+    app.params.dicaPDF && h('div', { class: 'nota aviso pilha j', id: 'pdf-dica' }, h('p', { style: { margin: 0 } }, 'O PDF não deu certo. OFX e CSV funcionam melhor: quase todo banco oferece um deles no app ou no site, na tela do extrato ou da fatura.'), h('div', null, comoExportar(app))), z,
+    folha('Onde encontrar os arquivos', h('div', { class: 'estudo' }, [['Extrato do banco', 'No aplicativo ou internet banking, abra o extrato e procure exportar, compartilhar ou salvar como OFX. Se não houver, use Excel (XLS ou XLSX), CSV ou o PDF do extrato.'], ['Fatura do cartão', 'Exporte em OFX ou CSV, ou importe o PDF da fatura, mesmo com senha. Sem ela, o app só enxerga o pagamento da fatura, não os gastos.'], ['Carteira de investimentos', 'Em investidor.b3.com.br, baixe o relatório de Posição em Excel. O que não está na B3 entra pela tela Carteira.']].map(([a, b]) => h('div', null, h('h3', null, a), h('p', { class: 'mudo' }, b)))), h('p', { class: 'mudo peq' }, 'PDF: a Gaveta lê o texto do arquivo neste aparelho. PDF que é foto ou digitalização não tem texto e não dá para ler. Se o PDF tiver senha, o app pede na hora e não guarda.'), comoExportar(app)),
     s.imports.length > 0 && folha('Arquivos importados', h('div', { class: 'rola' }, h('table', null, h('thead', null, h('tr', null, ['Arquivo', 'Conta', 'Itens', ''].map((c, i) => h('th', { class: i > 1 ? 'num' : null }, c)))), h('tbody', null, [...s.imports].reverse().map(i => h('tr', null, h('td', { class: 'desc' }, i.file, h('small', null, new Date(i.at).toLocaleDateString('pt-BR'))), h('td', null, i.kind === 'carteira' ? 'Carteira' : i.account), h('td', { class: 'num' }, i.count), h('td', { class: 'num' }, i.kind === 'extrato' && h('button', { class: 'bt txt perigo', onclick: async () => { if (await confirmar('Desfazer importação', `Isso remove ${plural(s.tx.filter(x => x.importId === i.id).length, 'lançamento', 'lançamentos')} de ${i.file}.`, 'Desfazer importação')) { s.tx = s.tx.filter(x => x.importId !== i.id); s.imports = s.imports.filter(x => x !== i); app.salvar(); toast('Importação desfeita.'); } } }, 'Desfazer')))))))))].filter(Boolean);
 }
 const pular = app => h('button', { type: 'button', class: 'bt txt', onclick: () => { fila.shift(); app.tela(); } }, 'Descartar arquivo');
@@ -207,7 +244,7 @@ function revisarExtrato(app, r) {
     toast(`${plural(imp.length, 'lançamento importado', 'lançamentos importados')}.${n ? ` ${plural(n, 'repetido resolvido', 'repetidos resolvidos')}: ficou um de cada. O que saiu está em Revisar duplicados, em Apagados recentemente.` : ''}`); if (!fila.length) app.ir('visao');
   });
   desenha();
-  return h('div', { class: 'pilha' }, folha(`Revise antes de importar: ${r.file}`, h('div', { class: 'grade' }, campo('Nome da conta', h('input', { value: conta, maxlength: 60, list: 'contas', onchange: e => { conta = e.target.value.trim() || 'Conta principal'; escolhidos.clear(); desenha(); } }), 'Use sempre o mesmo nome para o app reconhecer repetidos'), campo('Tipo', escolha({ conta: 'Conta', cartao: 'Cartão de crédito' }, tipo, { onchange: e => { tipo = e.target.value; } })), h('datalist', { id: 'contas' }, s.accounts.map(a => h('option', { value: a.name })))), res, h('div', { class: 'linha' }, bt, pular(app))),
+  return h('div', { class: 'pilha' }, folha(`Revise antes de importar: ${r.file}`, h('div', { class: 'grade' }, campo('Nome da conta', h('input', { value: conta, maxlength: 60, list: 'contas', onchange: e => { conta = e.target.value.trim() || 'Conta principal'; escolhidos.clear(); desenha(); } }), 'Use sempre o mesmo nome para o app reconhecer repetidos'), campo('Tipo', escolha({ conta: 'Conta', cartao: 'Cartão de crédito' }, tipo, { onchange: e => { tipo = e.target.value; } })), h('datalist', { id: 'contas' }, s.accounts.map(a => h('option', { value: a.name })))), resumoPDF(r), res, h('div', { class: 'linha' }, bt, pular(app))),
     folha(null, h('table', { class: 'empilha sel' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'vh' }, 'Importar')), h('th', null, 'Lançamento'), h('th', { class: 'num' }, 'Valor'), h('th', null, 'Centro de custo'))), corpo)));
 }
 function revisarCarteira(app, r) {

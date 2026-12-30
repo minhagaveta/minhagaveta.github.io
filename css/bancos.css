@@ -1,0 +1,14 @@
+/* Estilos de: bancos */
+#bancos-busca{width:100%;min-height:48px;font-size:16px}
+.bancos-lista summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;cursor:pointer}
+.bancos-nome{font-weight:650}
+.bancos-chips{display:flex;flex-wrap:wrap;gap:6px;font-weight:500}
+.bancos-incerto{background:transparent;border:1px dashed var(--traco)}
+.bancos-st.bancos-confirmado{background:var(--okf);color:var(--ok)}
+.bancos-st.bancos-nao{background:var(--aviso);color:var(--tinta)}
+.bancos-corpo{padding-bottom:14px}.bancos-corpo h3{margin:6px 0 0;font-size:15px}.bancos-corpo p{margin:0}
+.bancos-fmt{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:6px 14px;margin:0}.bancos-fmt dt{color:var(--tinta2)}.bancos-fmt dd{margin:0}
+@media (max-width:520px){.bancos-fmt{grid-template-columns:1fr}.bancos-fmt dd{margin-bottom:6px}}
+.bancos-fonte a{overflow-wrap:anywhere}
+.bancos-ordem,.bancos-dicas{margin:0;padding-left:20px;display:grid;gap:8px}
+.bancos-rodape{border-top:1px solid var(--linha);padding-top:12px}
