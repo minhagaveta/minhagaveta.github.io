@@ -9,6 +9,7 @@ import { DIA, atalhos, avisosContas } from './dia.js';
 import { EXTRAS, avisosExtras, blocosVisao } from './extras.js';
 import { termo } from './glossario.js';
 import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
+import { preparaConsulta, casaTx } from './busca-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -46,7 +47,7 @@ function visao(app, t) {
     h('li', null, h('div', null, h('h3', null, 'Traga a carteira de investimentos'), h('p', { class: 'mudo peq' }, 'Relatório de Posição da B3, planilha modelo ou cadastro manual.')), irBt(app, 'carteira', 'Abrir carteira')),
     h('li', null, h('div', null, h('h3', null, 'Responda o perfil do investidor'), h('p', { class: 'mudo peq' }, 'São 9 perguntas de múltipla escolha.')), irBt(app, 'perfil', 'Responder'))),
     h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios')))];
-  const out = [cab(t, s.tx.length && seletorMes(app)), demoAviso(app), atalhos(app, novoTx)];
+  const out = [cab(t, s.tx.length && seletorMes(app)), demoAviso(app), atalhos(app, novoTx), novidades(app)];
   const avisos = [], sm = F.summary(s, app.mes), p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), tip = F.typical(s), falta = app.mes && F.missingCard(s, app.mes);
   if (sm.review) avisos.push([`${plural(sm.review, 'lançamento precisa', 'lançamentos precisam')} de revisão neste mês.`, 'Revisar', () => { app.filtro = '?'; app.ir('lancamentos'); }]);
   if (falta) avisos.push([`Há ${brl(falta)} de fatura de cartão paga, mas nenhuma fatura importada. Esses gastos não aparecem nos centros de custo.`, 'Importar fatura', () => app.ir('importar')]);
@@ -69,20 +70,41 @@ function visao(app, t) {
   return [...out.filter(Boolean), pilha];
 }
 
+/* ---------- Novidades da Gaveta (cartão fechável na Visão geral) ---------- */
+const VERSAO_NOVIDADES = '2026-12-30', CHAVE_NOVIDADES = 'gaveta-novidades-vistas';
+const novidadesVistas = () => { try { return localStorage.getItem(CHAVE_NOVIDADES) === VERSAO_NOVIDADES; } catch { return false; } };
+function novidades(app) {
+  if (novidadesVistas()) return null;
+  const itens = [
+    ['Aviso de lançamento repetido', 'Ao lançar, a Gaveta avisa se o gasto parece já estar no app.', () => app.ir('duplicados')],
+    ['Busca em todo o app', 'Ache telas, lançamentos por valor ou data e respostas, pela lupa ou com Ctrl+K.', () => app.buscar()],
+    ['Botão de dúvidas', 'O "?" no canto abre o chat de ajuda sem sair da tela.', () => app.duvidas()],
+    ['Plano e caixinhas do seu jeito', 'Ajuste os métodos de planejamento e separe o dinheiro em caixinhas.', () => app.ir('plano')],
+    ['Fechamento do mês', 'Resumo do mês que passou e um ajuste sugerido para o próximo.', () => app.ir('fechamento')],
+    ['Trava com digital', 'Tranque a tela com a digital, o rosto ou um PIN.', () => app.ir('trava')],
+    ['Fatura em PDF com senha', 'Importe a fatura do cartão em PDF, mesmo protegida por senha.', () => app.ir('importar')],
+    ['Carro, viagens e quem me deve', 'Diário do carro, orçamento de viagem e empréstimos a amigos, em Ferramentas.', () => app.ir('ferramentas', { novos: true })],
+  ];
+  return h('section', { class: 'folha pilha novidades nao-print', 'aria-labelledby': 'novidades-t' },
+    h('div', { class: 'linha' }, h('h2', { id: 'novidades-t' }, 'Novidades da Gaveta'), h('button', { type: 'button', class: 'bt txt empurra', 'aria-label': 'Fechar as novidades', onclick: () => { try { localStorage.setItem(CHAVE_NOVIDADES, VERSAO_NOVIDADES); } catch {} app.tela(); toast('Pronto. As novidades continuam em Ferramentas, com o selo Novo.'); } }, 'Fechar')),
+    h('ul', { class: 'novidades-lista' }, itens.map(([n, d, f]) => h('li', null, h('button', { type: 'button', class: 'novidade', onclick: f }, h('strong', null, n), h('span', { class: 'mudo peq' }, d))))));
+}
+
 /* ---------- Lançamentos ---------- */
 function lancamentos(app, t) {
   const s = app.state; if (!s.tx.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('p', null, 'Nenhum lançamento ainda. Importe um extrato ou inclua um lançamento manual.'), h('div', { class: 'linha' }, irBt(app, 'importar', 'Importar extrato', 'pri'), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento'))))];
   const corpo = h('div'); let busca = app.params.busca || '';
   const desenha = () => {
-    const q = plain(busca), todos = app.periodo === 'todos', passa = x => (!app.filtro || (app.filtro === '?' ? x.review : x.cat === app.filtro)) && (!q || plain(x.desc + ' ' + x.account).includes(q));
+    const c = preparaConsulta(busca), todos = app.periodo === 'todos', passa = x => (!app.filtro || (app.filtro === '?' ? x.review : x.cat === app.filtro)) && casaTx(c, x); // busca por descrição, conta, valor (45,90) ou data (10/12)
     const l = s.tx.filter(x => (todos || x.date.startsWith(app.mes)) && passa(x)).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')), fora = todos || l.length ? 0 : s.tx.filter(passa).length;
     corpo.replaceChildren(l.length ? h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, `${plural(l.length, 'lançamento', 'lançamentos')}, saldo de ${brl(l.reduce((a, x) => a + x.amount, 0))}`), h('div', { class: 'rola' }, h('table', { class: 'empilha' }, h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Descrição'), h('th', null, 'Centro de custo'), h('th', { class: 'num' }, 'Valor'), h('th', null, h('span', { class: 'vh' }, 'Ações')))),
-      h('tbody', null, l.slice(0, 600).map(x => linhaTx(app, x, h('tr', { class: x.review && 'rev' }, h('td', null, dia(x.date), x.time && h('small', { class: 'hora', 'aria-label': `às ${x.time}` }, x.time)), h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, x.account))), h('td', null, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))), h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir'))))))), l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))) : h('div', { class: 'linha' }, h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês.'), fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`)));
+      h('tbody', null, l.slice(0, 600).map(x => linhaTx(app, x, h('tr', { class: [x.review && 'rev', x.id === app.params.destaque && 'destaque'].filter(Boolean).join(' ') || null }, h('td', null, dia(x.date), x.time && h('small', { class: 'hora', 'aria-label': `às ${x.time}` }, x.time)), h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, x.account))), h('td', null, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))), h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir'))))))), l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))) : h('div', { class: 'linha' }, h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês.'), fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`)));
   };
   const per = escolha({ mes: 'Mês escolhido', todos: 'Todos os meses' }, app.periodo === 'todos' ? 'todos' : 'mes', { id: 'periodo', onchange: e => { app.periodo = e.target.value; desenha(); } });
   desenha();
+  if (app.params.destaque) { app.params.destaque = ''; setTimeout(() => document.querySelector('main tr.destaque')?.scrollIntoView({ block: 'center' }), 60); } // veio da busca geral: destaca uma vez
   return [cab(t, seletorMes(app), Dup.botaoRevisar(app), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento')), demoAviso(app), folha(null, h('div', { class: 'grade' },
-    campo('Período', per), campo('Mostrar', h('select', { id: 'filtro', onchange: e => { app.filtro = e.target.value; desenha(); } }, h('option', { value: '' }, 'Tudo'), h('option', { value: '?', selected: app.filtro === '?' }, 'Para revisar'), opcoes(s, app.filtro))), campo('Buscar', h('input', { id: 'busca', type: 'search', value: busca, placeholder: 'Descrição ou conta', oninput: e => { busca = e.target.value; desenha(); } }))), corpo)].filter(Boolean);
+    campo('Período', per), campo('Mostrar', h('select', { id: 'filtro', onchange: e => { app.filtro = e.target.value; desenha(); } }, h('option', { value: '' }, 'Tudo'), h('option', { value: '?', selected: app.filtro === '?' }, 'Para revisar'), opcoes(s, app.filtro))), campo('Buscar', h('input', { id: 'busca', type: 'search', value: busca, placeholder: 'Descrição, conta, valor ou data', oninput: e => { busca = e.target.value; app.params.destaque = ''; desenha(); } }))), corpo)].filter(Boolean);
 }
 /** Campo de hora que acompanha a data: hora atual quando a data é hoje, vazio para outros dias (até a pessoa escolher). */
 function campoHora(data, inicial) {

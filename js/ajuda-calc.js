@@ -235,6 +235,21 @@ const F = [
 ];
 export const FAQ = F.map(([id, p, r, tela, chaves, params]) => ({ id, p, r, tela, chaves: chaves || '', params: params || {} }));
 
+/** Perguntas de exemplo do botão de dúvidas, ligadas à tela aberta. Telas sem lista usam as perguntas frequentes da própria tela. */
+const PERGUNTAS_TELA = {
+  importar: ['Como importo o extrato da conta?', 'Minha fatura em PDF tem senha. Consigo importar?', 'Quais arquivos a Gaveta aceita? Aceita PDF?'],
+  visao: ['Por onde eu começo a usar a Gaveta?', 'Como vejo outro mês?', 'Como lanço falando?'],
+  lancamentos: ['O que são os lançamentos em amarelo, para revisar?', 'Como acho um lançamento antigo?', 'Apareceu um lançamento repetido ou duplicado. O que eu faço?'],
+  ferramentas: ['Tenho várias dívidas. Qual eu pago primeiro?', 'Como funciona o desafio das 52 semanas?', 'Como divido as contas da casa com quem mora comigo?'],
+  tutorial: ['Por onde eu começo a usar a Gaveta?', 'As perguntas que eu faço aqui vão para algum lugar?', 'Onde vejo o que significa uma palavra, como CDI ou rotativo?'],
+  glossario: ['O que é CDI?', 'O que é reserva de emergência?', 'O que é DARF?'],
+};
+export function perguntasDaTela(tela) {
+  if (PERGUNTAS_TELA[tela]) return PERGUNTAS_TELA[tela];
+  const l = F.filter(f => f[3] === tela).map(f => f[1]).slice(0, 3);
+  return l.length >= 2 ? l : EXEMPLOS.slice(0, 3);
+}
+
 /** Perguntas de exemplo, clicáveis no começo do chat. */
 export const EXEMPLOS = ['Como eu importo a fatura do Nubank?', 'O que é CDI?', 'Por que meu saldo está negativo?', 'Como lanço uma compra pelo SMS do banco?', 'Quanto preciso de reserva de emergência?', 'Como divido as contas da casa?'];
 
@@ -337,6 +352,10 @@ export function pedeRecomendacao(texto) {
     || /\b(que|qual|quais) (acao|acoes|fii|fiis|cripto) (comprar|compro|vender|vendo)\b/.test(t);
 }
 
+/** Palavras do texto, sem acento e sem palavras vazias (sem raiz nem sinônimos). Usada também pela busca geral. */
+export const palavras = texto => semAcento(texto).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w && !PARADA.has(w) && (w.length >= 2 || /\d/.test(w)));
+export const ehParada = w => PARADA.has(semAcento(w));
+
 const PESO = { titulo: 3, chaves: 2, texto: 1 };
 /** Monta o índice com o glossário, os guias, as perguntas frequentes e as trilhas. As fontes chegam por parâmetro para o -calc ficar puro. */
 export function montarIndice({ verbetes = [], guias = [], apelidos = {}, faq = FAQ, trilhas = TRILHAS } = {}) {
@@ -363,8 +382,20 @@ export function responder(pergunta, indice) {
   const consulta = ts.filter(t => t !== 'oquee');
   if (!consulta.length) return { tipo: 'vazio', melhor: null, outros: [], sugestoes: [] };
   if (pedeRecomendacao(q)) return { tipo: 'recomendacao', melhor: indice.docs.find(d => d.tipo === 'faq' && d.id === 'recomendacao') || null, outros: [], sugestoes: [] };
+  const notas = ranquear(consulta, defin, indice);
+  const top = notas[0], bom = top && top.cobre >= 0.45 && top.nota >= 4;
+  const outros = notas.slice(1).filter(x => x.nota >= top?.nota * 0.45 && x.d.titulo !== top.d.titulo).slice(0, 3).map(x => x.d);
+  if (bom) return { tipo: 'resposta', melhor: top.d, outros, sugestoes: [], confianca: Math.min(1, top.cobre) };
+  return { tipo: 'sem-resultado', melhor: null, outros: [], sugestoes: notas.slice(0, 4).map(x => x.d) };
+}
+/** Todas as respostas com nota, da melhor para a pior: [{ d, nota, cobre }]. Usada pelo chat e pela busca geral. */
+export function notas(pergunta, indice) {
+  const ts = termos(String(pergunta ?? '').slice(0, 300)), consulta = ts.filter(t => t !== 'oquee');
+  return consulta.length ? ranquear(consulta, ts.includes('oquee'), indice) : [];
+}
+function ranquear(consulta, defin, indice) {
   const idf = t => Math.log(1 + indice.n / (indice.df.get(t) || 0.5)), massa = consulta.reduce((a, t) => a + idf(t) * (t[0] === '~' ? 0.6 : 1), 0);
-  const notas = indice.docs.map(d => {
+  return indice.docs.map(d => {
     let s = 0, achou = 0;
     for (const t of consulta) {
       const w = d.tok.titulo.has(t) ? PESO.titulo : d.tok.chaves.has(t) ? PESO.chaves : d.tok.texto.has(t) ? PESO.texto : 0;
@@ -376,10 +407,6 @@ export function responder(pergunta, indice) {
     else if (d.tipo === 'verbete' && defin) nota *= 1.2;
     return { d, nota, cobre };
   }).filter(x => x.nota > 0).sort((a, b) => b.nota - a.nota || a.d.titulo.localeCompare(b.d.titulo));
-  const top = notas[0], bom = top && top.cobre >= 0.45 && top.nota >= 4;
-  const outros = notas.slice(1).filter(x => x.nota >= top?.nota * 0.45 && x.d.titulo !== top.d.titulo).slice(0, 3).map(x => x.d);
-  if (bom) return { tipo: 'resposta', melhor: top.d, outros, sugestoes: [], confianca: Math.min(1, top.cobre) };
-  return { tipo: 'sem-resultado', melhor: null, outros: [], sugestoes: notas.slice(0, 4).map(x => x.d) };
 }
 /** Chave estável de uma resposta, para os votos de "Isso ajudou?". */
 export const chaveDoc = d => `${d.tipo}:${String(d.id).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 60)}`;

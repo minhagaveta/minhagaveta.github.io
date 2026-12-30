@@ -1,5 +1,6 @@
 // Telas novas: Planejamento do mês, Ferramentas, Como usar, Sobre e o passo a passo do primeiro acesso.
 import { FERR_EXTRAS } from './extras.js';
+import { SINONIMOS, chaveItem, montarCatalogo, buscarItens, ehNovo } from './busca-calc.js';
 import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
@@ -438,17 +439,54 @@ function plano(app, t) {
 }
 
 /* ---------- Ferramentas ---------- */
-const FERRAMENTAS = [
+export const FERRAMENTAS = [
   ['dividas', 'Bola de neve ou avalanche', 'Simula a quitação de várias dívidas e mostra qual ordem termina antes e paga menos juros.'],
   ['semanas', 'Desafio das 52 semanas', 'Guarde um valor que cresce toda semana e chegue ao fim do ano com uma reserva.'],
 ];
+// Telas do menu que também ganham cartão aqui, para quem procura pela tela Ferramentas.
+const INTERNOS = [
+  ['importar', 'Importar extrato e fatura', 'Traga o extrato em OFX, Excel ou CSV e a fatura do cartão, inclusive em PDF com senha. A leitura acontece neste aparelho.'],
+  ['recorrentes', 'Lançamentos automáticos', 'Salário, aluguel e assinaturas ficam prontos na data, para você confirmar com um toque.'],
+  ['impostos', 'IR das ações', 'Lucro das vendas na bolsa mês a mês, isenção de R$ 20 mil e o valor do DARF.'],
+];
+/** Seções da tela Ferramentas. Cada cartão cai na primeira seção que lista 'tela:aba' (ou 'tela:ferramenta') ou a própria tela. */
+const SECOES = [
+  ['Lançar sem digitar', 'Para os lançamentos entrarem sem você digitar um por um.', ['colar', 'boleto', 'importar', 'recorrentes', 'bancos', 'duplicados']],
+  ['Planejar e guardar', 'Para organizar o mês, guardar e sair das dívidas.', ['metas', 'anuais', 'fechamento', 'ferramentas:semanas', 'ferramentas:dividas', 'cartoes:avista', 'cartoes:cet']],
+  ['Casa e família', 'Contas da casa, empréstimos entre pessoas e imóvel.', ['dividir', 'emprestimos', 'imovel:sacprice', 'imovel:alugar', 'imovel:consorcio', 'imovel']],
+  ['Carro e viagens', 'Gastos com o carro e o orçamento das viagens.', ['carro', 'viagem', 'imovel:carro']],
+  ['Trabalho e impostos', 'Salário, férias, rescisão e o imposto das ações.', ['clt', 'impostos']],
+  ['Investimentos', 'Comparar aplicações e planejar a independência.', ['rendafixa', 'independencia', 'cotacoes', 'proventos', 'patrimonio']],
+  ['Segurança e ajuda', 'Proteger o app, receber avisos e aprender a usar.', ['trava', 'notificacoes', 'tutorial']],
+];
+/** Todos os cartões de Ferramentas, já com a seção: { tela, nome, desc, params, secao, interno }. Usada também pela busca geral. */
+export function cartoesFerramentas() {
+  const l = [...FERRAMENTAS.map(([k, n, d]) => ({ tela: 'ferramentas', nome: n, desc: d, params: { ferramenta: k }, interno: k })), ...INTERNOS.map(([t, n, d]) => ({ tela: t, nome: n, desc: d, params: {} })), ...FERR_EXTRAS.map(([t, n, d, p]) => ({ tela: t, nome: n, desc: d, params: p || {} }))];
+  for (const c of l) { const k = chaveItem(c.tela, c.params), i = SECOES.findIndex(([, , ks]) => ks.includes(k)), j = i >= 0 ? i : SECOES.findIndex(([, , ks]) => ks.includes(c.tela)); c.secao = j >= 0 ? SECOES[j][0] : 'Outras'; }
+  return l;
+}
 function ferramentas(app, t) {
   const f = app.params.ferramenta;
   if (f === 'dividas') return dividas(app);
   if (f === 'semanas') return semanas(app);
-  return [cab(t), h('div', { class: 'pilha' }, h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Calculadoras para decisões do dia a dia. Tudo é calculado neste aparelho, e o que você preencher fica salvo no seu cofre cifrado.'),
-    h('div', { class: 'metodos' }, FERRAMENTAS.map(([k, n, d]) => h('article', { class: 'metodo' }, h('h2', null, n), h('p', null, d), h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', onclick: () => app.ir('ferramentas', { ferramenta: k }) }, 'Abrir'), h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona')))),
-      FERR_EXTRAS.map(([tela, n, d, p]) => h('article', { class: 'metodo' }, h('h2', null, n), h('p', null, d), h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', onclick: () => app.ir(tela, p || {}) }, 'Abrir'))))))];
+  const cards = cartoesFerramentas(), cat = montarCatalogo(cards.map(c => ({ ...c, syn: SINONIMOS[chaveItem(c.tela, c.params)] || SINONIMOS[c.tela] || '' })));
+  const novos = cards.filter(c => ehNovo(c.tela)).length; let soNovos = !!app.params.novos && novos > 0;
+  const cartao = c => h('article', { class: 'metodo' }, h('div', { class: 'linha ferr-cab' }, h('h3', null, c.nome), ehNovo(c.tela) && h('span', { class: 'etiqueta novo' }, 'Novo')), h('p', null, c.desc),
+    h('div', { class: 'linha empurra-baixo' }, h('button', { class: 'bt pri', 'aria-label': `Abrir ${c.nome}`, onclick: () => app.ir(c.tela, c.params) }, 'Abrir'), c.interno && h('button', { class: 'bt', 'aria-label': `Como funciona: ${c.nome}`, onclick: () => comoFunciona(app, c.interno) }, 'Como funciona')));
+  const corpo = h('div', { class: 'pilha ferr-secoes' }), conta = h('p', { class: 'mudo peq', 'aria-live': 'polite', id: 'ferr-conta' });
+  const busca = h('input', { type: 'search', id: 'ferr-busca', value: app.params.q || '', autocomplete: 'off', placeholder: 'Ex.: gasolina, salário, dívida', oninput: () => desenha() });
+  const botaoNovos = novos > 0 && h('button', { type: 'button', class: 'bt', 'aria-pressed': String(soNovos), onclick: () => { soNovos = !soNovos; botaoNovos.setAttribute('aria-pressed', String(soNovos)); botaoNovos.textContent = soNovos ? 'Mostrar todas' : `Só as novidades (${novos})`; desenha(); } }, soNovos ? 'Mostrar todas' : `Só as novidades (${novos})`);
+  function desenha() {
+    const q = busca.value.trim(), achados = q ? new Set(buscarItens(q, cat, 99).map(x => cards[cat.indexOf(x)])) : null;
+    const vis = cards.filter(c => (!achados || achados.has(c)) && (!soNovos || ehNovo(c.tela)));
+    const secoes = [...SECOES.map(([n, d]) => [n, d]), ['Outras', '']].map(([n, d]) => [n, d, vis.filter(c => c.secao === n)]).filter(([, , l]) => l.length);
+    corpo.replaceChildren(...secoes.map(([n, d, l], i) => h('section', { class: 'pilha j ferr-secao', 'aria-labelledby': 'ferr-s' + i }, h('h2', { id: 'ferr-s' + i }, n), d && h('p', { class: 'mudo peq' }, d), h('div', { class: 'metodos' }, l.map(cartao)))));
+    if (!vis.length) corpo.replaceChildren(h('div', { class: 'vazio' }, h('p', null, 'Nenhuma ferramenta com essas palavras. Tente outra, sem se preocupar com acentos, ou use a lupa para buscar em todo o app.'), h('button', { type: 'button', class: 'bt', onclick: () => { busca.value = ''; soNovos = false; if (botaoNovos) { botaoNovos.setAttribute('aria-pressed', 'false'); botaoNovos.textContent = `Só as novidades (${novos})`; } desenha(); busca.focus(); } }, 'Mostrar todas')));
+    conta.textContent = q || soNovos ? `${vis.length} de ${cards.length} ferramentas.` : `${cards.length} ferramentas.`;
+  }
+  desenha();
+  return [cab(t), h('div', { class: 'pilha' }, h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Calculadoras e funções para o dia a dia, separadas por assunto. Tudo é calculado neste aparelho, e o que você preencher fica salvo no seu cofre cifrado.'),
+    h('div', { class: 'linha ferr-busca', role: 'search' }, h('label', { class: 'campo', for: 'ferr-busca' }, h('span', null, 'Procurar uma ferramenta'), busca), botaoNovos), conta, corpo)];
 }
 const voltarFerr = app => h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas');
 

@@ -1,5 +1,6 @@
 import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
 import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { botoesAtalho, lancarFalando } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
+import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
@@ -7,7 +8,20 @@ let s = null, status = '', timer, retry, voltando = false, ultimoUso = 0; const 
 let trancada = false, foraDesde = 0, graca = 0, pausada = 0, foraTimer; // trava rápida da tela (a chave do cofre continua na memória)
 export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair, trancar: () => trancar(), pausaTrava: () => { pausada++; let feito = false; return () => { if (!feito) { feito = true; pausada = Math.max(0, pausada - 1); } }; }, get trancada() { return trancada; } };
 
-const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['fechamento', 'Fechamento do mês', 'calendario'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]], ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['ferramentas', 'Ferramentas', 'ferramentas']]], ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['centros', 'Centros de custo', 'centros']]], ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]], ['Conta e ajuda', [['tutorial', 'Ajuda e tutorial', 'ajuda'], ['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
+const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['fechamento', 'Fechamento do mês', 'calendario'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]],
+  ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['viagem', 'Viagens', 'mala'], ['carro', 'Diário do carro', 'carro'], ['ferramentas', 'Ferramentas', 'ferramentas']]],
+  ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['duplicados', 'Revisar duplicados', 'copia'], ['emprestimos', 'Quem me deve', 'devolver'], ['centros', 'Centros de custo', 'centros']]],
+  ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]],
+  ['Conta e ajuda', [['tutorial', 'Ajuda e tutorial', 'ajuda'], ['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['trava', 'Trava com digital', 'cadeado'], ['notificacoes', 'Notificações', 'sino'], ['bancos', 'Como exportar do banco', 'banco'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
+/* Grupos do menu recolhidos: lembrados só neste aparelho. O grupo da tela aberta sempre aparece aberto. */
+const lerRecolhidos = () => { try { const o = JSON.parse(localStorage.getItem('gaveta-menu-grupos') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+function alternaGrupo(nome, btn, lista) {
+  const abre = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(abre)); lista.hidden = !abre;
+  const o = lerRecolhidos(); if (abre) delete o[nome]; else o[nome] = 1; try { localStorage.setItem('gaveta-menu-grupos', JSON.stringify(o)); } catch {}
+}
+const buscar = () => { if (s?.state && !trancada) { fechaMenu(); abrirBusca(app, GRUPOS); } };
+app.buscar = buscar; app.duvidas = o => abrirDuvidas(app, o);
+const kbd = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl K';
 
 /* ---------- Compartilhar para a Gaveta e atalhos do ícone: o pedido espera o login e fica só na memória (nunca no armazenamento). ---------- */
 let pedido = null;
@@ -56,9 +70,13 @@ function tela() {
   const ms = months(s.state); if (!ms.includes(app.mes)) app.mes = ms.at(-1) || '';
   const rev = summary(s.state, '').review, venc = pendentes(s.state).length, focus = document.activeElement?.id, y = scrollY, same = root.dataset.tela === id, antes = root.dataset.tela;
   if (antes && !same) rolagem[antes] = y;
+  const recolhidos = lerRecolhidos();
   const espaco = s.groups.length > 0 && h('label', { class: 'espaco' }, h('span', null, 'Finanças'), h('select', { id: 'espaco', value: s.active, onchange: e => trocaEspaco(e.target.value) }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name))));
   const lado = h('nav', { class: 'lado', id: 'menu', 'aria-label': 'Menu principal' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), espaco,
-    GRUPOS.map(([g, it]) => h('div', { class: 'grupo' }, h('h2', null, g), it.map(([k, n, ic]) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: e => { app.params = {}; voltando = false; if (history.state?.menu) { e.preventDefault(); root.classList.remove('aberto'); history.replaceState(null, '', '#' + k); tela(); } else { root.classList.remove('aberto'); if (k === id) tela(); } } }, icone(ic), n, k === 'lancamentos' && rev > 0 && h('span', { class: 'selo', title: 'Lançamentos para revisar' }, rev, h('span', { class: 'vh' }, ' para revisar')), k === 'contas' && venc > 0 && h('span', { class: 'selo', title: 'Contas atrasadas ou que vencem hoje' }, venc, h('span', { class: 'vh' }, ' contas para pagar')))))),
+    h('button', { type: 'button', class: 'busca-lado', 'aria-keyshortcuts': 'Control+K Meta+K /', onclick: buscar }, icone('lupa'), h('span', null, 'Buscar'), h('kbd', { 'aria-hidden': 'true' }, kbd())),
+    GRUPOS.map(([g, it], gi) => { const aqui = it.some(([k]) => k === id), aberto = aqui || !recolhidos[g], lista = h('div', { id: 'menu-g' + gi, hidden: !aberto || null }), bt = h('button', { type: 'button', class: 'grupo-bt', 'aria-expanded': String(aberto), 'aria-controls': 'menu-g' + gi, onclick: () => alternaGrupo(g, bt, lista) }, h('span', null, g), icone('seta'));
+      lista.append(...it.map(([k, n, ic]) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: e => { app.params = {}; voltando = false; if (history.state?.menu) { e.preventDefault(); root.classList.remove('aberto'); history.replaceState(null, '', '#' + k); tela(); } else { root.classList.remove('aberto'); if (k === id) tela(); } } }, icone(ic), n, k === 'lancamentos' && rev > 0 && h('span', { class: 'selo', title: 'Lançamentos para revisar' }, rev, h('span', { class: 'vh' }, ' para revisar')), k === 'contas' && venc > 0 && h('span', { class: 'selo', title: 'Contas atrasadas ou que vencem hoje' }, venc, h('span', { class: 'vh' }, ' contas para pagar')))));
+      return h('div', { class: 'grupo' }, h('h2', null, bt), lista); }),
     h('footer', null, seletorTema(), h('span', null, s.email), h('span', { id: 'status' }, status), travaLigada() && h('button', { id: 'trancar-tela', onclick: () => trancar() }, 'Trancar a tela'), h('button', { onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')));
   const [titulo, fn] = TELAS[id], main = h('main', { tabindex: -1, class: same ? '' : 'entra' }); main.append(...[fn(app, titulo)].flat());
   const naBase = BASE.some(([k]) => k === id), alerta = k => (k === 'lancamentos' && rev) || 0;
@@ -66,9 +84,14 @@ function tela() {
     : h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: () => { app.params = {}; voltando = false; vibra(6); if (k === id) { scrollTo({ top: 0, behavior: 'smooth' }); } } }, icone(ic), h('span', null, n), alerta(k) > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${alerta(k)} para revisar`)))),
     h('button', { type: 'button', 'aria-controls': 'menu', 'aria-current': !naBase && 'page', onclick: () => { vibra(6); abreMenu(); } }, icone('mais'), h('span', null, 'Mais'), venc > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${venc} contas para pagar`))));
   const chip = h('span', { id: 'status-topo', class: 'status-topo ' + statusClasse(), role: 'status' }, h('i', { 'aria-hidden': 'true' }), h('span', null, status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'));
-  root.replaceChildren(h('div', { class: 'topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip, travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado'))), h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base);
+  root.replaceChildren(h('div', { class: 'topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip, h('button', { type: 'button', class: 'bt-busca', 'aria-label': 'Abrir a busca', title: 'Abrir a busca', onclick: buscar }, icone('lupa')), travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado'))), h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base, botaoDuvidas(id));
   root.dataset.tela = id; document.title = `${titulo} | Gaveta`; scrollTo(0, same ? y : voltando ? rolagem[id] || 0 : 0); voltando = false;
   if (same && focus) document.getElementById(focus)?.focus({ preventScroll: true });
+}
+/** Botão redondo "?" no canto: abre o chat de dúvidas por cima da tela atual. Some na própria aba do chat e se a pessoa desligar. */
+function botaoDuvidas(id) {
+  if (!botaoDuvidasLigado() || (id === 'tutorial' && app.params.aba === 'duvidas')) return null;
+  return h('button', { type: 'button', class: 'bt-duvidas nao-print', 'aria-label': 'Tirar dúvidas', title: 'Tirar dúvidas', 'aria-haspopup': 'dialog', onclick: () => { vibra(6); abrirDuvidas(app); } }, h('span', { 'aria-hidden': 'true' }, '?'));
 }
 /** Troca entre as finanças pessoais e as de um grupo compartilhado. */
 async function trocaEspaco(id) {
@@ -119,6 +142,15 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('popstate', e => { if (menuAberto() && !e.state?.menu) { root.classList.remove('aberto'); return; } voltando = true; });
 addEventListener('hashchange', () => { if (s?.state) tela(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && menuAberto()) fechaMenu(); });
+// Busca: Ctrl+K ou Cmd+K em qualquer lugar; "/" fora de campos de texto. Com outra janela aberta, não abre por cima.
+const digitando = el => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable=true]');
+addEventListener('keydown', e => {
+  if (!s?.state || trancada || e.isComposing) return;
+  const ctrlK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k', barra = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !digitando(e.target);
+  if (!ctrlK && !barra) return;
+  if (document.querySelector('dialog[open]') && !buscaAberta()) return;
+  e.preventDefault(); buscar();
+});
 addEventListener('beforeunload', e => { if (s?.unsaved) e.preventDefault(); });
 
 function abrir(novo) {

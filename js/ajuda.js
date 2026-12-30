@@ -132,7 +132,7 @@ let indice = null; const idx = () => indice ||= A.montarIndice({ verbetes: VERBE
 // Conversa só na memória e presa à sessão: trancar ou trocar de conta começa outra.
 let conversa = { dono: null, itens: [] };
 const ROTULO = { faq: 'Pergunta frequente', verbete: 'Glossário', guia: 'Guia passo a passo', trilha: 'Trilha do tutorial' };
-const NOME_TELA = { importar: 'Importar arquivos', lancamentos: 'Lançamentos', centros: 'Centros de custo', visao: 'Visão geral', plano: 'Planejamento do mês', contas: 'Contas a vencer', boleto: 'Ler boleto ou Pix', colar: 'Colar do banco', recorrentes: 'Lançamentos automáticos', anuais: 'Despesas do ano', metas: 'Reserva e metas', ferramentas: 'Ferramentas', cartoes: 'Cartões e parcelas', carteira: 'Carteira', perfil: 'Perfil do investidor', cotacoes: 'Cotações', proventos: 'Proventos', impostos: 'IR das ações', rendafixa: 'Renda fixa e CDI', patrimonio: 'Patrimônio', independencia: 'Independência financeira', imovel: 'Imóvel, carro e grandes compras', clt: 'Salário, férias, 13º e rescisão', dividir: 'Dividir despesas', conta: 'Segurança e dados', relatorio: 'Relatório', glossario: 'Glossário', tutorial: 'Ajuda e tutorial' };
+const NOME_TELA = { importar: 'Importar arquivos', lancamentos: 'Lançamentos', centros: 'Centros de custo', visao: 'Visão geral', plano: 'Planejamento do mês', contas: 'Contas a vencer', boleto: 'Ler boleto ou Pix', colar: 'Colar do banco', recorrentes: 'Lançamentos automáticos', anuais: 'Despesas do ano', metas: 'Reserva e metas', ferramentas: 'Ferramentas', cartoes: 'Cartões e parcelas', carteira: 'Carteira', perfil: 'Perfil do investidor', cotacoes: 'Cotações', proventos: 'Proventos', impostos: 'IR das ações', rendafixa: 'Renda fixa e CDI', patrimonio: 'Patrimônio', independencia: 'Independência financeira', imovel: 'Imóvel, carro e grandes compras', clt: 'Salário, férias, 13º e rescisão', dividir: 'Dividir despesas', conta: 'Segurança e dados', relatorio: 'Relatório', glossario: 'Glossário', tutorial: 'Ajuda e tutorial', duplicados: 'Revisar duplicados', fechamento: 'Fechamento do mês', notificacoes: 'Notificações', trava: 'Trava com digital', bancos: 'Como exportar do seu banco', carro: 'Diário do carro', viagem: 'Viagens', emprestimos: 'Quem me deve' };
 const abrirTela = (app, d) => h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir(d.tela, { ...(d.params || {}) }) }, NOME_TELA[d.tela] ? `Abrir ${NOME_TELA[d.tela]}` : 'Abrir a tela');
 /** A palavra mais longa da pergunta, para levar a busca ao glossário. */
 const chave = q => A.semAcento(q).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 3 && !['como', 'qual', 'quais', 'quanto', 'porque', 'quero', 'posso', 'preciso', 'minha', 'meus', 'minhas', 'para', 'sobre', 'fazer'].includes(w)).sort((a, b) => b.length - a.length)[0] || '';
@@ -172,26 +172,72 @@ function resposta(app, it, perguntar, mostrarDoc) {
   return bolha;
 }
 
-function abaChat(app) {
+/**
+ * Monta a conversa (lista de mensagens, campo e Limpar). Serve a aba "Tire suas dúvidas" e o painel do botão "?":
+ * a conversa é a mesma nos dois, só na memória. `app` pode ser um app cujo ir() fecha o painel antes de navegar.
+ */
+function montarChat(app, { id = 'aj-pergunta', exemplos = A.EXEMPLOS, intro = 'Experimente:' } = {}) {
   if (conversa.dono !== app.session) conversa = { dono: app.session, itens: [] };
   const log = h('ol', { class: 'aj-log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions', 'aria-label': 'Conversa com a ajuda' });
-  const campo = h('input', { type: 'text', id: 'aj-pergunta', maxlength: 300, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'Ex.: como importo a fatura do cartão?' });
-  const adiciona = it => { const r = resposta(app, it, perguntar, mostrarDoc); log.append(bolhaVoce(it.q), r); return r; };
+  const campo = h('input', { type: 'text', id, maxlength: 300, autocomplete: 'off', enterkeyhint: 'send', placeholder: 'Ex.: como importo a fatura do cartão?' });
+  const limpar = h('button', { type: 'button', class: 'bt txt', onclick: () => { conversa.itens = []; desenha(); campo.focus(); } }, 'Limpar a conversa');
+  const adiciona = it => { const r = resposta(app, it, perguntar, mostrarDoc); log.append(bolhaVoce(it.q), r); limpar.hidden = false; return r; };
   const rola = el => el.scrollIntoView({ block: 'nearest', behavior: reduzido() ? 'auto' : 'smooth' });
   function guarda(it) { conversa.itens.push(it); if (conversa.itens.length > 40) { conversa.itens.shift(); log.querySelector('li:nth-child(2)')?.remove(); log.querySelector('li:nth-child(2)')?.remove(); } }
   function perguntar(q) { q = String(q || '').trim().slice(0, 300); if (!q) { campo.focus(); return; } const it = { q, r: A.responder(q, idx()) }; guarda(it); rola(adiciona(it)); campo.value = ''; }
   function mostrarDoc(d) { const it = { q: d.titulo, r: { tipo: 'resposta', melhor: d, outros: [], sugestoes: [] } }; guarda(it); rola(adiciona(it)); }
-  log.append(bolhaApp(h('p', null, 'Oi! Pergunte do seu jeito sobre qualquer tela ou palavra do app. Eu procuro a resposta no glossário, nos guias e nas perguntas frequentes da Gaveta.'),
-    h('p', { class: 'mudo peq' }, 'Experimente:'), chips(A.EXEMPLOS, perguntar)));
-  for (const it of conversa.itens) log.append(bolhaVoce(it.q), resposta(app, it, perguntar, mostrarDoc));
+  function desenha() {
+    log.replaceChildren(bolhaApp(h('p', null, 'Oi! Pergunte do seu jeito sobre qualquer tela ou palavra do app. Eu procuro a resposta no glossário, nos guias e nas perguntas frequentes da Gaveta.'),
+      h('p', { class: 'mudo peq' }, intro), chips(exemplos, perguntar)));
+    for (const it of conversa.itens) log.append(bolhaVoce(it.q), resposta(app, it, perguntar, mostrarDoc));
+    limpar.hidden = !conversa.itens.length;
+  }
+  desenha();
   const form = h('form', { class: 'aj-form', onsubmit: e => { e.preventDefault(); perguntar(campo.value); campo.focus(); } },
-    h('label', { for: 'aj-pergunta', class: 'aj-form-rot' }, 'Sua dúvida'), h('div', { class: 'aj-form-linha' }, campo, h('button', { class: 'bt pri', type: 'submit' }, 'Perguntar')));
-  if (conversa.itens.length) setTimeout(() => log.lastElementChild?.scrollIntoView({ block: 'nearest' }), 30);
-  return [h('section', { class: 'folha pilha aj-chat' },
-    h('p', { class: 'mudo' }, 'As respostas vêm do próprio conteúdo da Gaveta, procuradas neste aparelho, sem internet e sem inteligência artificial. O que você digita não sai daqui e não fica guardado.'),
-    log, form,
-    h('div', { class: 'linha' }, conversa.itens.length > 0 && h('button', { type: 'button', class: 'bt txt', onclick: () => { conversa.itens = []; app.tela(); setTimeout(() => document.getElementById('aj-pergunta')?.focus(), 30); } }, 'Limpar a conversa'),
-      h('span', { class: 'mudo peq empurra' }, 'A Gaveta não recomenda investimentos.')))];
+    h('label', { for: id, class: 'aj-form-rot' }, 'Sua dúvida'), h('div', { class: 'aj-form-linha' }, campo, h('button', { class: 'bt pri', type: 'submit' }, 'Perguntar')));
+  return { log, form, campo, limpar, perguntar, mostrarDoc };
+}
+const PRIVADO = 'As respostas vêm do próprio conteúdo da Gaveta, procuradas neste aparelho, sem internet e sem inteligência artificial. O que você digita não sai daqui e não fica guardado.';
+function abaChat(app) {
+  const c = montarChat(app);
+  if (conversa.itens.length) setTimeout(() => c.log.lastElementChild?.scrollIntoView({ block: 'nearest' }), 30);
+  return [h('section', { class: 'folha pilha aj-chat' }, h('p', { class: 'mudo' }, PRIVADO), c.log, c.form,
+    h('div', { class: 'linha' }, c.limpar, h('span', { class: 'mudo peq empurra' }, 'A Gaveta não recomenda investimentos.')))];
+}
+
+/* ---------- Botão "?" e painel de dúvidas (abre sobre qualquer tela, sem sair dela) ---------- */
+const CHAVE_BOTAO = 'gaveta-botao-duvidas';
+/** O botão flutuante de dúvidas está ligado? Fica só neste aparelho (não é dado financeiro). */
+export function botaoDuvidasLigado() { try { return localStorage.getItem(CHAVE_BOTAO) !== '0'; } catch { return true; } }
+const ligaBotao = v => { try { localStorage.setItem(CHAVE_BOTAO, v ? '1' : '0'); } catch {} };
+/** O índice do chat, montado uma vez. A busca geral usa o mesmo. */
+export const indiceAjuda = () => idx();
+/**
+ * Abre o chat num painel lateral (computador) ou numa folha de baixo (celular), sem sair da tela atual.
+ * o: { doc } mostra uma resposta já escolhida (vinda da busca); { q } faz a pergunta.
+ */
+export function abrirDuvidas(app, o = {}) {
+  document.querySelector('dialog.aj-painel')?.close();
+  const tela = location.hash.slice(1).split('?')[0] || 'visao';
+  const d = h('dialog', { class: 'aj-painel', 'aria-labelledby': 'aj-painel-t' });
+  // Navegar a partir de uma resposta fecha o painel primeiro.
+  const appP = Object.create(app, { ir: { value: (t, p) => { d.close(); app.ir(t, p); } } });
+  const c = montarChat(appP, { id: 'aj-pergunta-painel', exemplos: A.perguntasDaTela(tela), intro: NOME_TELA[tela] ? `Sobre ${NOME_TELA[tela]}, experimente:` : 'Experimente:' });
+  d.append(
+    h('div', { class: 'aj-painel-cab' }, h('div', { class: 'pilha j' }, h('h2', { id: 'aj-painel-t' }, 'Tire suas dúvidas'), h('p', { class: 'mudo peq' }, 'Sem internet: a resposta é procurada neste aparelho.')),
+      h('button', { type: 'button', class: 'bt txt aj-painel-x', 'aria-label': 'Fechar o chat de dúvidas', onclick: () => d.close() }, 'Fechar')),
+    h('div', { class: 'aj-painel-corpo' }, c.log), c.form,
+    h('div', { class: 'linha aj-painel-pe' }, h('button', { type: 'button', class: 'bt txt', onclick: () => appP.ir(TELA, { aba: 'tutorial' }) }, 'Ver trilhas do tutorial'), c.limpar));
+  d.addEventListener('click', e => { if (e.target === d) d.close(); });
+  d.addEventListener('close', () => { d.remove(); if (location.hash.slice(1) === TELA) app.tela(); }); // a aba do chat mostra a mesma conversa
+  document.body.append(d); d.showModal();
+  if (o.doc) c.mostrarDoc(o.doc); else if (o.q) c.perguntar(o.q);
+  if (matchMedia('(pointer: fine)').matches) c.campo.focus(); else d.querySelector('.aj-painel-x').focus();
+  return d;
+}
+function interruptor(app) {
+  return h('label', { class: 'marca-linha aj-interruptor' }, h('input', { type: 'checkbox', role: 'switch', id: 'aj-botao-duvidas', checked: botaoDuvidasLigado(), onchange: e => { ligaBotao(e.target.checked); app.tela(); } }),
+    h('span', { class: 'pilha j' }, h('strong', null, 'Mostrar o botão de dúvidas'), h('span', { class: 'mudo peq' }, 'O botão redondo com "?" fica no canto de todas as telas e abre este chat sem sair de onde você está. A escolha fica só neste aparelho.')));
 }
 
 /* ---------- Tela ---------- */
@@ -199,7 +245,7 @@ const ABAS = [['tutorial', 'Tutorial'], ['duvidas', 'Tire suas dúvidas']];
 function tela(app, t) {
   const p = app.params, aba = ABAS.some(([k]) => k === p.aba) ? p.aba : 'tutorial';
   const abas = h('div', { class: 'abas aj-abas', role: 'tablist', 'aria-label': 'Partes da ajuda' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aj-aba-' + k, 'aria-selected': String(k === aba), 'aria-controls': 'aj-painel', onclick: () => { if (k !== aba) app.ir(TELA, { aba: k }); } }, n)));
-  return [cab(t), h('div', { class: 'pilha aj' }, abas, h('div', { class: 'pilha', id: 'aj-painel', role: 'tabpanel', 'aria-labelledby': 'aj-aba-' + aba }, aba === 'duvidas' ? abaChat(app) : abaTutorial(app)))];
+  return [cab(t), h('div', { class: 'pilha aj' }, abas, h('div', { class: 'pilha', id: 'aj-painel', role: 'tabpanel', 'aria-labelledby': 'aj-aba-' + aba }, aba === 'duvidas' ? abaChat(app) : abaTutorial(app)), h('section', { class: 'folha' }, interruptor(app)))];
 }
 
 export const TELAS = { [TELA]: [TITULO, tela] };

@@ -73,7 +73,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await p.evaluate(() => location.hash) === '#importar', 'Abrir a tela leva à tela certa');
   await vai('tutorial', 'Tire suas dúvidas'); ok(await p.locator('.aj-log .aj-voce').count() === 5, 'a conversa continua ao voltar');
   // 6. ferramentas e guias levam à ajuda
-  await vai('ferramentas'); ok(await p.locator('.metodo h2', { hasText: 'Ajuda e tutorial' }).count() === 1, 'cartão em Ferramentas');
+  await vai('ferramentas'); ok(await p.locator('.metodo :is(h2,h3)', { hasText: 'Ajuda e tutorial' }).count() === 1, 'cartão em Ferramentas');
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');
