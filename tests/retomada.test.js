@@ -13,14 +13,14 @@ const PACK = { v: 1, email: 'ana@exemplo.com', uid: 'u1', auth: 'QXV0aEtleVNlY3J
 
 test('cifra e decifra: nada em claro no sessionStorage e a chave não é exportável', async () => {
   const { m, ss } = lojas();
-  const exp = await R.guardar({ pack: PACK, tela: 'lancamentos', espaco: 'g1' }, V, T0);
+  const exp = await R.guardar({ pack: PACK, tela: 'lancamentos', espaco: 'grupo-casa-teste' }, V, T0);
   assert.equal(exp, T0 + V);
   const bruto = [...ss.values()].join('');
-  for (const segredo of [PACK.email, PACK.auth, PACK.dek, 'lancamentos', 'g1']) assert.ok(!bruto.includes(segredo), 'em claro: ' + segredo);
+  for (const segredo of [PACK.email, PACK.auth, PACK.dek, 'lancamentos', 'grupo-casa-teste']) assert.ok(!bruto.includes(segredo), 'em claro: ' + segredo);
   const [rec] = m.values(); assert.equal(rec.chave.extractable, false); assert.deepEqual(rec.chave.usages.sort(), ['decrypt', 'encrypt']);
   await assert.rejects(crypto.subtle.exportKey('raw', rec.chave));
   const d = await R.abrir(T0 + MIN);
-  assert.deepEqual(d, { pack: PACK, tela: 'lancamentos', espaco: 'g1', erros: 0, exp: T0 + V });
+  assert.deepEqual(d, { pack: PACK, tela: 'lancamentos', espaco: 'grupo-casa-teste', erros: 0, exp: T0 + V });
   assert.equal(R.expiraEm(), T0 + V);
 });
 
