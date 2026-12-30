@@ -34,7 +34,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
     ok(fontes.includes('Fraunces') && fontes.includes('Manrope'), `${n}: fontes locais carregadas`);
     const itens = await p.locator('.sumario a').count(); ok(itens >= 12, `${n}: sumário com ${itens} itens`);
     await p.locator('.sumario a').nth(2).click(); await p.waitForTimeout(150); ok((await p.evaluate(() => location.hash)).length > 1, `${n}: link do sumário leva à seção`);
-    ok(await p.locator('mark.preencher').count() >= 2, `${n}: campos para o dono preencher marcados`);
+    ok(await p.locator('mark.preencher').count() === 0 && /gaveta\.financeira@gmail\.com/.test(await p.locator('body').innerText()), `${n}: dados do responsável preenchidos`);
     await foto(n);
   }
 
