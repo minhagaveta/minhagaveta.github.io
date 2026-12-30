@@ -7,8 +7,15 @@ import * as proventos from './proventos.js';
 import * as ir from './ir.js';
 import * as patrimonio from './patrimonio.js';
 import * as dividir from './dividir.js';
+import * as recorrentes from './recorrentes.js';
+import * as colar from './colar.js';
+import * as anuais from './anuais.js';
+import * as boleto from './boleto.js';
+import * as imovel from './imovel.js';
+import * as clt from './clt.js';
+import * as cotacoes from './cotacoes.js';
 
-const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir];
+const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes];
 export const EXTRAS = Object.assign({}, ...MODS.map(m => m.TELAS || {}));
 /** Cartões extras na tela Ferramentas: [tela, nome, descrição]. */
 export const FERR_EXTRAS = MODS.flatMap(m => m.FERR || []);

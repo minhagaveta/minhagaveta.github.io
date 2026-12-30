@@ -139,15 +139,16 @@ export function parseB3(sheets) {
     const hi = rows.findIndex((r, i) => i < 30 && r.some(c => plain(c) === 'produto')); if (hi < 0) continue;
     known++;
     const h = rows[hi].map(plain), col = n => h.findIndex(c => c === n), val = [/valor atualizado.*curva/, /valor atualizado.*fechamento/, /valor atualizado.*mtm/, /^valor atualizado$/].map(r => h.findIndex(c => r.test(c))).filter(i => i >= 0);
-    const c = { p: col('produto'), inst: col('instituicao'), em: col('emissor'), ix: col('indexador'), iss: col('data de emissao'), mat: col('vencimento'), code: h.findIndex(x => x === 'codigo de negociacao' || x === 'codigo' || x === 'codigo isin') };
+    const c = { p: col('produto'), inst: col('instituicao'), em: col('emissor'), ix: col('indexador'), iss: col('data de emissao'), mat: col('vencimento'), code: h.findIndex(x => x === 'codigo de negociacao' || x === 'codigo' || x === 'codigo isin'), q: col('quantidade') };
     for (const r of rows.slice(hi + 1)) {
       const name = String(r[c.p] ?? '').trim(); if (!name || plain(name) === 'total') continue;
       const value = val.map(i => parseMoney(r[i])).find(v => v > 0);
       if (!value) { noValue++; continue; }
       const k = cls === 'rf' ? indexer(r[c.ix]) || 'outros' : cls === 'td' ? classFromName(name) : cls;
       const inst = String(r[c.inst] ?? '').trim(), key = [r[c.code] || name, inst].join('|'), prev = out.get(key);
-      if (prev) { prev.value += value; continue; }
-      out.set(key, { name, cls: k, inst, issuer: cls === 'td' ? 'Tesouro Nacional' : String(r[c.em] ?? '').trim(), value, issue: parseDate(r[c.iss]), maturity: parseDate(r[c.mat]), liquid: /tesouro selic/i.test(name), source: 'b3' });
+      const tk = String(r[c.code] ?? '').trim().toUpperCase().replace(/F$/, ''), ticker = /^[A-Z]{4}\d{1,2}$/.test(tk) ? tk : '', qn = c.q >= 0 ? parseMoney(r[c.q]) : null, qty = qn > 0 ? qn / 100 : 0;
+      if (prev) { prev.value += value; prev.qty += qty; continue; }
+      out.set(key, { name, ticker, qty, cls: k, inst, issuer: cls === 'td' ? 'Tesouro Nacional' : String(r[c.em] ?? '').trim(), value, issue: parseDate(r[c.iss]), maturity: parseDate(r[c.mat]), liquid: /tesouro selic/i.test(name), source: 'b3' });
     }
   }
   if (!known) throw new Error('Não encontrei as abas do relatório de Posição da B3 nesta planilha.');

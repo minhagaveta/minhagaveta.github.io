@@ -7,8 +7,15 @@ import { normaliza as proventos } from './proventos-calc.js';
 import { normaliza as ir } from './ir-calc.js';
 import { normaliza as patrimonio } from './patrimonio-calc.js';
 import { normaliza as dividir } from './dividir-calc.js';
+import { normaliza as recorrentes } from './recorrentes-calc.js';
+import { normaliza as colar } from './colar-calc.js';
+import { normaliza as anuais } from './anuais-calc.js';
+import { normaliza as boleto } from './boleto-calc.js';
+import { normaliza as imovel } from './imovel-calc.js';
+import { normaliza as clt } from './clt-calc.js';
+import { normaliza as cotacoes } from './cotacoes-calc.js';
 
-const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir];
+const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes];
 /** Recebe o objeto bruto (pode faltar tudo) e devolve só as chaves novas, já validadas. */
 export function normalizaExtras(o) {
   const src = o && typeof o === 'object' ? o : {}, out = {};
