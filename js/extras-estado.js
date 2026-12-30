@@ -14,8 +14,13 @@ import { normaliza as boleto } from './boleto-calc.js';
 import { normaliza as imovel } from './imovel-calc.js';
 import { normaliza as clt } from './clt-calc.js';
 import { normaliza as cotacoes } from './cotacoes-calc.js';
+import { normaliza as duplicados } from './duplicados-calc.js';
+import { normaliza as notificacoes } from './notificacoes-calc.js';
+import { normaliza as trava } from './trava-calc.js';
+import { normaliza as fechamento } from './fechamento-calc.js';
+import { normaliza as ajuda } from './ajuda-calc.js';
 
-const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes];
+const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda];
 /** Recebe o objeto bruto (pode faltar tudo) e devolve só as chaves novas, já validadas. */
 export function normalizaExtras(o) {
   const src = o && typeof o === 'object' ? o : {}, out = {};

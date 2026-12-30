@@ -14,8 +14,13 @@ import * as boleto from './boleto.js';
 import * as imovel from './imovel.js';
 import * as clt from './clt.js';
 import * as cotacoes from './cotacoes.js';
+import * as duplicados from './duplicados.js';
+import * as notificacoes from './notificacoes.js';
+import * as trava from './trava.js';
+import * as fechamento from './fechamento.js';
+import * as ajuda from './ajuda.js';
 
-const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes];
+const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda];
 export const EXTRAS = Object.assign({}, ...MODS.map(m => m.TELAS || {}));
 /** Cartões extras na tela Ferramentas: [tela, nome, descrição]. */
 export const FERR_EXTRAS = MODS.flatMap(m => m.FERR || []);
