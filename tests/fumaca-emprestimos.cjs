@@ -49,9 +49,9 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   await dlg().getByRole('button', { name: 'Registrar' }).click(); await espera();
   ok(await cartao('João').getByText('te deve R$ 130,00').isVisible(), 'João te deve R$ 130,00');
   await abre('João');
-  ok(await cartao('João').getByText(/PIX ENVIADO JOAO DA SILVA · -R\$\s130,00 · Transferência entre contas/).isVisible(), 'lançamento ligado e agora em Transferência');
+  ok(await cartao('João').getByText(/PIX ENVIADO JOAO DA SILVA · −R\$\s130,00 · Transferência entre contas/).isVisible(), 'lançamento ligado e agora em Transferência');
   ok(await cartao('João').getByText('Prazo vence em 02/01/2027').isVisible(), 'prazo combinado aparece');
-  ok(await main.locator('section.folha', { has: p.locator('h2', { hasText: 'Isso foi um empréstimo?' }) }).locator('li', { hasText: '24/11/2026 · -R$ 130,00' }).count() === 0, 'o Pix ligado sai da lista de sugestões');
+  ok(await main.locator('section.folha', { has: p.locator('h2', { hasText: 'Isso foi um empréstimo?' }) }).locator('li', { hasText: '24/11/2026 · −R$ 130,00' }).count() === 0, 'o Pix ligado sai da lista de sugestões');
 
   // 2. Registro novo com parcelas, lançando agora (passa pela barreira; nada parecido).
   await p.getByRole('button', { name: 'Novo registro' }).first().click();
@@ -66,7 +66,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   ok(await cartao('Ana').getByText('te deve R$ 500,00').isVisible(), 'Ana te deve R$ 500,00');
   await abre('Ana');
   ok(await cartao('Ana').getByText(/Parcela 1 de 3 era para 10\/12\/2026/).isVisible(), 'parcela atrasada com texto neutro');
-  ok(await cartao('Ana').getByText(/Empréstimo para Ana · -R\$\s500,00 · Transferência entre contas/).isVisible(), 'lançamento criado em Transferência');
+  ok(await cartao('Ana').getByText(/Empréstimo para Ana · −R\$\s500,00 · Transferência entre contas/).isVisible(), 'lançamento criado em Transferência');
 
   // 3. Barreira: um Pix recebido já está nos lançamentos; o registro de Peguei emprestado liga a ele em vez de lançar de novo.
   await estado(async () => { const { app } = await import('/js/app.js'); app.state.tx.push({ id: 'pix-bia', date: '2026-12-28', desc: 'PIX RECEBIDO BIA SOUZA', amount: 30000, cat: '_receita', account: 'Conta corrente', fitid: '', importId: 'x', review: false, manual: false, src: 'extrato' }); app.salvar(); });

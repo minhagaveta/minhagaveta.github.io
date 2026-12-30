@@ -91,7 +91,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await ipva.locator('.caixinha-saldo').getByText('R$ 900,00').count() === 1 && await ipva.getByText('vence em jan/27').count() === 1, 'desfazer devolve tudo');
   await ipva.getByRole('button', { name: 'Pagar com a caixinha' }).click(); await dlg().getByRole('button', { name: 'Pagar com a caixinha' }).click(); await espera();
   await ir('lancamentos'); await p.locator('#periodo').selectOption('todos'); await p.getByLabel('Buscar').fill('IPVA'); await p.waitForTimeout(600);
-  ok(await p.getByText(/^1 lançamento, saldo de -R\$\s1\.800,00/).count() === 1, 'lançamento de saída criado');
+  ok(await p.getByText(/^1 lançamento, saldo de −R\$\s1\.800,00/).count() === 1, 'lançamento de saída criado');
+  // Painel "Este lançamento alimenta": mostra a caixinha e a despesa do ano ligadas, com botão para abrir
+  await p.locator('main tbody button.abre').first().click(); await p.waitForTimeout(300);
+  const alimenta = dlg().locator('section.alimenta');
+  ok(await alimenta.getByText(/Caixinha IPVA/).count() === 1 && await alimenta.getByText('Despesas do ano', { exact: true }).count() === 1, 'painel mostra a caixinha e a despesa do ano');
+  await alimenta.getByRole('button', { name: /Abrir Caixinha/ }).click(); await espera();
+  ok(await p.locator('main h1').first().innerText() === 'Despesas do ano', 'botão do painel abre a tela ligada');
   // Desfaz só a marcação pelo histórico: o lançamento fica, e pagar de novo mostra a barreira de duplicados
   await ir('anuais');
   await ipva.locator('summary').click(); await ipva.getByRole('button', { name: 'Desfazer o pagamento de jan/27' }).click(); await espera();
@@ -100,7 +106,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await dlg().getByRole('radio', { name: /Usar o que já existe/ }).isChecked(), 'usar o lançamento existente vem marcado');
   await dlg().getByRole('button', { name: 'Pagar com a caixinha' }).click(); await espera();
   await ir('lancamentos'); await p.locator('#periodo').selectOption('todos'); await p.getByLabel('Buscar').fill('IPVA'); await p.waitForTimeout(600);
-  ok(await p.getByText(/^1 lançamento, saldo de -R\$\s1\.800,00/).count() === 1, 'nenhum lançamento duplicado');
+  ok(await p.getByText(/^1 lançamento, saldo de −R\$\s1\.800,00/).count() === 1, 'nenhum lançamento duplicado');
   // Para onde vai o que eu guardo
   await ir('metas');
   ok(await p.locator('#para-onde').getByText('Para onde vai o que eu guardo').count() === 1, 'visão das quatro gavetas');

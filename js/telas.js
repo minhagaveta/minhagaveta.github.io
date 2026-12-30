@@ -1,15 +1,16 @@
-import { h, brl, brl0, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, baixar, barras, colunas, medidor, tabela, vibra, arrastar } from './ui.js';
+import { h, brl, brl0, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, baixar, barras, colunas, medidor, tabela, vibra, arrastar, icone } from './ui.js';
 import { SPECIAL, CLASSES, RECEITA, uid, normalizeState } from './state.js';
 import { readFile, csvToStatement, parseMoney, plain } from './parsers.js';
 import * as F from './finance.js'; import * as R from './profile.js'; import { sealBackup, openBackup, openVaultCopy } from './crypto.js';
 import * as Drive from './drive.js';
 import { senhaValida, mostrarChave, recomecar } from './app.js';
 import { PLANEJAR } from './planejar.js';
-import { DIA, atalhos, avisosContas } from './dia.js';
-import { EXTRAS, avisosExtras, blocosVisao } from './extras.js';
+import { DIA, atalhos, avisosContas, opcoesLancar, CURTO } from './dia.js';
+import * as P from './plano.js'; import * as M from './metas-calc.js'; import { caixa as caixaContas } from './patrimonio-calc.js';
+import { EXTRAS, avisosExtras, blocosVisaoPorModulo } from './extras.js';
 import { termo } from './glossario.js';
 import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
-import { preparaConsulta, casaTx } from './busca-calc.js';
+import { preparaConsulta, casaTx } from './busca-calc.js'; import { ligacoes } from './alimenta-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -40,15 +41,66 @@ function lembreteCopia(app) {
   const onde = remoto ? '' : ' Hoje seus dados ficam só neste navegador.';
   return dias === null ? `Você ainda não fez uma cópia de segurança.${onde}` : `Sua última cópia de segurança tem ${dias} dias.${onde}`;
 }
+/* ---------- Visão geral (Início): o mês num cartão, um próximo passo claro, atalhos e os resumos das outras áreas. ---------- */
+/** Plano do mês só quando há um método escolhido. */
+const planoMes = (s, ym) => P.METODOS[P.metodoAtual(s)] ? P.planoDoMes(s, ym) : { linhas: [] };
+const mesCurto = iso => new Date(iso + 'T12:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+/** Valor grande: reais em destaque e centavos menores, como no cartão do mês. */
+const valorGrande = c => { const t = brl(c), i = t.lastIndexOf(','); return h('span', { class: 'valor-grande' }, t.slice(0, i), h('small', null, t.slice(i))); };
+const ESTADO = { atrasada: ['neg', v => `Venceu em ${dia(v.due)}`], hoje: ['acc', () => 'Vence hoje'], breve: ['acc', v => v.dias === 1 ? 'Amanhã' : `Em ${v.dias} dias`], futura: ['neu', v => `Em ${dia(v.due)}`], paga: ['pos', () => 'Paga'] };
+/** Linha de cartão com ícone, título, explicação e valor, usada nas listas da Visão geral. */
+function contasCartao(app) {
+  const vs = P.vencimentos(app.state.bills).filter(v => v.estado !== 'paga').sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
+  return h('section', { class: 'folha pilha visao-contas', 'aria-labelledby': 'vc-t' }, h('div', { class: 'cartao-cab' }, h('h2', { id: 'vc-t' }, 'Contas que vencem'), irBt(app, 'contas', 'Ver todas', 'txt')),
+    vs.length ? h('ul', { class: 'lista-linhas' }, vs.map(v => { const [tom, txt] = ESTADO[v.estado]; return h('li', null, h('span', { class: 'data-caixa', 'aria-hidden': 'true' }, h('b', null, v.due.slice(8)), h('small', null, mesCurto(v.due))), h('span', { class: 'linha-txt' }, h('b', null, v.bill.name), h('span', { class: 'selo-tom', 'data-tom': tom }, txt(v))), h('span', { class: 'num forte' }, v.bill.amount ? brl(v.bill.amount) : '')); }))
+      : h('div', { class: 'vazio-mini' }, h('p', { class: 'mudo' }, app.state.bills.length ? 'Nenhuma conta para pagar agora.' : 'Cadastre aluguel, luz e internet: a Gaveta avisa antes de vencer.'), !app.state.bills.length && irBt(app, 'contas', 'Cadastrar contas')));
+}
+function caixinhasCartao(app) {
+  const s = app.state, faixa = R.reserveTarget(s.profile?.answers), V = M.paraOndeVai(s, faixa), Rs = M.reserva(s, faixa);
+  const linhas = [...(V.reserva.alvo > 0 || V.reserva.tem > 0 ? [{ nome: 'Reserva de emergência', tem: V.reserva.tem, alvo: V.reserva.alvo, cor: 'g1' }] : []),
+    ...V.caixinhas.itens.map(i => ({ nome: i.nome, tem: i.tem, alvo: i.alvo, porMes: i.porMes, cor: 'g2', tipo: 'caixinha' })), ...V.cofrinhos.itens.filter(i => !i.concluida).map(i => ({ nome: i.nome, tem: i.tem, alvo: i.alvo, porMes: i.porMes, cor: 'g3' }))].slice(0, 4);
+  const nota = l => [l.alvo > 0 ? `${dec(Math.min(100, l.tem / l.alvo * 100), 0)}% de ${brl0(l.alvo)}` : 'Sem meta definida', l.porMes > 0 && `${brl0(l.porMes)} por mês`].filter(Boolean).join(' · ');
+  return h('section', { class: 'folha pilha visao-caixinhas', 'aria-labelledby': 'vx-t' }, h('div', { class: 'cartao-cab' }, h('h2', { id: 'vx-t' }, 'Caixinhas'), irBt(app, 'metas', 'Abrir', 'txt')),
+    Rs.essencial ? h('p', { class: 'mudo peq' }, `Sua reserva cobre ${dec(Math.round(Rs.cobertos * 10) / 10)} ${Rs.cobertos >= 2 || Rs.cobertos === 0 ? 'meses' : 'mês'} de gastos essenciais (meta: ${Rs.meses} meses).`) : null,
+    linhas.length ? h('ul', { class: 'caixinhas-lista' }, linhas.map(l => h('li', null, h('div', { class: 'linha-entre' }, h('b', null, l.nome), h('span', { class: 'num forte' }, brl(l.tem))), h('div', { class: 'medidor', role: 'img', 'aria-label': l.alvo > 0 ? `${dec(Math.min(100, l.tem / l.alvo * 100), 0)}% da meta` : 'sem meta' }, h('i', { class: l.cor, style: { width: (l.alvo > 0 ? Math.min(100, l.tem / l.alvo * 100) : 0) + '%' } })), h('span', { class: 'mudo peq' }, nota(l)))))
+      : h('div', { class: 'vazio-mini' }, h('p', { class: 'mudo' }, 'Separe um pouco por mês para o IPVA, uma viagem ou a reserva.'), irBt(app, 'metas', 'Criar a primeira', 'pri')));
+}
+function carteiraCartao(app, cot) {
+  const s = app.state, p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), tip = F.typical(s);
+  if (!s.assets.length) return h('section', { class: 'folha pilha visao-carteira' }, h('div', { class: 'cartao-cab' }, h('h2', null, 'Carteira')), h('div', { class: 'vazio-mini' }, h('p', { class: 'mudo' }, 'Traga a carteira para ver o total, a variação do dia e se ela combina com o seu perfil.'), irBt(app, 'carteira', 'Adicionar investimentos')));
+  if (cot) { const t = cot.querySelector('h2'); if (t) t.replaceWith(h('h3', null, t.textContent)); cot.className = 'sub-bloco pilha j'; }
+  const teto = av && R.PROFILES[av.id].cap;
+  return h('section', { class: 'folha pilha visao-carteira', 'aria-labelledby': 'vk-t' }, h('div', { class: 'cartao-cab' }, h('h2', { id: 'vk-t' }, 'Carteira'), irBt(app, 'carteira', 'Detalhes', 'txt')),
+    h('p', { class: 'numero-medio' }, brl(p.total)),
+    p.byClass.length > 0 && h('div', { class: 'pilhada', role: 'img', 'aria-label': p.byClass.map(c => `${c.name} ${pct(c.pct)}`).join(', ') }, p.byClass.map((c, i) => h('i', { class: 'g' + (i % 6 + 1), style: { width: c.pct + '%' } }))),
+    p.byClass.length > 0 && h('p', { class: 'legenda' }, p.byClass.slice(0, 4).map((c, i) => h('span', null, h('i', { class: 'g' + (i + 1) }), `${c.name} ${pct(c.pct)}`))),
+    cot, h('p', { class: 'mudo peq' }, `Risco ${dec(p.risk, 1)} de 5${teto ? `, ${p.risk <= teto ? 'dentro' : 'acima'} do teto do perfil ${R.PROFILES[av.id].name.toLowerCase()}` : ''}.${tip.spend > 0 && p.liquid ? ` A parte com liquidez imediata cobre ${dec(p.liquid / tip.spend)} meses de gastos.` : ''}`));
+}
+/** Gasto de cada centro e, quando o plano tem valor por centro, o traço do limite. */
+function gastosCartao(app, sm) {
+  const s = app.state, pm = planoMes(s, app.mes), lim = Object.fromEntries((pm.linhas || []).filter(l => !l.sobra && l.alvo > 0 && s.centers.some(c => c.id === l.chave)).map(l => [l.chave, l.alvo]));
+  const l = Object.entries(sm.byCenter).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...l.map(([, v]) => v), ...Object.values(lim));
+  const tem = Object.keys(lim).length > 0;
+  return h('section', { class: 'folha pilha visao-gastos', 'aria-labelledby': 'vg-t' }, h('div', { class: 'cartao-cab' }, h('h2', { id: 'vg-t' }, 'Gastos por centro de custo'), tem && h('span', { class: 'legenda' }, h('span', null, h('i'), 'Gasto'), h('span', null, h('i', { class: 'traco-lim' }), 'Limite do plano'))),
+    l.length ? barras(l.map(([id, v], i) => ({ nome: nomeCentro(s, id), valor: v, texto: brl0(v) + (lim[id] ? ` de ${brl0(lim[id])}` : ''), limite: lim[id], cor: 'g' + (i % 8 + 1), dica: `${nomeCentro(s, id)}: ${brl(v)}${lim[id] ? `\nLimite do plano: ${brl(lim[id])}` : ''}${sm.spend > 0 ? `\n${pct(v / sm.spend * 100)} dos gastos` : ''}`, onclick: () => { app.filtro = id; app.ir('lancamentos'); } })), max) : h('p', { class: 'mudo' }, 'Nenhum gasto neste mês.'));
+}
+/** Plano do mês por grupo (50/30/20, kakebo…): quanto foi e quanto o plano previa. */
+function planoCartao(app) {
+  const s = app.state, pm = planoMes(s, app.mes), ls = (pm.linhas || []).filter(l => !l.sobra && l.alvo > 0 && !s.centers.some(c => c.id === l.chave));
+  if (!ls.length) return null;
+  const max = Math.max(1, ...ls.flatMap(l => [l.real, l.alvo]));
+  return h('section', { class: 'folha pilha visao-plano', 'aria-labelledby': 'vp-t' }, h('div', { class: 'cartao-cab' }, h('h2', { id: 'vp-t' }, `Plano de ${mesNome(app.mes).split(' ')[0].toLowerCase()}`), irBt(app, 'plano', 'Abrir o plano', 'txt')),
+    h('p', { class: 'mudo peq' }, `Método: ${P.METODOS[pm.metodo]?.nome || pm.metodo}. O traço é o limite de cada grupo.`),
+    barras(ls.map(l => ({ nome: l.nome, valor: l.real, limite: l.alvo, texto: `${brl0(l.real)} de ${brl0(l.alvo)}`, cor: l.cor, dica: `${l.nome}: ${brl(l.real)} de ${brl(l.alvo)}${l.real > l.alvo ? `\nPassou ${brl(l.real - l.alvo)}` : ''}`, onclick: () => app.ir('plano') })), max));
+}
 function visao(app, t) {
   const s = app.state;
   if (!s.tx.length && !s.assets.length) return [cab(t), folha('Comece por aqui', h('ol', { class: 'passos', style: { margin: 0, padding: 0 } },
     h('li', null, h('div', null, h('h3', null, 'Importe o extrato do banco'), h('p', { class: 'mudo peq' }, 'Arquivo OFX, Excel ou CSV. Três meses já dão um bom retrato.')), irBt(app, 'importar', 'Importar extrato', 'pri')),
     h('li', null, h('div', null, h('h3', null, 'Traga a carteira de investimentos'), h('p', { class: 'mudo peq' }, 'Relatório de Posição da B3, planilha modelo ou cadastro manual.')), irBt(app, 'carteira', 'Abrir carteira')),
     h('li', null, h('div', null, h('h3', null, 'Responda o perfil do investidor'), h('p', { class: 'mudo peq' }, 'São 9 perguntas de múltipla escolha.')), irBt(app, 'perfil', 'Responder'))),
-    h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios')))];
-  const out = [cab(t, s.tx.length && seletorMes(app)), demoAviso(app), atalhos(app, novoTx), novidades(app)];
-  const avisos = [], sm = F.summary(s, app.mes), p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), tip = F.typical(s), falta = app.mes && F.missingCard(s, app.mes);
+    h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios'))), atalhosVisao(app)];
+  const avisos = [], sm = F.summary(s, app.mes), p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), falta = app.mes && F.missingCard(s, app.mes);
   if (sm.review) avisos.push([`${plural(sm.review, 'lançamento precisa', 'lançamentos precisam')} de revisão neste mês.`, 'Revisar', () => { app.filtro = '?'; app.ir('lancamentos'); }]);
   if (falta) avisos.push([`Há ${brl(falta)} de fatura de cartão paga, mas nenhuma fatura importada. Esses gastos não aparecem nos centros de custo.`, 'Importar fatura', () => app.ir('importar')]);
   for (const i of p.issuers.filter(i => i.fgc > R.FGC_LIMIT)) avisos.push([`${brl0(i.fgc)} em ${i.name}: acima dos R$ 250 mil cobertos pelo FGC por instituição.`, 'Ver carteira', () => app.ir('carteira')]);
@@ -58,17 +110,34 @@ function visao(app, t) {
   if (!s.tx.length) avisos.push(['Falta o extrato para calcular gastos e reserva.', 'Importar', () => app.ir('importar')]);
   if (!s.assets.length) avisos.push(['Falta a carteira para comparar com o perfil.', 'Adicionar', () => app.ir('carteira')]);
   if (!av) avisos.push(['Falta responder o perfil do investidor.', 'Responder', () => app.ir('perfil')]);
-  const pilha = h('div', { class: 'pilha' });
-  if (s.tx.length) pilha.append(deslizaMes(app, h('section', { class: 'folha pilha resumo' }, h('p', { class: 'frase' }, sm.surplus >= 0 ? `Sobraram ${brl(sm.surplus)} em ${mesNome(app.mes).toLowerCase()}.` : `Os gastos passaram das receitas em ${brl(-sm.surplus)} em ${mesNome(app.mes).toLowerCase()}.`),
-    h('dl', { class: 'trio' }, [['Receitas', brl(sm.income)], ['Gastos', brl(sm.spend)], [sm.invested >= 0 ? 'Investido' : 'Resgatado', brl(Math.abs(sm.invested))]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))), F.months(s).length > 1 && h('p', { class: 'mudo peq so-toque', 'aria-hidden': 'true' }, 'Deslize para o lado para trocar o mês.'))));
-  if (avisos.length) pilha.append(h('ul', { class: 'pilha j' }, avisos.map(([m, b, f]) => h('li', { class: 'nota aviso linha' }, h('span', { style: { flex: '1 1 260px' } }, m), h('button', { class: 'bt', onclick: f }, b)))));
-  const dir = h('div', { class: 'pilha' });
-  if (s.tx.length) { const ms = F.months(s).filter(m => m <= app.mes).slice(-6); dir.append(folha('Receitas e gastos', colunas(ms.map(m => { const x = F.summary(s, m); return { ym: m, a: x.income, b: x.spend }; }), 'Receitas', 'Gastos'))); }
-  if (s.assets.length) dir.append(folha('Carteira e perfil', h('p', null, `${brl(p.total)} investidos.`), medidor({ risco: p.risk, teto: av && R.PROFILES[av.id].cap, perfil: av && R.PROFILES[av.id].name }), tip.spend > 0 && h('p', { class: 'mudo' }, p.liquid ? `O que tem liquidez imediata cobre ${dec(p.liquid / tip.spend)} meses de gastos.` : 'Nenhum investimento marcado com liquidez imediata.'), h('div', null, irBt(app, 'relatorio', 'Ver relatório completo'))));
-  pilha.append(h('div', { class: s.tx.length ? 'duas' : 'pilha' }, s.tx.length && folha('Gastos por centro de custo', sm.spend || Object.keys(sm.byCenter).length ? gastos(app, sm) : h('p', { class: 'mudo' }, 'Nenhum gasto neste mês.')), dir));
-  const extras = blocosVisao(app); if (extras.length) pilha.append(h('div', { class: 'duas' }, extras));
-  return [...out.filter(Boolean), pilha];
+  const blocos = new Map(blocosVisaoPorModulo(app)), cot = blocos.get('cotacoes'), resumo = blocos.get('patrimonio'); for (const k of ['cotacoes', 'patrimonio', 'metas']) blocos.delete(k);
+  const nomeMes = app.mes ? mesNome(app.mes).split(' ')[0].toLowerCase() : 'este mês';
+  // Cartão do mês: sobrou, entrou, saiu, guardado e o dinheiro nas contas (quando o saldo é conhecido).
+  const pm = s.tx.length ? planoMes(s, app.mes) : null, planejado = pm ? (pm.linhas || []).filter(l => !l.sobra && l.alvo > 0).reduce((a, l) => a + l.alvo, 0) : 0, sep = M.separadoNoMes(s, app.mes), contas = caixaContas(s).filter(c => c.valor !== null);
+  const stats = [['Entrou', brl(sm.income), plural(s.tx.filter(x => x.date.startsWith(app.mes) && x.amount > 0 && x.cat === RECEITA).length, 'receita', 'receitas')], ['Saiu', brl(sm.spend), sm.review ? `${sm.review} para revisar` : 'gastos do mês'], [sm.invested >= 0 ? 'Guardado' : 'Resgatado', brl(Math.max(sep.total, Math.abs(sm.invested))), sm.invested >= 0 ? 'carteira e caixinhas' : 'saiu da carteira'], contas.length && ['Nas contas agora', brl(contas.reduce((a, c) => a + c.valor, 0)), contas.map(c => c.conta).slice(0, 2).join(' e ')]].filter(Boolean);
+  const heroi = s.tx.length && deslizaMes(app, h('section', { class: 'heroi resumo', 'aria-label': `Resumo de ${nomeMes}` },
+    h('div', { class: 'heroi-topo' }, h('div', { class: 'pilha j' }, h('span', { class: 'heroi-rot' }, sm.surplus >= 0 ? `Sobrou em ${nomeMes}` : `Faltou em ${nomeMes}`), h('p', { class: 'frase' }, valorGrande(Math.abs(sm.surplus)), h('span', { class: 'vh' }, sm.surplus >= 0 ? ` sobraram em ${nomeMes}.` : ` a mais do que entrou em ${nomeMes}.`))),
+      planejado > 0 && h('span', { class: 'heroi-selo' }, icone(sm.spend <= planejado ? 'check' : 'alerta'), sm.spend <= planejado ? `${brl(planejado - sm.spend)} abaixo do plano` : `${brl(sm.spend - planejado)} acima do plano`)),
+    h('dl', { class: 'heroi-numeros' }, stats.map(([a, b, c]) => h('div', null, h('dt', null, a), h('dd', null, b), c && h('dd', { class: 'heroi-sub' }, c)))),
+    F.months(s).length > 1 && h('p', { class: 'heroi-sub so-toque', 'aria-hidden': 'true' }, 'Deslize para o lado para trocar o mês.')));
+  // Próximo passo: o aviso mais urgente em destaque; os outros logo abaixo, cada um com o seu botão.
+  const [pri, ...resto] = avisos;
+  const proximo = h('section', { class: 'folha proximo-passo', 'aria-labelledby': 'pp-t' }, h('div', { class: 'cartao-cab' }, h('span', { class: 'olho-ouro', id: 'pp-t' }, 'Próximo passo'), avisos.length > 1 && h('span', { class: 'mudo peq' }, `${avisos.length} avisos`)),
+    pri ? h('ul', { class: 'avisos' }, h('li', { class: 'nota aviso proximo' }, h('span', { class: 'ic-tom', 'data-tom': 'acc' }, icone('aviso')), h('span', { class: 'proximo-txt' }, pri[0]), h('button', { class: 'bt pri', onclick: pri[2] }, pri[1])))
+      : h('div', { class: 'proximo tudo-certo' }, h('span', { class: 'ic-tom', 'data-tom': 'pos' }, icone('check')), h('div', null, h('h3', null, 'Tudo em dia por aqui'), h('p', { class: 'mudo peq' }, 'Nenhuma conta, revisão ou aviso pendente. Que tal conferir o plano do mês?')), irBt(app, 'plano', 'Ver o plano')),
+    resto.length > 0 && h('div', { class: 'tambem' }, h('h3', null, 'Também pede atenção'), h('ul', { class: 'avisos' }, resto.map(([m, b, f]) => h('li', { class: 'nota aviso linha' }, h('span', { class: 'ponto-ouro', 'aria-hidden': 'true' }), h('span', { style: { flex: '1 1 220px' } }, m), h('button', { class: 'bt', onclick: f }, b))))));
+  const dir = [];
+  if (s.tx.length) { const ms = F.months(s).filter(m => m <= app.mes).slice(-6); dir.push(folha('Receitas e gastos', colunas(ms.map(m => { const x = F.summary(s, m); return { ym: m, a: x.income, b: x.spend }; }), 'Receitas', 'Gastos'))); }
+  return [cab(t, s.tx.length && seletorMes(app)), demoAviso(app),
+    h('div', { class: 'visao' },
+      h('div', { class: 'visao-topo' + (heroi ? '' : ' so-um') }, heroi, proximo),
+      atalhosVisao(app), novidades(app),
+      h('div', { class: 'visao-trio' }, contasCartao(app), caixinhasCartao(app), carteiraCartao(app, cot)),
+      s.tx.length > 0 && h('div', { class: 'visao-dupla' }, resumo, gastosCartao(app, sm)),
+      h('div', { class: 'visao-blocos' }, planoCartao(app), ...dir, ...blocos.values()))].filter(Boolean);
 }
+/** Os cinco jeitos de lançar, em cartões (computador) ou ícones redondos (celular). */
+const atalhosVisao = app => h('section', { class: 'visao-atalhos nao-print', 'aria-label': 'Lançar' }, opcoesLancar(app, novoTx).slice(0, 5).map(([n, sub, ic, tom, f]) => h('button', { type: 'button', class: 'atalho-cartao', onclick: f }, h('span', { class: 'ic-tom', 'data-tom': tom }, icone(ic)), h('span', { class: 'atalho-txt' }, h('b', null, CURTO[n] || n), h('small', null, sub)))));
 
 /* ---------- Novidades da Gaveta (cartão fechável na Visão geral) ---------- */
 const VERSAO_NOVIDADES = '2026-12-30', CHAVE_NOVIDADES = 'gaveta-novidades-vistas';
@@ -92,19 +161,39 @@ function novidades(app) {
 
 /* ---------- Lançamentos ---------- */
 function lancamentos(app, t) {
-  const s = app.state; if (!s.tx.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('p', null, 'Nenhum lançamento ainda. Importe um extrato ou inclua um lançamento manual.'), h('div', { class: 'linha' }, irBt(app, 'importar', 'Importar extrato', 'pri'), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento'))))];
-  const corpo = h('div'); let busca = app.params.busca || '';
+  const s = app.state; if (!s.tx.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('span', { class: 'ic-tom grande', 'data-tom': 'neu' }, icone('bolsa')), h('h2', null, 'Nenhum lançamento ainda'), h('p', null, 'Importe o extrato do banco ou inclua um lançamento à mão. Tudo o que entra aqui alimenta o plano, as caixinhas e o relatório.'), h('div', { class: 'linha' }, irBt(app, 'importar', 'Importar extrato', 'pri'), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento'))))];
+  const corpo = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtros rápidos' }); let busca = app.params.busca || '', tipo = app.params.tipo || '';
+  // Filtros rápidos: tipo (entrada/saída) e de onde veio (extrato, voz, colado, digitado, automático).
+  const TIPOS = { '': ['Todos', () => true], in: ['Entradas', x => x.amount > 0], out: ['Saídas', x => x.amount < 0], voz: ['Por voz', x => DC.origem(x) === 'voz'], extrato: ['Do extrato', x => DC.origem(x) === 'extrato'], colar: ['Colados', x => DC.origem(x) === 'colar'], manual: ['Digitados', x => DC.origem(x) === 'manual'], auto: ['Automáticos', x => DC.origem(x) === 'auto'] };
+  const ORIGEM_CURTA = { extrato: 'Extrato', manual: 'Digitado', voz: 'Voz', colar: 'Colado', auto: 'Automático' };
+  const nomeDia = d => { const hj = hoje(), on = new Date(new Date(hj + 'T12:00') - 864e5).toISOString().slice(0, 10), ext = new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }); if (d === hj) return `Hoje · ${ext}`; if (d === on) return `Ontem · ${ext}`; const w = new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', ''); return `${w[0].toUpperCase() + w.slice(1)}, ${ext}`; };
   const desenha = () => {
-    const c = preparaConsulta(busca), todos = app.periodo === 'todos', passa = x => (!app.filtro || (app.filtro === '?' ? x.review : x.cat === app.filtro)) && casaTx(c, x); // busca por descrição, conta, valor (45,90) ou data (10/12)
-    const l = s.tx.filter(x => (todos || x.date.startsWith(app.mes)) && passa(x)).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')), fora = todos || l.length ? 0 : s.tx.filter(passa).length;
-    corpo.replaceChildren(l.length ? h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, `${plural(l.length, 'lançamento', 'lançamentos')}, saldo de ${brl(l.reduce((a, x) => a + x.amount, 0))}`), h('div', { class: 'rola' }, h('table', { class: 'empilha' }, h('thead', null, h('tr', null, h('th', null, 'Data'), h('th', null, 'Descrição'), h('th', null, 'Centro de custo'), h('th', { class: 'num' }, 'Valor'), h('th', null, h('span', { class: 'vh' }, 'Ações')))),
-      h('tbody', null, l.slice(0, 600).map(x => linhaTx(app, x, h('tr', { class: [x.review && 'rev', x.id === app.params.destaque && 'destaque'].filter(Boolean).join(' ') || null }, h('td', null, dia(x.date), x.time && h('small', { class: 'hora', 'aria-label': `às ${x.time}` }, x.time)), h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, x.account))), h('td', null, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))), h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, brl(x.amount)), h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir'))))))), l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))) : h('div', { class: 'linha' }, h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês.'), fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`)));
+    const c = preparaConsulta(busca), todos = app.periodo === 'todos', passa = x => (!app.filtro || (app.filtro === '?' ? x.review : x.cat === app.filtro)) && TIPOS[tipo][1](x) && casaTx(c, x); // busca por descrição, conta, valor (45,90) ou data (10/12)
+    const doPeriodo = s.tx.filter(x => todos || x.date.startsWith(app.mes)), l = doPeriodo.filter(passa).sort((a, b) => b.date.localeCompare(a.date) || (b.time || '').localeCompare(a.time || '')), fora = todos || l.length ? 0 : s.tx.filter(passa).length;
+    const rev = doPeriodo.filter(x => x.review).length;
+    chips.replaceChildren(h('button', { type: 'button', class: 'chip-filtro', 'aria-pressed': String(app.filtro === '?'), onclick: () => { app.filtro = app.filtro === '?' ? '' : '?'; sel.value = app.filtro; desenha(); } }, 'Para revisar', rev > 0 && h('span', { class: 'conta-chip' }, rev)),
+      ...Object.entries(TIPOS).filter(([k, [, f]]) => !k || k === 'in' || k === 'out' || k === tipo || doPeriodo.some(f)).map(([k, [n]]) => h('button', { type: 'button', class: 'chip-filtro', 'aria-pressed': String(tipo === k && (!!k || app.filtro !== '?')), onclick: () => { tipo = app.params.tipo = k; if (!k && app.filtro === '?') { app.filtro = ''; sel.value = ''; } desenha(); } }, n)));
+    const dias = []; for (const x of l.slice(0, 600)) { const g = dias.at(-1); if (g && g[0] === x.date) g[1].push(x); else dias.push([x.date, [x]]); }
+    corpo.replaceChildren(l.length ? h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, `${plural(l.length, 'lançamento', 'lançamentos')}, saldo de ${brl(l.reduce((a, x) => a + x.amount, 0))}`),
+      dias.map(([d, xs]) => h('section', { class: 'dia-grupo', 'aria-label': nomeDia(d) }, h('h3', { class: 'dia-cab' }, h('span', null, nomeDia(d)), h('span', { class: 'num' }, brl(xs.reduce((a, x) => a + x.amount, 0)))),
+        h('div', { class: 'rola' }, h('table', { class: 'empilha lanc' }, h('thead', { class: 'vh' }, h('tr', null, h('th', null, 'Hora'), h('th', null, 'Descrição'), h('th', null, 'Centro de custo'), h('th', { class: 'num' }, 'Valor'), h('th', null, 'Ações'))),
+          h('tbody', null, xs.map(x => linhaTx(app, x, h('tr', { class: [x.review && 'rev', x.id === app.params.destaque && 'destaque'].filter(Boolean).join(' ') || null },
+            h('td', { class: 'hora-cel' }, h('span', { class: 'vh' }, dia(x.date)), x.time ? h('small', { class: 'hora', 'aria-label': `às ${x.time}` }, x.time) : null),
+            h('td', { class: 'desc larga' }, h('button', { type: 'button', class: 'abre', 'aria-label': `Editar ${x.desc}, ${brl(x.amount)}`, onclick: () => { app.params.busca = busca; editarTx(app, x); } }, x.desc, h('small', null, h('span', { class: 'selo-tom', 'data-tom': 'neu' }, ORIGEM_CURTA[DC.origem(x)]), x.account && x.account !== 'Manual' && ` ${x.account}`, x.review && h('span', { class: 'selo-tom', 'data-tom': 'acc' }, 'Para revisar')))),
+            h('td', { class: 'classe' }, h('select', { id: 'c' + x.id, 'aria-label': `Centro de custo de ${x.desc}`, onchange: e => { const n = F.recategorize(s, x.id, e.target.value); app.params.busca = busca; app.salvar(); toast(n ? `Corrigido, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}. A regra vale para as próximas importações.` : 'Corrigido. A regra vale para as próximas importações.'); } }, opcoes(s, x.cat))),
+            h('td', { class: 'num valor ' + (x.amount > 0 ? 'pos' : '') }, x.amount > 0 ? '+' + brl(x.amount) : brl(x.amount)),
+            h('td', { class: 'num del' }, h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${x.desc}`, onclick: () => { app.params.busca = busca; excluirTx(app, x); } }, 'Excluir')))))))))),
+      l.length > 600 && h('p', { class: 'mudo' }, 'Mostrando os 600 mais recentes. Use a busca para achar os demais.'))
+      : h('div', { class: 'vazio' }, h('span', { class: 'ic-tom grande', 'data-tom': 'neu' }, icone('lupa2')), h('h2', null, todos ? 'Nada encontrado' : `Nada encontrado em ${mesNome(app.mes).toLowerCase()}`), h('p', { class: 'mudo' }, todos ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento com esses filtros neste mês. Tente outra palavra ou procure em todos os meses.'),
+        h('div', { class: 'linha' }, fora > 0 && h('button', { class: 'bt', onclick: () => { app.periodo = 'todos'; per.value = 'todos'; desenha(); } }, `Ver ${plural(fora, 'lançamento', 'lançamentos')} de outros meses`), h('button', { class: 'bt txt', onclick: () => { busca = ''; inp.value = ''; tipo = app.params.tipo = ''; app.filtro = ''; sel.value = ''; desenha(); } }, 'Limpar busca e filtros'))));
   };
   const per = escolha({ mes: 'Mês escolhido', todos: 'Todos os meses' }, app.periodo === 'todos' ? 'todos' : 'mes', { id: 'periodo', onchange: e => { app.periodo = e.target.value; desenha(); } });
+  const sel = h('select', { id: 'filtro', onchange: e => { app.filtro = e.target.value; desenha(); } }, h('option', { value: '' }, 'Todos'), h('option', { value: '?', selected: app.filtro === '?' }, 'Para revisar'), opcoes(s, app.filtro));
+  const inp = h('input', { id: 'busca', type: 'search', value: busca, placeholder: 'Descrição, conta, valor ou data', oninput: e => { busca = e.target.value; app.params.destaque = ''; desenha(); } });
   desenha();
   if (app.params.destaque) { app.params.destaque = ''; setTimeout(() => document.querySelector('main tr.destaque')?.scrollIntoView({ block: 'center' }), 60); } // veio da busca geral: destaca uma vez
-  return [cab(t, seletorMes(app), Dup.botaoRevisar(app), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento')), demoAviso(app), folha(null, h('div', { class: 'grade' },
-    campo('Período', per), campo('Mostrar', h('select', { id: 'filtro', onchange: e => { app.filtro = e.target.value; desenha(); } }, h('option', { value: '' }, 'Tudo'), h('option', { value: '?', selected: app.filtro === '?' }, 'Para revisar'), opcoes(s, app.filtro))), campo('Buscar', h('input', { id: 'busca', type: 'search', value: busca, placeholder: 'Descrição, conta, valor ou data', oninput: e => { busca = e.target.value; app.params.destaque = ''; desenha(); } }))), corpo)].filter(Boolean);
+  return [cab(t, seletorMes(app), Dup.botaoRevisar(app), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento')), demoAviso(app), h('div', { class: 'pilha lanc-tela' }, h('div', { class: 'lanc-filtros' },
+    h('div', { class: 'campo campo-busca' }, h('label', null, h('span', null, 'Buscar'), h('span', { class: 'busca-caixa' }, icone('lupa2'), inp))), campo('Período', per), campo('Centro de custo', sel)), chips, corpo)].filter(Boolean);
 }
 /** Campo de hora que acompanha a data: hora atual quando a data é hoje, vazio para outros dias (até a pessoa escolher). */
 function campoHora(data, inicial) {
@@ -139,7 +228,7 @@ function linhaTx(app, x, tr) {
 export function editarTx(app, x) {
   const st = app.state, dir = x.amount > 0 ? 'in' : 'out';
   const excluir = h('button', { type: 'button', class: 'bt txt perigo', onclick: e => { e.target.closest('dialog').close(); excluirTx(app, x); } }, 'Excluir lançamento');
-  return janela('Editar lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', h('input', { type: 'date', name: 'date', required: true, value: x.date })), campo('Hora', h('input', { type: 'time', name: 'time', value: x.time || '' }), 'Opcional.'), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200, value: x.desc })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', value: (Math.abs(x.amount) / 100).toFixed(2).replace('.', ',') })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(st, x.cat)))), h('p', { class: 'mudo peq' }, `${DC.ORIGENS[DC.origem(x)]}${x.account && x.account !== 'Manual' ? `, ${x.account}` : ''}.`), h('div', null, excluir)), { onOk: f => {
+  return janela('Editar lançamento', h('div', { class: 'pilha' }, h('div', { class: 'grade' }, campo('Data', h('input', { type: 'date', name: 'date', required: true, value: x.date })), campo('Hora', h('input', { type: 'time', name: 'time', value: x.time || '' }), 'Opcional.'), campo('Tipo', escolha({ out: 'Saída', in: 'Entrada' }, dir, { name: 'dir' }))), campo('Descrição', h('input', { name: 'desc', required: true, maxlength: 200, value: x.desc })), h('div', { class: 'grade' }, campo('Valor', h('input', { name: 'v', required: true, inputmode: 'decimal', value: (Math.abs(x.amount) / 100).toFixed(2).replace('.', ',') })), campo('Centro de custo', h('select', { name: 'cat' }, opcoes(st, x.cat)))), h('p', { class: 'mudo peq' }, `${DC.ORIGENS[DC.origem(x)]}${x.account && x.account !== 'Manual' ? `, ${x.account}` : ''}.`), alimentaPainel(app, x), h('div', null, excluir)), { onOk: f => {
     const v = parseMoney(f.get('v')); if (!(v > 0)) throw new Error('Informe um valor maior que zero, como 45,90.');
     if (!mesmo(app, st) || !st.tx.includes(x)) throw new Error('Este lançamento não existe mais. Feche e abra de novo.');
     const cat = f.get('cat'), mudouCat = cat !== x.cat;
@@ -148,6 +237,18 @@ export function editarTx(app, x) {
     const n = mudouCat ? F.recategorize(st, x.id, cat) : 0; app.mes = x.date.slice(0, 7); app.salvar(); vibra();
     toast(n ? `Salvo, junto com ${plural(n, 'lançamento parecido', 'lançamentos parecidos')}.` : 'Lançamento salvo.');
   } });
+}
+/** "Este lançamento alimenta": caixinha, despesa do ano, viagem, carro, empréstimo, plano e conta a vencer ligados a ele. Só leitura. */
+const ICONE_LIGA = { caixinha: 'caixa', anuais: 'agenda', viagem: 'mala2', carro: 'carro2', emprestimo: 'pessoas', auto: 'repete', conta: 'aviso', plano: 'alvo' };
+export function alimentaPainel(app, x) {
+  const s = app.state, ym = x.date.slice(0, 7), met = P.metodoAtual(s), g = P.METODOS[met] && x.amount < 0 ? P.grupoDe(s, met, x.cat) : null;
+  const grupo = g && (P.grupos(s, met) || []).find(q => (q.id ?? q[0]) === g), nome = grupo ? grupo.nome || grupo[1] : null;
+  const ls = ligacoes(s, x, { grupo: nome, metodo: P.METODOS[met]?.nome || '', nomeMes: mesNome(ym).split(' ')[0].toLowerCase() });
+  if (!ls.length) return null;
+  const abre = (tela, params) => () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); app.ir(tela, params); };
+  return h('section', { class: 'alimenta', 'aria-labelledby': 'alimenta-t' }, h('h3', { id: 'alimenta-t', class: 'olho-ouro' }, 'Este lançamento alimenta'),
+    h('ul', null, ls.map(l => h('li', null, h('span', { class: 'ic-tom', 'data-tom': l.tom }, icone(ICONE_LIGA[l.tipo] || 'ligado')), h('span', { class: 'linha-txt' }, h('b', null, l.titulo), h('span', { class: 'mudo peq' }, l.texto)), h('button', { type: 'button', class: 'bt txt', 'aria-label': `Abrir ${l.titulo}`, onclick: abre(l.tela, l.params) }, 'Abrir')))),
+    h('p', { class: 'mudo peq' }, 'Mudou a categoria ou o valor? Plano, caixinhas e relatório se ajustam sozinhos.'));
 }
 const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
@@ -422,7 +523,7 @@ async function exemplo(app) {
     F.commitAssets(s, (await get('posicao-b3-exemplo.xlsx')).assets, '2026-11-30', 'posicao-b3-exemplo.xlsx', true);
     antes.perfil = !s.profile; if (antes.perfil) s.profile = { answers: { ...F.DEMO_PROFILE }, date: hoje() };
     F.markDemo(s, antes); app.salvar();
-  } catch { toast('Não consegui carregar o exemplo.', true); }
+  } catch (e) { console.error(e); toast('Não consegui carregar o exemplo.', true); }
 }
 
 export const TELAS = { visao: ['Visão geral', visao], relatorio: ['Relatório', relatorio], lancamentos: ['Lançamentos', lancamentos], importar: ['Importar arquivos', importar], centros: ['Centros de custo', centros], carteira: ['Carteira', carteira], perfil: ['Perfil do investidor', perfil], conta: ['Segurança e dados', conta], ...PLANEJAR, ...DIA, ...EXTRAS };

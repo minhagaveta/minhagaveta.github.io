@@ -28,7 +28,7 @@
 .aj-voce{justify-content:flex-end}
 .aj-bolha{max-width:min(640px,92%);padding:12px 15px;border-radius:14px;line-height:1.5;overflow-wrap:anywhere}
 .aj-app .aj-bolha{background:var(--claro);color:var(--tinta);border-top-left-radius:4px}
-.aj-voce .aj-bolha{background:var(--pri);color:#fff;border-top-right-radius:4px;font-weight:550}
+.aj-voce .aj-bolha{background:var(--pri);color:var(--pri-t);border-top-right-radius:4px;font-weight:550}
 .aj-bolha h3{margin:0;font-size:16px}
 .aj-bolha p{margin:0}
 .aj-bolha .passos-num{margin:0}

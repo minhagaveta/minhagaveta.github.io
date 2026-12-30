@@ -5,9 +5,10 @@
 .conta-pat .nome{display:grid}.conta-pat .nome small a{color:var(--traco)}
 .conta-pat li.total{border-top:2px solid var(--tinta);font-size:17px}.conta-pat li.total .sig{color:var(--tinta)}
 .frase-media{font-size:19px;line-height:1.3;font-weight:620;max-width:40ch}
-.frases-mes{display:grid;gap:10px}
-.frases-mes li{position:relative;padding-left:18px;max-width:62ch}
-.frases-mes li::before{content:"";position:absolute;left:2px;top:.62em;width:7px;height:7px;border-radius:50%;background:var(--ouro)}
+.frases-mes{display:grid;gap:12px}
+.frases-mes li{position:relative;padding-left:44px;min-height:30px;max-width:62ch;font-size:14.5px;line-height:1.5;padding-top:4px}
+.frases-mes li::before{content:"";position:absolute;left:0;top:0;width:30px;height:30px;border-radius:9px;background:radial-gradient(circle,var(--tinta2) 0 3.5px,var(--chip) 4.5px)}
+.frases-mes li:nth-child(4n+1)::before{background:radial-gradient(circle,var(--ok) 0 3.5px,var(--okf) 4.5px)}.frases-mes li:nth-child(4n+2)::before{background:radial-gradient(circle,var(--ouro-t) 0 3.5px,var(--aviso) 4.5px)}
 .esperar li{flex-wrap:wrap;gap:4px 12px}
 .rodape-fire{border-top:1px solid var(--linha);padding-top:12px}
 /* Gráfico de linha */

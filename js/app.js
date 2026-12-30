@@ -1,5 +1,5 @@
 import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
-import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { botoesAtalho, lancarFalando } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
+import { h, svg, toast, campo, icone, medidor, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
@@ -8,17 +8,22 @@ let s = null, status = '', timer, retry, voltando = false, ultimoUso = 0; const 
 let trancada = false, foraDesde = 0, graca = 0, pausada = 0, foraTimer; // trava rápida da tela (a chave do cofre continua na memória)
 export const app = { get state() { return s.state; }, get session() { return s; }, mes: '', filtro: '', periodo: '', params: {}, ir(t, p = {}) { app.params = p; voltando = false; if (location.hash === '#' + t) tela(); else location.hash = t; }, salvar() { s.save(); tela(); }, tela, sair, trancar: () => trancar(), pausaTrava: () => { pausada++; let feito = false; return () => { if (!feito) { feito = true; pausada = Math.max(0, pausada - 1); } }; }, get trancada() { return trancada; } };
 
-const GRUPOS = [['Acompanhar', [['visao', 'Visão geral', 'painel'], ['fechamento', 'Fechamento do mês', 'calendario'], ['patrimonio', 'Patrimônio', 'patrimonio'], ['relatorio', 'Relatório', 'relatorio']]],
-  ['Planejar', [['plano', 'Planejamento do mês', 'plano'], ['anuais', 'Despesas do ano', 'calendario'], ['metas', 'Reserva e metas', 'meta'], ['viagem', 'Viagens', 'mala'], ['carro', 'Diário do carro', 'carro'], ['ferramentas', 'Ferramentas', 'ferramentas']]],
-  ['Dinheiro', [['lancamentos', 'Lançamentos', 'lista'], ['contas', 'Contas a vencer', 'sino'], ['recorrentes', 'Lançamentos automáticos', 'repetir'], ['cartoes', 'Cartões e parcelas', 'cartao'], ['importar', 'Importar arquivos', 'importar'], ['duplicados', 'Revisar duplicados', 'copia'], ['emprestimos', 'Quem me deve', 'devolver'], ['centros', 'Centros de custo', 'centros']]],
-  ['Investimentos', [['carteira', 'Carteira', 'carteira'], ['cotacoes', 'Cotações', 'grafico'], ['proventos', 'Proventos', 'proventos'], ['impostos', 'IR das ações', 'imposto'], ['rendafixa', 'Renda fixa e CDI', 'taxa'], ['perfil', 'Perfil do investidor', 'perfil']]],
-  ['Conta e ajuda', [['tutorial', 'Ajuda e tutorial', 'ajuda'], ['glossario', 'Glossário', 'glossario'], ['conta', 'Segurança e dados', 'cadeado'], ['trava', 'Trava com digital', 'cadeado'], ['notificacoes', 'Notificações', 'sino'], ['bancos', 'Como exportar do banco', 'banco'], ['ajuda', 'Como usar', 'ajuda'], ['sobre', 'Sobre', 'sobre']]]];
-/* Grupos do menu recolhidos: lembrados só neste aparelho. O grupo da tela aberta sempre aparece aberto. */
-const lerRecolhidos = () => { try { const o = JSON.parse(localStorage.getItem('gaveta-menu-grupos') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
-function alternaGrupo(nome, btn, lista) {
-  const abre = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(abre)); lista.hidden = !abre;
-  const o = lerRecolhidos(); if (abre) delete o[nome]; else o[nome] = 1; try { localStorage.setItem('gaveta-menu-grupos', JSON.stringify(o)); } catch {}
-}
+/* ---------- Mapa de navegação: 5 áreas + Conta. Cada tela mora em uma área só; as telas da área viram abas no topo. ---------- */
+// [id, nome, explicação, ícone, telas [[tela, nome da aba]]]
+const AREAS = [
+  ['inicio', 'Início', 'Resumo e patrimônio', 'casa', [['visao', 'Visão geral'], ['fechamento', 'Fechamento do mês'], ['patrimonio', 'Patrimônio'], ['relatorio', 'Relatório']]],
+  ['dinheiro', 'Dinheiro', 'Lançamentos e contas', 'bolsa', [['lancamentos', 'Lançamentos'], ['contas', 'Contas a vencer'], ['cartoes', 'Cartões e parcelas'], ['recorrentes', 'Lançamentos automáticos'], ['importar', 'Importar'], ['bancos', 'Como exportar do banco'], ['duplicados', 'Revisar duplicados'], ['emprestimos', 'Quem me deve'], ['centros', 'Centros de custo']]],
+  ['planejar', 'Planejar', 'Plano e caixinhas', 'alvo', [['plano', 'Planejamento do mês'], ['metas', 'Reserva e metas'], ['anuais', 'Despesas do ano'], ['viagem', 'Viagens'], ['carro', 'Diário do carro'], ['ferramentas', 'Ferramentas']]],
+  ['investir', 'Investir', 'Carteira e cotações', 'sobe', [['carteira', 'Carteira'], ['cotacoes', 'Cotações'], ['proventos', 'Proventos'], ['rendafixa', 'Renda fixa e CDI'], ['impostos', 'IR das ações'], ['perfil', 'Perfil do investidor']]],
+  ['aprender', 'Aprender', 'Glossário e ajuda', 'livro', [['tutorial', 'Ajuda e tutorial'], ['glossario', 'Glossário'], ['ajuda', 'Como usar'], ['sobre', 'Sobre']]],
+  ['conta', 'Conta e segurança', 'Senha, cópias e grupos', 'escudo', [['conta', 'Segurança e dados'], ['notificacoes', 'Notificações'], ['trava', 'Trava com digital']]]];
+/** Telas que abrem de dentro de outra (pelo + ou pelas Ferramentas): ficam com a aba de quem as abriu marcada. */
+const PAI = { colar: 'importar', boleto: 'importar', independencia: 'ferramentas', dividir: 'ferramentas', imovel: 'ferramentas', clt: 'ferramentas' };
+const areaDe = id => AREAS.find(a => a[4].some(([k]) => k === (PAI[id] || id))) || AREAS[0];
+const ultima = {}; // última aba aberta em cada área (só na memória): voltar à área volta a ela
+const destino = a => ultima[a[0]] || a[4][0][0];
+/** Grupos para a busca geral: [nome, [[tela, nome, ícone]]]. */
+const GRUPOS = AREAS.map(([, n, , ic, t]) => [n, t.map(([k, nome]) => [k, TELAS[k]?.[0] || nome, ic])]);
 const buscar = () => { if (s?.state && !trancada) { fechaMenu(); abrirBusca(app, GRUPOS); } };
 app.buscar = buscar; app.duvidas = o => abrirDuvidas(app, o);
 const kbd = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl K';
@@ -36,21 +41,39 @@ function cumprePedido() {
   if (p.texto != null) app.ir('colar', { texto: p.texto }); else if (p.atalho === 'colar') app.ir('colar'); else if (p.atalho === 'saida') novoTx(app, 'out'); else if (p.atalho === 'falar') lancarFalando(app);
 }
 
-/* ---------- Barra de baixo (celular): as telas mais usadas a um toque, o botão + e o resto em Mais. ---------- */
-const BASE = [['visao', 'Início', 'inicio'], ['lancamentos', 'Lançamentos', 'lista'], ['+'], ['plano', 'Planejar', 'plano']];
-/** Menu lateral: abrir entra no histórico, para o voltar do Android fechar o menu antes de sair da tela. */
+/* ---------- Barra de baixo (celular): Início, Dinheiro, o + dourado, Planejar e Investir. Aprender e Conta ficam no ícone do perfil. ---------- */
+const BASE = ['inicio', 'dinheiro', '+', 'planejar', 'investir'];
+// O menu lateral não abre mais por cima no celular; estas funções só limpam um estado antigo.
 const menuAberto = () => root.classList.contains('aberto');
-function abreMenu() { if (menuAberto()) return; root.classList.add('aberto'); history.pushState({ menu: 1 }, ''); document.querySelector('#menu a[aria-current]')?.focus({ preventScroll: true }); }
 function fechaMenu() { if (!menuAberto()) return; root.classList.remove('aberto'); if (history.state?.menu) history.back(); }
-/** Folha que sobe de baixo com os atalhos de lançar. É um dialog: o voltar do Android também a fecha. */
+/** Folha que sobe de baixo (no computador, um cartão perto do botão Lançar). É um dialog: o voltar do Android também a fecha. */
+function folhaBaixo(rotulo, classe, kids) {
+  const d = h('dialog', { class: 'folha-baixo ' + classe, 'aria-label': rotulo }, kids(() => d.close()));
+  d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal(); return d;
+}
 function lancar() {
   vibra(8);
-  const d = h('dialog', { class: 'folha-baixo', 'aria-label': 'Lançar' }, h('h2', null, 'O que você quer lançar?'), h('div', { class: 'atalhos grade-atalhos' }, botoesAtalho(app, novoTx, () => d.close())), h('button', { type: 'button', class: 'bt txt', onclick: () => d.close() }, 'Fechar'));
-  d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => d.remove());
-  document.body.append(d); d.showModal();
+  folhaBaixo('Lançar', 'lancar-folha', fecha => [h('h2', null, 'O que você quer lançar?'),
+    h('div', { class: 'opcoes-lancar' }, opcoesLancar(app, novoTx).map(([n, sub, ic, tom, f]) => h('button', { type: 'button', class: 'opcao-lancar', onclick: () => { fecha(); f(); } }, h('span', { class: 'ic-tom', 'data-tom': tom }, icone(ic)), h('span', null, h('b', null, n), h('small', null, sub))))),
+    h('button', { type: 'button', class: 'bt txt repetir-mes', onclick: () => { fecha(); abrirNovaRegra(app); } }, icone('repete'), 'Algo que se repete todo mês'),
+    h('p', { class: 'nota linha peq' }, icone('check'), 'Qualquer caminho confere repetidos e já atualiza plano, caixinhas e relatório.'),
+    h('button', { type: 'button', class: 'bt txt fechar-folha', onclick: fecha }, 'Fechar')]);
+}
+/** Perfil (celular): Aprender, Conta, aparência, troca Pessoal/grupo e sair. */
+function perfil() {
+  vibra(6); const id = root.dataset.tela;
+  const item = (k, n, fecha) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: () => { app.params = {}; voltando = false; fecha(); if (k === id) tela(); } }, h('span', { class: 'ic-tom', 'data-tom': 'neu' }, icone(AREAS.find(a => a[4].some(([t]) => t === k))[3])), h('span', null, h('b', null, TELAS[k]?.[0] || n)), icone('direita'));
+  folhaBaixo('Aprender e conta', 'perfil-folha', fecha => [
+    h('div', { class: 'perfil-cab' }, h('span', { class: 'perfil-ic', 'aria-hidden': 'true' }, icone('usuario')), h('div', null, h('b', null, s.active ? s.spaceName : 'Finanças pessoais'), h('span', { class: 'mudo peq' }, h('i', { class: 'ponto-status ' + statusClasse(), 'aria-hidden': 'true' }), status)), s.email && h('span', { class: 'vh' }, s.email)),
+    s.groups.length > 0 && h('label', { class: 'campo-linha' }, h('span', null, 'Finanças de'), h('select', { value: s.active, onchange: e => { fecha(); trocaEspaco(e.target.value); } }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name)))),
+    ...AREAS.slice(4).map(([, n, , , t]) => h('div', { class: 'perfil-grupo' }, h('h3', null, n), h('div', { class: 'perfil-lista' }, t.map(([k, nome]) => item(k, nome, fecha))))),
+    seletorTema(),
+    h('div', { class: 'linha perfil-acoes' }, travaLigada() && h('button', { type: 'button', class: 'bt', onclick: () => { fecha(); trancar(); } }, icone('cadeado'), 'Trancar a tela'), h('button', { type: 'button', class: 'bt', onclick: () => { fecha(); sairPedido(); } }, backend.remote ? 'Sair da conta' : 'Trancar o cofre')),
+    s.email && h('p', { class: 'mudo peq' }, s.email)]);
 }
 const statusClasse = () => status === 'Salvando…' ? 'salvando' : status === 'Não foi salvo' ? 'erro' : '';
-function mostraStatus() { const el = document.getElementById('status'); if (el) el.textContent = status; const t = document.getElementById('status-topo'); if (t) { t.className = 'status-topo ' + statusClasse(); t.lastChild.textContent = status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'; } }
+function mostraStatus() { const el = document.getElementById('status'); if (el) el.textContent = status; const p = document.querySelector('.status-lado'); if (p) p.className = 'status-lado ' + statusClasse(); const t = document.getElementById('status-topo'); if (t) { t.className = 'status-topo ' + statusClasse(); t.lastChild.textContent = status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'; } }
 
 /* ---------- Aparência: automático (segue o celular), claro ou escuro. Fica só neste aparelho. ---------- */
 const TEMAS = { auto: 'Automático', claro: 'Claro', escuro: 'Escuro' };
@@ -58,10 +81,18 @@ const lerTema = () => { try { return TEMAS[localStorage.getItem('prumo-tema')] ?
 function aplicaTema(t = lerTema()) {
   document.documentElement.dataset.tema = t;
   const escuro = t === 'escuro' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', escuro ? '#0A1310' : '#1D3B35');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', escuro ? '#0C1512' : '#F5F3EE');
 }
 aplicaTema(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => aplicaTema());
-const seletorTema = () => h('label', { class: 'tema' }, icone('tema'), h('span', null, 'Aparência'), h('select', { id: 'tema', value: lerTema(), onchange: e => { try { localStorage.setItem('prumo-tema', e.target.value); } catch {} aplicaTema(e.target.value); } }, Object.entries(TEMAS).map(([k, n]) => h('option', { value: k }, n))));
+const guardaTema = t => { try { localStorage.setItem('prumo-tema', t); } catch {} aplicaTema(t); };
+const seletorTema = () => h('label', { class: 'tema campo-linha' }, icone('tema'), h('span', null, 'Aparência'), h('select', { value: lerTema(), onchange: e => guardaTema(e.target.value) }, Object.entries(TEMAS).map(([k, n]) => h('option', { value: k }, n))));
+/** Botão do menu lateral: troca automático → claro → escuro. */
+function botaoTema() {
+  const prox = { auto: 'claro', claro: 'escuro', escuro: 'auto' }, t = lerTema();
+  return h('button', { type: 'button', id: 'tema', class: 'bt-tema', 'aria-label': `Aparência: ${TEMAS[t].toLowerCase()}. Trocar para ${TEMAS[prox[t]].toLowerCase()}`, title: `Aparência: ${TEMAS[t]}`, onclick: e => { guardaTema(prox[lerTema()]); e.currentTarget.replaceWith(botaoTema()); document.getElementById('tema')?.focus(); } }, icone(t === 'auto' ? 'auto' : t === 'claro' ? 'sol' : 'lua'));
+}
+const saudacao = () => { const h = new Date().getHours(); return h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+const hojeExtenso = () => { const t = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace('-feira', ''); return t[0].toUpperCase() + t.slice(1); };
 
 function tela() {
   if (!s?.state || trancada) return;
@@ -70,23 +101,45 @@ function tela() {
   const ms = months(s.state); if (!ms.includes(app.mes)) app.mes = ms.at(-1) || '';
   const rev = summary(s.state, '').review, venc = pendentes(s.state).length, focus = document.activeElement?.id, y = scrollY, same = root.dataset.tela === id, antes = root.dataset.tela;
   if (antes && !same) rolagem[antes] = y;
-  const recolhidos = lerRecolhidos();
-  const espaco = s.groups.length > 0 && h('label', { class: 'espaco' }, h('span', null, 'Finanças'), h('select', { id: 'espaco', value: s.active, onchange: e => trocaEspaco(e.target.value) }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name))));
-  const lado = h('nav', { class: 'lado', id: 'menu', 'aria-label': 'Menu principal' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), espaco,
-    h('button', { type: 'button', class: 'busca-lado', 'aria-keyshortcuts': 'Control+K Meta+K /', onclick: buscar }, icone('lupa'), h('span', null, 'Buscar'), h('kbd', { 'aria-hidden': 'true' }, kbd())),
-    GRUPOS.map(([g, it], gi) => { const aqui = it.some(([k]) => k === id), aberto = aqui || !recolhidos[g], lista = h('div', { id: 'menu-g' + gi, hidden: !aberto || null }), bt = h('button', { type: 'button', class: 'grupo-bt', 'aria-expanded': String(aberto), 'aria-controls': 'menu-g' + gi, onclick: () => alternaGrupo(g, bt, lista) }, h('span', null, g), icone('seta'));
-      lista.append(...it.map(([k, n, ic]) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: e => { app.params = {}; voltando = false; if (history.state?.menu) { e.preventDefault(); root.classList.remove('aberto'); history.replaceState(null, '', '#' + k); tela(); } else { root.classList.remove('aberto'); if (k === id) tela(); } } }, icone(ic), n, k === 'lancamentos' && rev > 0 && h('span', { class: 'selo', title: 'Lançamentos para revisar' }, rev, h('span', { class: 'vh' }, ' para revisar')), k === 'contas' && venc > 0 && h('span', { class: 'selo', title: 'Contas atrasadas ou que vencem hoje' }, venc, h('span', { class: 'vh' }, ' contas para pagar')))));
-      return h('div', { class: 'grupo' }, h('h2', null, bt), lista); }),
-    h('footer', null, seletorTema(), h('span', null, s.email), h('span', { id: 'status' }, status), travaLigada() && h('button', { id: 'trancar-tela', onclick: () => trancar() }, 'Trancar a tela'), h('button', { onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')));
-  const [titulo, fn] = TELAS[id], main = h('main', { tabindex: -1, class: same ? '' : 'entra' }); main.append(...[fn(app, titulo)].flat());
-  const naBase = BASE.some(([k]) => k === id), alerta = k => (k === 'lancamentos' && rev) || 0;
-  const base = h('nav', { class: 'base nao-print', 'aria-label': 'Navegação rápida' }, BASE.map(([k, n, ic]) => k === '+' ? h('button', { type: 'button', class: 'lancar', 'aria-label': 'Lançar: entrada, saída, falar ou importar', onclick: lancar }, icone('somar'))
-    : h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: () => { app.params = {}; voltando = false; vibra(6); if (k === id) { scrollTo({ top: 0, behavior: 'smooth' }); } } }, icone(ic), h('span', null, n), alerta(k) > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${alerta(k)} para revisar`)))),
-    h('button', { type: 'button', 'aria-controls': 'menu', 'aria-current': !naBase && 'page', onclick: () => { vibra(6); abreMenu(); } }, icone('mais'), h('span', null, 'Mais'), venc > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, `, ${venc} contas para pagar`))));
+  const area = areaDe(id); ultima[area[0]] = PAI[id] ? ultima[area[0]] || PAI[id] : id;
+  const alertas = { dinheiro: rev + venc }, txtAlerta = { dinheiro: [rev && `${rev} para revisar`, venc && plural(venc, 'conta para pagar', 'contas para pagar')].filter(Boolean).join(', ') };
+  const vai = k => () => { app.params = {}; voltando = false; vibra(6); if (k === id) tela(); };
+  const linkArea = a => { const k = destino(a), n = alertas[a[0]] || 0; return h('a', { class: 'area', href: '#' + k, 'aria-current': a === area && 'page', onclick: vai(k) }, h('span', { class: 'area-ic' }, icone(a[3])), h('span', { class: 'area-txt' }, h('b', null, a[1]), h('small', null, a[2])), n > 0 && h('span', { class: 'selo', title: txtAlerta[a[0]] }, n, h('span', { class: 'vh' }, ', ' + txtAlerta[a[0]]))); };
+  const espaco = s.groups.length > 0 && h('label', { class: 'espaco' }, h('span', null, 'Finanças de'), h('select', { id: 'espaco', value: s.active, onchange: e => trocaEspaco(e.target.value) }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name))));
+  const lado = h('nav', { class: 'lado', id: 'menu', 'aria-label': 'Menu principal' }, h('a', { class: 'logo', href: '#visao', onclick: vai('visao') }, h('img', { src: 'icon.svg', alt: '' }), h('span', null, 'Gaveta')), espaco,
+    h('div', { class: 'areas' }, AREAS.slice(0, 5).map(linkArea)),
+    h('footer', null, linkArea(AREAS[5]),
+      h('div', { class: 'lado-status' }, h('span', { class: 'status-lado ' + statusClasse() }, h('i', { 'aria-hidden': 'true' }), h('span', { id: 'status' }, status)), botaoTema()),
+      h('div', { class: 'lado-acoes' }, travaLigada() && h('button', { type: 'button', id: 'trancar-tela', onclick: () => trancar() }, icone('cadeado'), 'Trancar a tela'), h('button', { type: 'button', onclick: () => sairPedido() }, backend.remote ? 'Sair' : 'Trancar')),
+      h('span', { class: 'lado-email' }, s.email)));
+  const [titulo, fn] = TELAS[id], main = h('main', { tabindex: -1, class: same ? '' : 'entra' }), miolo = h('div', { class: 'miolo' });
+  miolo.append(...[fn(app, titulo)].flat().filter(x => x != null && x !== false));
+  main.append(cabecalho(id, area, miolo), miolo);
+  const base = h('nav', { class: 'base nao-print', 'aria-label': 'Navegação principal' }, BASE.map(k => { if (k === '+') return h('button', { type: 'button', class: 'lancar', 'aria-label': 'Lançar: saída, entrada, falar, colar, boleto ou extrato', onclick: lancar }, icone('mais2'));
+    const a = AREAS.find(x => x[0] === k), d = destino(a), n = alertas[k] || 0;
+    return h('a', { href: '#' + d, 'aria-current': a === area && 'page', onclick: () => { app.params = {}; voltando = false; vibra(6); if (d === id) scrollTo({ top: 0, behavior: 'smooth' }); } }, h('span', { class: 'base-ic' }, icone(a[3]), n > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, ', ' + txtAlerta[k]))), h('span', null, a[1])); }));
   const chip = h('span', { id: 'status-topo', class: 'status-topo ' + statusClasse(), role: 'status' }, h('i', { 'aria-hidden': 'true' }), h('span', null, status === 'Salvando…' ? 'Salvando…' : status === 'Não foi salvo' ? 'Não salvo' : 'Salvo'));
-  root.replaceChildren(h('div', { class: 'topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Gaveta'), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip, h('button', { type: 'button', class: 'bt-busca', 'aria-label': 'Abrir a busca', title: 'Abrir a busca', onclick: buscar }, icone('lupa')), travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado'))), h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base, botaoDuvidas(id));
-  root.dataset.tela = id; document.title = `${titulo} | Gaveta`; scrollTo(0, same ? y : voltando ? rolagem[id] || 0 : 0); voltando = false;
+  const noPerfil = AREAS.slice(4).includes(area);
+  root.replaceChildren(h('div', { class: 'topo' }, h('a', { class: 'logo', href: '#visao', 'aria-label': 'Gaveta: ir para o Início', onclick: vai('visao') }, h('img', { src: 'icon.svg', alt: '' }), h('span', { 'aria-hidden': 'true' }, 'Gaveta')), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip,
+    h('button', { type: 'button', class: 'bt-busca', 'aria-label': 'Abrir a busca', title: 'Abrir a busca', onclick: buscar }, icone('lupa2')),
+    travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado')),
+    h('button', { type: 'button', class: 'bt-perfil', 'aria-label': 'Aprender, conta e segurança', 'aria-haspopup': 'dialog', 'aria-current': noPerfil && 'page', onclick: perfil }, icone('usuario'))),
+    h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base, botaoDuvidas(id));
+  root.dataset.tela = id; root.dataset.area = area[0]; document.title = `${titulo} | Gaveta`; scrollTo(0, same ? y : voltando ? rolagem[id] || 0 : 0); voltando = false;
+  const atual = main.querySelector('.segmentos [aria-current]'); if (atual) { const nav = atual.parentElement; nav.scrollLeft = Math.max(0, atual.offsetLeft - nav.clientWidth / 2 + atual.offsetWidth / 2); }
   if (same && focus) document.getElementById(focus)?.focus({ preventScroll: true });
+}
+/** Topo do conteúdo: área e título, as ações da tela, a busca e o Lançar (computador) e as abas com as telas da área. */
+function cabecalho(id, area, miolo) {
+  const cab = miolo.querySelector(':scope > .cab') || h('div', { class: 'cab' }, h('h1', null, TELAS[id][0])), h1 = cab.querySelector('h1');
+  const olho = id === 'visao' ? `${saudacao()} · ${hojeExtenso()}` : area[1];
+  if (h1 && !h1.parentElement.classList.contains('titulo')) { const w = h('div', { class: 'titulo' }, h('span', { class: 'olho' }, olho)); h1.replaceWith(w); w.append(h1); }
+  cab.append(h('div', { class: 'globais nao-print' },
+    h('button', { type: 'button', class: 'busca-lado', 'aria-keyshortcuts': 'Control+K Meta+K /', onclick: buscar }, icone('lupa2'), h('span', null, 'Buscar lançamento, ativo ou termo'), h('kbd', { 'aria-hidden': 'true' }, kbd())),
+    h('button', { type: 'button', class: 'bt pri bt-lancar', 'aria-haspopup': 'dialog', onclick: lancar }, icone('mais2'), 'Lançar')));
+  const aba = PAI[id] || id;
+  const seg = h('nav', { class: 'segmentos nao-print', 'aria-label': `Telas de ${area[1]}` }, area[4].map(([k, n]) => h('a', { href: '#' + k, 'aria-current': k === aba && 'page', onclick: () => { app.params = {}; voltando = false; if (k === id) tela(); } }, n)));
+  return h('div', { class: 'cabeca' }, h('div', { class: 'cabeca-in' }, cab, seg));
 }
 /** Botão redondo "?" no canto: abre o chat de dúvidas por cima da tela atual. Some na própria aba do chat e se a pessoa desligar. */
 function botaoDuvidas(id) {

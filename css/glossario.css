@@ -17,7 +17,7 @@ dialog.glos-balao>.mudo{text-transform:uppercase;letter-spacing:.06em;font-weigh
 .glos-letras button{min-width:34px;min-height:36px;border:1px solid var(--linha);border-radius:6px;background:var(--folha);color:var(--traco);font-weight:620;cursor:pointer}
 .glos-letras button:disabled{color:var(--linha);cursor:default;border-color:transparent}
 .glos-lista{display:grid;gap:18px}
-.glos-grupo h3{font-size:20px;color:var(--latao);margin:0 0 8px;scroll-margin-top:72px}
+.glos-grupo h3{font-size:20px;color:var(--ouro-t);margin:0 0 8px;scroll-margin-top:72px}
 .glos-lista details{scroll-margin-top:72px}
 .glos-lista summary small,.glos .sanfona summary small{display:block;font-weight:400;font-size:12.5px;margin-top:2px}
 .glos-verbete{padding:0 0 16px}

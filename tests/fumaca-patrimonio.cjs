@@ -17,7 +17,9 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.getByText('Comece por aqui').waitFor();
   await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
   for (const d of await p.locator('dialog[open]').all()) await d.evaluate(x => x.close());
-  const lista = telas.length ? telas : await p.$$eval('#menu a', as => as.map(a => a.getAttribute('href').slice(1)));
+  // Sem telas na linha de comando: todas as telas de cada área do menu (o menu traz as áreas; as telas são as abas de cada uma).
+  const todas = async () => { const vistas = new Set(); for (const a of await p.$$eval('#menu a.area', as => as.map(a => a.getAttribute('href').slice(1)))) { await p.evaluate(id => { location.hash = id; }, a); await p.waitForTimeout(300); for (const t of await p.$$eval('main .segmentos a', as => as.map(a => a.getAttribute('href').slice(1)))) vistas.add(t); } return [...vistas]; };
+  const lista = telas.length ? telas : await todas();
   for (const t of lista) {
     const [id, q] = t.split('?'); await p.evaluate(([id]) => { location.hash = id; }, [id]); await p.waitForTimeout(500);
     const h1 = await p.locator('main h1').first().innerText().catch(() => '(sem h1)');

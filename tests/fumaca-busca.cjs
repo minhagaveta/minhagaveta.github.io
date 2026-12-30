@@ -94,18 +94,21 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.locator('#aj-botao-duvidas').uncheck(); await vai('visao'); ok(await duvidas.count() === 0, 'interruptor esconde o botão');
   await vai('tutorial'); await p.locator('#aj-botao-duvidas').check(); await vai('visao'); ok(await duvidas.count() === 1, 'interruptor mostra o botão');
 
-  // 7. menu recolhível
-  if (cel) { await p.locator('nav.base button[aria-controls=menu]').click(); await p.waitForTimeout(300); }
-  const grupo = p.locator('#menu .grupo-bt', { hasText: 'Investimentos' });
-  await grupo.click(); await p.waitForTimeout(150);
-  ok(await grupo.getAttribute('aria-expanded') === 'false' && !(await p.locator('#menu a[href="#carteira"]').isVisible()), 'grupo recolhe');
+  // 7. navegação por áreas: 5 áreas + Conta no menu; as telas de cada área viram abas; voltar à área abre a última aba
+  const areas = await p.$$eval('#menu a.area', as => as.map(a => a.querySelector('b').textContent));
+  ok(JSON.stringify(areas) === JSON.stringify(['Início', 'Dinheiro', 'Planejar', 'Investir', 'Aprender', 'Conta e segurança']), 'cinco áreas e a conta no menu');
+  const abas = () => p.$$eval('main .segmentos a', as => as.map(a => a.getAttribute('href').slice(1)));
+  await vai('emprestimos'); ok((await abas()).includes('lancamentos') && (await abas()).includes('emprestimos'), 'Quem me deve nas abas de Dinheiro');
+  await vai('viagem'); ok((await abas()).includes('plano') && (await abas()).includes('viagem'), 'Viagens nas abas de Planejar');
+  await vai('trava'); ok((await abas()).includes('conta') && (await abas()).includes('trava'), 'Trava com digital nas abas da Conta');
+  await vai('cotacoes'); await vai('visao');
+  if (cel) {
+    ok(JSON.stringify(await p.$$eval('nav.base > *', es => es.map(e => e.querySelector(':scope > span:last-child')?.textContent || e.getAttribute('aria-label').split(':')[0]))) === JSON.stringify(['Início', 'Dinheiro', 'Lançar', 'Planejar', 'Investir']), 'barra de baixo com as áreas e o +');
+    await p.locator('nav.base a', { hasText: 'Investir' }).click();
+  } else await p.locator('#menu a.area', { hasText: 'Investir' }).click();
+  await p.waitForTimeout(400); ok(await p.evaluate(() => location.hash) === '#cotacoes', 'a área volta à última aba aberta');
   await shot('busca-menu');
-  ok(await p.locator('#menu a[href="#emprestimos"]').count() === 1 && await p.locator('#menu a[href="#viagem"]').count() === 1 && await p.locator('#menu a[href="#trava"]').count() === 1, 'telas novas no menu');
-  if (cel) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
-  await vai('lancamentos'); await vai('visao');
-  ok(await p.locator('#menu .grupo-bt', { hasText: 'Investimentos' }).getAttribute('aria-expanded') === 'false', 'estado lembrado');
-  await vai('carteira'); ok(await p.locator('#menu .grupo-bt', { hasText: 'Investimentos' }).getAttribute('aria-expanded') === 'true', 'grupo da tela atual sempre aberto');
-  await p.evaluate(() => localStorage.removeItem('gaveta-menu-grupos'));
+  if (cel) { await p.locator('.bt-perfil').click(); await p.waitForTimeout(300); ok(await p.locator('dialog.perfil-folha a[href="#trava"]').isVisible() && await p.locator('dialog.perfil-folha a[href="#glossario"]').isVisible(), 'perfil com Aprender e Conta'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
 
   // 8. Ferramentas em seções, com busca
   await vai('ferramentas');

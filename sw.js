@@ -1,7 +1,7 @@
 // Deixa a Gaveta abrir sem internet com a última versão baixada.
 // Sempre tenta a rede primeiro, para cada atualização publicada chegar na hora; o cache só entra quando não há conexão.
 // Não guarda dados: o cofre continua no armazenamento do navegador (ou na nuvem), sempre cifrado.
-const CACHE = 'gaveta-arquivos-v1';
+const CACHE = 'gaveta-arquivos-v2'; // visual 3.0: trocar o nome faz os aparelhos baixarem tudo de novo
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

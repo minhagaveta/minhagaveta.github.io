@@ -115,5 +115,16 @@ const extrasAtalho = app => [['Colar do banco', 'colar', () => abrirColar(app)],
 /** Botões de lançar. No botão + (com `antes`) entram também colar, boleto e lançamento automático. */
 export const botoesAtalho = (app, novoTx, antes) => [...listaAtalhos(app, novoTx), ...(antes ? extrasAtalho(app) : [])].map(([n, ic, f]) => h('button', { type: 'button', class: 'atalho', onclick: () => { antes?.(); f(); } }, h('span', { class: 'atalho-ic ' + ic }, icone(ic)), n));
 export const atalhos = (app, novoTx) => h('div', { class: 'atalhos nao-print' }, botoesAtalho(app, novoTx));
+/** Opções do botão Lançar (folha do + e menu do computador): [nome, explicação, ícone, tom, ação]. As 5 primeiras são os atalhos da Visão geral. */
+export const opcoesLancar = (app, novoTx) => [
+  ['Saída', 'Compra, conta ou Pix enviado', 'sai', 'neg', () => novoTx(app, 'out')],
+  ['Entrada', 'Salário, Pix recebido, venda', 'entra', 'pos', () => novoTx(app, 'in')],
+  ['Falar', 'Diga o gasto e a hora em voz alta', 'voz', 'acc', () => lancarFalando(app)],
+  ['Colar do banco', 'SMS, notificação ou comprovante', 'prancheta', 'neu', () => abrirColar(app)],
+  ['Ler boleto ou Pix', 'Câmera no código de barras', 'boleto', 'neu', () => abrirLeitor(app)],
+  ['Importar extrato', 'OFX, Excel, CSV ou PDF do banco', 'arquivo', 'neu', () => app.ir('importar')]];
+/** Atalho curto do Início para cada opção. */
+export const CURTO = { 'Colar do banco': 'Colar', 'Ler boleto ou Pix': 'Boleto', 'Importar extrato': 'Extrato' };
+export { abrirNovaRegra };
 
 export const DIA = { contas: ['Contas a vencer', contas] };

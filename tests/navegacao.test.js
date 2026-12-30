@@ -50,9 +50,9 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
   await espera(() => $('main h1'), 'tela inicial'); dialogo()?.close();
   clica(botao($('main'), 'Explorar com dados fictícios')); await espera(() => $('.resumo'), 'resumo com dados fictícios'); dialogo()?.close();
 
-  // 1. Barra de baixo: Início, Lançamentos, +, Planejar e Mais.
-  const base = () => $('nav.base'), rotulo = e => e.querySelector(':scope > span')?.textContent ?? e.getAttribute('aria-label').split(':')[0], item = n => [...base().children].find(e => rotulo(e) === n), atual = () => rotulo(base().querySelector('[aria-current]'));
-  assert.deepEqual([...base().children].map(rotulo), ['Início', 'Lançamentos', 'Lançar', 'Planejar', 'Mais']);
+  // 1. Barra de baixo: as áreas Início, Dinheiro, Planejar e Investir, com o + no meio.
+  const base = () => $('nav.base'), rotulo = e => e.querySelector(':scope > span:last-child')?.textContent ?? e.getAttribute('aria-label').split(':')[0], item = n => [...base().children].find(e => rotulo(e) === n), atual = () => rotulo(base().querySelector('[aria-current]'));
+  assert.deepEqual([...base().children].map(rotulo), ['Início', 'Dinheiro', 'Lançar', 'Planejar', 'Investir']);
   assert.equal(atual(), 'Início');
   // 6. Selo de salvamento no topo.
   assert.match($('#status-topo').textContent, /Salv/);
@@ -63,16 +63,17 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
 
   // 2. Botão +: abre a folha com os atalhos; Saída abre o lançamento; Desfazer tira o que entrou.
   clica($('.base .lancar')); const folha = dialogo(); assert.ok(folha.classList.contains('folha-baixo'));
-  assert.deepEqual([...folha.querySelectorAll('.atalho')].map(b => b.textContent), ['Entrada', 'Saída', 'Falar', 'Importar', 'Contas']);
-  clica(botao(folha, 'Saída')); assert.ok(!folha.open, 'a folha fechou');
+  const opcao = n => [...folha.querySelectorAll('.opcao-lancar')].find(b => b.querySelector('b').textContent === n);
+  assert.deepEqual([...folha.querySelectorAll('.opcao-lancar b')].map(b => b.textContent), ['Saída', 'Entrada', 'Falar', 'Colar do banco', 'Ler boleto ou Pix', 'Importar extrato']);
+  clica(opcao('Saída')); assert.ok(!folha.open, 'a folha fechou');
   const nt = dialogo(); preenche(nt.querySelector('[name=desc]'), 'Café da esquina'); preenche(nt.querySelector('[name=v]'), '8,50'); envia(nt.querySelector('form')); await espera(() => !nt.open, 'incluir');
   const app = (await import('../js/app.js')).app, total = () => app.state.tx.length, n0 = total();
   assert.ok(app.state.tx.some(x => x.desc === 'Café da esquina')); assert.match($('#toast').textContent, /Incluído: Café da esquina/);
   clica(botao($('#toast'), 'Desfazer')); assert.ok(!app.state.tx.some(x => x.desc === 'Café da esquina'), 'desfez a inclusão'); assert.equal(total(), n0 - 1);
 
   // 3. Lançamentos: tocar abre para editar.
-  clica(item('Lançamentos')); w.location.hash = 'lancamentos'; await espera(() => $('main h1')?.textContent === 'Lançamentos', 'tela de lançamentos');
-  assert.equal(atual(), 'Lançamentos');
+  clica(item('Dinheiro')); w.location.hash = 'lancamentos'; await espera(() => $('main h1')?.textContent === 'Lançamentos', 'tela de lançamentos');
+  assert.equal(atual(), 'Dinheiro');
   const primeiro = () => $('tbody button.abre'), desc1 = primeiro().firstChild.textContent;
   clica(primeiro()); const ed = dialogo(); assert.equal(ed.querySelector('h2').textContent, 'Editar lançamento'); assert.equal(ed.querySelector('[name=desc]').value, desc1);
   preenche(ed.querySelector('[name=v]'), '123,45'); preenche(ed.querySelector('[name=desc]'), desc1 + ' editado'); envia(ed.querySelector('form')); await espera(() => !ed.open, 'salvar edição');
@@ -84,16 +85,16 @@ test('navegação e gestos no celular', { skip: !JSDOM && 'jsdom não instalado'
   await arrasta($('tbody tr'), 300, 260); assert.equal(total(), n1, 'arraste curto não exclui');
   await arrasta($('tbody tr'), 300, 120); assert.equal(total(), n1 - 1, 'arraste longo exclui'); clica(botao($('#toast'), 'Desfazer')); assert.equal(total(), n1);
 
-  // 5. Voltar: fecha o menu antes de sair da tela e devolve a rolagem da lista.
-  clica(item('Mais')); assert.ok($('#app').classList.contains('aberto')); assert.equal(w.history.state?.menu, 1);
-  w.history.back(); await espera(() => !$('#app').classList.contains('aberto'), 'menu fechou no voltar'); assert.equal($('main h1').textContent, 'Lançamentos', 'continuou na mesma tela');
+  // 5. Perfil: Aprender e Conta numa folha; o voltar devolve a rolagem da lista; cada área tem as suas abas.
+  clica($('.bt-perfil')); const pf = dialogo(); assert.ok(pf.classList.contains('perfil-folha'));
+  const links = [...pf.querySelectorAll('a')].map(a => a.getAttribute('href')); assert.ok(links.includes('#glossario') && links.includes('#trava'), 'Aprender e Conta no perfil');
+  pf.close(); assert.equal($('main h1').textContent, 'Lançamentos', 'continuou na mesma tela');
   y = 640; clica(item('Planejar')); w.location.hash = 'plano'; await espera(() => $('main h1')?.textContent !== 'Lançamentos', 'foi para Planejar');
   y = 0; rolou = []; w.history.back(); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'voltou para Lançamentos'); assert.equal(rolou.at(-1), 640, 'voltou para o mesmo ponto da lista');
-  // Item do menu substitui a entrada do menu no histórico: o voltar não reabre o menu.
-  clica(item('Mais')); clica($$('#menu a').find(a => a.textContent.startsWith('Carteira')));
-  assert.equal($('main h1').textContent, 'Carteira'); assert.ok(!$('#app').classList.contains('aberto')); assert.equal(atual(), 'Mais');
-  w.history.back(); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'voltar depois do menu'); assert.ok(!$('#app').classList.contains('aberto'));
+  clica(item('Investir')); w.location.hash = 'carteira'; await espera(() => $('main h1')?.textContent === 'Carteira', 'foi para Investir'); assert.equal(atual(), 'Investir');
+  assert.ok($$('main .segmentos a').some(a => a.getAttribute('href') === '#cotacoes'), 'abas da área Investir');
+  w.history.back(); await espera(() => $('main h1')?.textContent === 'Lançamentos', 'voltar para Lançamentos'); assert.equal(atual(), 'Dinheiro');
   // Nada da navegação nova ficou fora do CSS.
-  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8'); for (const c of ['.base', '.lancar', 'folha-baixo', 'status-topo', 'tr.apagar', '.so-toque']) assert.ok(css.includes(c), c);
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8'); for (const c of ['.base', '.lancar', 'folha-baixo', 'status-topo', 'tr.apagar', '.so-toque', '.segmentos', '.area']) assert.ok(css.includes(c), c);
   w.close(); globalThis.setTimeout = st;
 });

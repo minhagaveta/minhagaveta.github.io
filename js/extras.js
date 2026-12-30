@@ -33,3 +33,6 @@ const seguro = (fn, vazio) => { try { return fn() ?? vazio; } catch (e) { consol
 export const avisosExtras = app => MODS.flatMap(m => m.avisos ? seguro(() => m.avisos(app), []) : []);
 /** Blocos extras da Visão geral (folhas). */
 export const blocosVisao = app => MODS.map(m => m.blocoVisao ? seguro(() => m.blocoVisao(app), null) : null).filter(Boolean);
+const NOMES = ['glossario', 'metas', 'cartoes', 'rendafixa', 'proventos', 'ir', 'patrimonio', 'dividir', 'recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'duplicados', 'notificacoes', 'trava', 'fechamento', 'ajuda', 'carro', 'viagem', 'emprestimos', 'bancos'];
+/** Os mesmos blocos, com o nome do módulo: a Visão geral põe alguns em lugares próprios (carteira, caixinhas, resumo). */
+export const blocosVisaoPorModulo = app => MODS.map((m, i) => [NOMES[i], m.blocoVisao ? seguro(() => m.blocoVisao(app), null) : null]).filter(([, b]) => b);
