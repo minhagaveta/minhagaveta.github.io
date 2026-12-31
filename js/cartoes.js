@@ -26,9 +26,10 @@ const configurado = c => c && c.close && c.due;
 
 /* ---------- Abas ---------- */
 const ABAS = [['parcelas', 'Parcelas'], ['cartoes', 'Seus cartões'], ['avista', 'À vista ou parcelado'], ['cet', 'Custo real (CET)'], ['portabilidade', 'Portabilidade']];
-function tela(app, t) {
+/** A tela, com as abas. `onde`: em qual tela as abas trocam (a tela fundida Contas e automáticos usa a sua, com o modo dela). */
+export function telaCartoes(app, t, onde = { tela: 'cartoes', params: {} }) {
   const aba = ABAS.some(([k]) => k === app.params.aba) ? app.params.aba : 'parcelas';
-  const nav = h('div', { class: 'abas cartoes-abas', role: 'tablist', 'aria-label': 'Partes desta tela' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aba-' + k, 'aria-selected': String(k === aba), onclick: () => app.ir('cartoes', { aba: k }) }, n)));
+  const nav = h('div', { class: 'abas cartoes-abas', role: 'tablist', 'aria-label': 'Partes desta tela' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aba-' + k, 'aria-selected': String(k === aba), onclick: () => app.ir(onde.tela, { ...onde.params, aba: k }) }, n)));
   requestAnimationFrame(() => { const b = nav.querySelector('[aria-selected=true]'); if (b) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; }); // no celular, a aba escolhida fica à vista
   return [cab(t), nav, h('div', { class: 'pilha cartoes', role: 'tabpanel', 'aria-labelledby': 'aba-' + aba }, CORPO[aba](app))];
 }
@@ -232,6 +233,7 @@ function portab() {
 }
 
 const CORPO = { parcelas, cartoes: seusCartoes, avista, cet: cetTela, portabilidade: portab };
+const tela = (app, t) => telaCartoes(app, t);
 export const TELAS = { cartoes: ['Cartões e parcelas', tela] };
 export const FERR = [
   ['cartoes', 'À vista ou parcelado?', 'Compare o desconto à vista com parcelar sem juros e deixar o dinheiro rendendo.', { aba: 'avista' }],

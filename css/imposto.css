@@ -1,0 +1,3 @@
+/* Telas fundidas (Imposto de renda, Contratos e assinaturas, Simuladores, Trabalho e renda): respiro entre o resumo do topo e os modos. */
+.resumo-tela + nav.modos{margin-top:6px}
+.imp-corpo,.sim-corpo,.trab-corpo{min-width:0}

@@ -1,0 +1,37 @@
+/* Estilos de: seguranca (Segurança: proteções, antigolpe, avisos e funções) e da busca única da Ajuda (tela tutorial) */
+.seg-ic svg{width:26px;height:26px;vertical-align:-4px;margin-right:8px;color:var(--traco)}
+
+/* Checklist das proteções, dentro do resumo do topo */
+.seg-lista{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0}
+.seg-item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--linha);min-width:0}
+.seg-item-ic{width:36px;height:36px;border-radius:11px}
+.seg-item-txt{display:grid;gap:2px;min-width:0}
+.seg-item-txt strong{font-size:15px}
+.seg-item-valor{font-weight:650;font-size:14px}
+.seg-item[data-ok="1"] .seg-item-valor{color:var(--ok)}
+.seg-item[data-ok="0"] .seg-item-valor{color:var(--ouro)}
+.seg-item-txt small{overflow-wrap:anywhere}
+.seg-item .bt{min-height:44px;white-space:nowrap}
+@media (max-width:560px){
+  .seg-item{grid-template-columns:auto 1fr}
+  .seg-item .bt{grid-column:2;justify-self:start}
+}
+.seg-parte{scroll-margin-top:80px}
+.seg-tit{font-size:18px;margin:6px 0 0}
+
+/* Ajuda: a busca única no topo */
+.aj-busca-folha{gap:10px}
+.aj-busca{display:grid;gap:6px}
+.aj-busca .aj-form-linha input{min-width:0}
+.aj-res{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.aj-res-item{border:1px solid var(--linha);border-radius:12px;background:var(--folha)}
+.aj-res-item>summary{cursor:pointer;padding:12px 14px;display:grid;gap:2px;list-style:none;min-height:44px}
+.aj-res-item>summary::-webkit-details-marker{display:none}
+.aj-res-item>summary strong{overflow-wrap:anywhere}
+.aj-res-item[open]>summary{border-bottom:1px solid var(--linha)}
+.aj-res-corpo{padding:12px 14px}
+.aj-res-corpo p{margin:0}
+.aj-res-corpo .bt{min-height:44px}
+.aj-intro{max-width:72ch;margin:0}
+.aj-comousar details{scroll-margin-top:80px}
+.aj-res-item>summary .mudo{font-weight:400}

@@ -2,7 +2,7 @@ import { makeBackend } from './backend.js'; import { Session, Digital } from './
 import { h, toast, campo, icone, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 import * as Merc from './mercado-calc.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
-import { AREAS, HUBS, areaDe, cartoes, irmas, conhece, abasDoGrupo } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
+import { AREAS, HUBS, areaDe, cartoes, irmas, conhece, abasDoGrupo, redireciona } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
@@ -94,6 +94,7 @@ function tela() {
   if (!s?.state || trancada) return;
   some();
   let id = location.hash.slice(1); if (!entrada(id)) id = 'visao';
+  { const r = redireciona(id, app.params || {}); if (r && entrada(r[0])) { const pr = { ...r[1] }; for (const k of Object.keys(pr)) if (pr[k] === undefined) delete pr[k]; app.params = pr; id = r[0]; try { history.replaceState(history.state, '', '#' + id); } catch {} } }
   const ms = months(s.state); if (!ms.includes(app.mes)) app.mes = ms.at(-1) || '';
   const rev = summary(s.state, '').review, venc = pendentes(s.state).length, focus = document.activeElement?.id, y = scrollY, same = root.dataset.tela === id, antes = root.dataset.tela;
   if (antes && !same) { rolagem[antes] = y; deOnde = antes; }

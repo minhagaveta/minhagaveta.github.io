@@ -9,7 +9,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
 (async () => {
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [];
   const c = await br.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p = await c.newPage(); p.setDefaultTimeout(8000);
-  p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/^Failed to load resource: net::ERR_/.test(m.text()) && errs.push('console: ' + m.text())); // rede bloqueada no teste
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
   await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
@@ -29,9 +29,10 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(await bal.count() === 0, 'Esc fecha o balão');
   await bi.click(); await bal.waitFor(); await p.mouse.click(5, 5); await p.waitForTimeout(200); ok(await bal.count() === 0, 'toque fora fecha o balão');
   await bi.click(); await p.getByRole('button', { name: 'Ver no glossário' }).click(); await p.waitForTimeout(500);
-  ok(await p.evaluate(() => location.hash) === '#glossario', 'navega para o glossário');
+  ok(await p.evaluate(() => location.hash) === '#tutorial', 'navega para o glossário (modo Glossário da Ajuda)');
   ok(await p.locator('#v-liquidez').evaluate(d => d.open), 'verbete Liquidez aberto'); await shot('verbete');
   // 2. busca sem acento e filtro
+  await p.evaluate(() => import('./js/app.js').then(m => m.app.ir('glossario', {}))); await p.waitForTimeout(400); // a tela antiga continua com a busca própria
   await p.locator('#glos-busca').fill('inflacao'); await p.waitForTimeout(200);
   ok((await p.locator('.glos-lista summary').first().innerText()).startsWith('Inflação'), 'busca sem acento');
   await p.locator('#glos-busca').fill(''); await p.locator('#glos-cat').selectOption('Impostos'); await p.waitForTimeout(200);

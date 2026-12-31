@@ -14,7 +14,7 @@ const opcoesCentro = (s, v, vazio) => [vazio && h('option', { value: '' }, vazio
 
 /* ---------- Contas a vencer ---------- */
 const VER = 5; // contas à vista antes do "Ver detalhes"
-const QUANDO = { atrasada: v => `Venceu em ${dia(v.due)}`, hoje: () => 'Vence hoje', breve: v => `Vence em ${plural(v.dias, 'dia', 'dias')} (${dia(v.due)})`, futura: v => `Vence em ${dia(v.due)}`, paga: v => `Paga. Próxima em ${dia(v.due)}` };
+export const QUANDO = { atrasada: v => `Venceu em ${dia(v.due)}`, hoje: () => 'Vence hoje', breve: v => `Vence em ${plural(v.dias, 'dia', 'dias')} (${dia(v.due)})`, futura: v => `Vence em ${dia(v.due)}`, paga: v => `Paga. Próxima em ${dia(v.due)}` };
 export const pendentes = s => P.vencimentos(s.bills).filter(v => v.estado === 'atrasada' || v.estado === 'hoje');
 
 /** Avisos para a Visão geral: atrasadas, de hoje e as que vencem em até 3 dias. */
@@ -26,7 +26,7 @@ export function avisosContas(app) {
   return vs.map(v => [`${v.bill.name}${v.bill.amount ? ` (${brl(v.bill.amount)})` : ''}: ${QUANDO[v.estado](v).toLowerCase()}.`, 'Ver contas', ir]);
 }
 
-function editarConta(app, b) {
+export function editarConta(app, b) {
   const s = app.state, mensal = !b || b.kind === 'mensal';
   const dia = h('div', { class: 'grade' }, campo('Dia do vencimento', h('input', { name: 'dia', type: 'number', min: 1, max: 31, inputmode: 'numeric', value: b?.day || '', placeholder: '10' }), 'Nos meses mais curtos, vale o último dia.'));
   const data = h('div', { class: 'grade', hidden: mensal || null }, campo('Data do vencimento', h('input', { name: 'data', type: 'date', value: b?.date || '' })));
@@ -50,12 +50,18 @@ function editarConta(app, b) {
     } });
 }
 
+/** Marca (ou desmarca) a conta como paga no mês dela. */
+export const marcarPaga = (app, v) => { const b = v.bill; b.paid = b.paid.includes(v.ref) ? b.paid.filter(m => m !== v.ref) : [...b.paid, v.ref].sort(); app.salvar(); toast(b.paid.includes(v.ref) ? `${b.name} marcada como paga.` : 'Marcação desfeita.'); };
+/** Desfaz o último pagamento marcado. */
+export const desfazerPaga = (app, b) => { const ult = [...b.paid].sort().at(-1); if (!ult) return; b.paid = b.paid.filter(m => m !== ult); app.salvar(); toast('Marcação desfeita.'); };
+/** Explicação do lembrete no celular (Contas a vencer e Contas e automáticos). */
+export const avisoCelular = () => h('p', { class: 'mudo peq' }, 'O aviso aparece na Visão geral quando você abre o app. Para ser avisado no celular mesmo com o app fechado, toque em Lembrete na agenda: o Google Agenda cria o lembrete, que repete todo mês nas contas mensais. Só o nome da conta vai para a agenda.');
+
 function contas(app, t) {
   const s = app.state, vs = P.vencimentos(s.bills);
   const novo = h('span', { class: 'linha' }, h('button', { class: 'bt', onclick: () => abrirLeitor(app) }, 'Ler boleto ou Pix'), h('button', { class: 'bt pri', onclick: () => editarConta(app) }, 'Nova conta'));
   if (!vs.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('p', null, 'Cadastre as contas que vencem todo mês, como aluguel, luz e internet. A Gaveta avisa na Visão geral quando estiverem perto de vencer.'), novo))];
-  const marca = v => { const b = v.bill; b.paid = b.paid.includes(v.ref) ? b.paid.filter(m => m !== v.ref) : [...b.paid, v.ref].sort(); app.salvar(); toast(b.paid.includes(v.ref) ? `${b.name} marcada como paga.` : 'Marcação desfeita.'); };
-  const desmarca = b => { const ult = [...b.paid].sort().at(-1); if (!ult) return; b.paid = b.paid.filter(m => m !== ult); app.salvar(); toast('Marcação desfeita.'); };
+  const marca = v => marcarPaga(app, v), desmarca = b => desfazerPaga(app, b);
   const atencao = vs.filter(v => v.estado === 'atrasada' || v.estado === 'hoje'), mes = vs.filter(v => v.estado !== 'paga' && v.due.slice(0, 7) === P.hojeLocal().slice(0, 7)).reduce((a, v) => a + v.bill.amount, 0);
   // Topo: quanto vence nos próximos 7 dias e a próxima conta. A lista mostra as primeiras; o resto e a explicação ficam em "Ver detalhes".
   const abertas = vs.filter(v => v.estado !== 'paga'), prox = abertas[0], semana = abertas.filter(v => v.dias <= 7), somaSemana = semana.reduce((a, v) => a + v.bill.amount, 0);
@@ -72,7 +78,7 @@ function contas(app, t) {
   return [cab(t), topo, h('div', { class: 'pilha' },
     atencao.length > 0 && h('p', { class: 'nota aviso' }, `${plural(atencao.length, 'conta precisa', 'contas precisam')} de atenção hoje.`),
     folha('Suas contas', h('ul', { class: 'pilha j' }, vs.slice(0, VER).map(linhaConta)), vs.length > VER && verDetalhes('contas-lista', `Ver mais ${plural(vs.length - VER, 'conta', 'contas')}`, h('ul', { class: 'pilha j' }, vs.slice(VER).map(linhaConta)))),
-    verDetalhes('contas-aviso', 'Como receber o aviso no celular', h('p', { class: 'mudo peq' }, 'O aviso aparece na Visão geral quando você abre o app. Para ser avisado no celular mesmo com o app fechado, toque em Lembrete na agenda: o Google Agenda cria o lembrete, que repete todo mês nas contas mensais. Só o nome da conta vai para a agenda.')))];
+    verDetalhes('contas-aviso', 'Como receber o aviso no celular', avisoCelular()))];
 }
 
 /* ---------- Lançar falando ---------- */

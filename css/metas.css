@@ -68,3 +68,20 @@
 .pj-item .bt{min-height:36px}
 .pj-detalhes h4{font-size:14px;margin-top:4px}
 @media(max-width:600px){.pj-itens li{flex-wrap:wrap}.pj-item .linha{gap:6px}}
+/* Lista única de metas (reserva, caixinhas com data, projetos de vida, despesas do ano e desafios) */
+.mt-lista{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mt-item{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--linha);border-radius:10px;background:var(--folha);min-width:0}
+.mt-item.feito{background:var(--claro)}
+.mt-linha{display:grid;gap:6px;min-width:0}
+.mt-nome{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;min-width:0}
+.mt-nome strong{font-size:16px;overflow-wrap:anywhere}
+.mt-frase{margin:0;overflow-wrap:anywhere}
+.mt-acoes{gap:8px}.mt-acoes .bt{min-height:38px}.mt-abre{margin-left:auto}
+.mt-item[data-tipo=reserva]{border-left:4px solid var(--g4)}.mt-item[data-tipo=caixinha]{border-left:4px solid var(--g3)}.mt-item[data-tipo=projeto]{border-left:4px solid var(--latao)}
+.mt-item[data-tipo=anual]{border-left:4px solid var(--g6)}.mt-item[data-tipo=desafio],.mt-item[data-tipo=semanas]{border-left:4px solid var(--g5)}
+/* O detalhe de sempre, aberto dentro da linha: sem o segundo cartão em volta. */
+.mt-detalhe{padding-top:10px;border-top:1px solid var(--linha);min-width:0}
+.mt-detalhe>.folha,.mt-detalhe>section.folha{border:0;padding:0;background:none;box-shadow:none;border-radius:0}
+.mt-detalhe>ul{list-style:none;margin:0;padding:0}
+.mt-detalhe .cofrinhos>li,.mt-detalhe .anuais-lista>li{border:0;padding:0;background:none}
+.modo-titulo{font-size:18px;margin:0}

@@ -11,7 +11,11 @@ const reais = c => c ? (c / 100).toLocaleString('pt-BR', { minimumFractionDigits
 const hoje = () => C.hojeLocal();
 const A = app => app.state.antigolpe;
 const uf = app => app.state.esquecido?.perfil?.uf || '';
-const vai = (app, modo, p = {}) => { vibra(); app.ir('antigolpe', modo ? { modo, ...p } : {}); scrollTo?.({ top: 0 }); };
+/** O kit também abre dentro da tela Segurança (modo Antigolpe): cada passo continua lá. Fora dela, na tela antiga. */
+export const PASSOS_KIT = ['agora', 'pix', 'sos', 'caso'];
+const naSeguranca = () => typeof location !== 'undefined' && location.hash.slice(1).split('?')[0] === 'seguranca';
+const inicioKit = () => naSeguranca() ? { modo: 'antigolpe' } : {};
+const vai = (app, modo, p = {}) => { vibra(); app.ir(naSeguranca() ? 'seguranca' : 'antigolpe', modo ? { modo, ...p } : inicioKit()); scrollTo?.({ top: 0 }); };
 
 /** Respostas e conferências só na memória desta visita (não vão para o cofre). */
 let fluxo = { respostas: [], marcas: new Set(), motivo: '', insistiu: false };
@@ -181,7 +185,7 @@ function telaCaso(app) {
     h('div', { class: 'linha' }, voltarKit(app),
       h('button', { type: 'button', class: 'bt txt perigo', onclick: async () => {
         if (!await confirmar('Excluir este caso?', 'Os passos e os protocolos anotados saem da Gaveta. Isto não muda nada no banco.', 'Excluir')) return;
-        const L = A(app).casos, i = L.indexOf(c); if (i >= 0) L.splice(i, 1); app.params = {}; app.salvar();
+        const L = A(app).casos, i = L.indexOf(c); if (i >= 0) L.splice(i, 1); app.params = inicioKit(); app.salvar();
         toast('Caso excluído.', false, { rotulo: 'Desfazer', fn: () => { L.splice(Math.max(0, i), 0, c); app.salvar(); } });
       } }, 'Excluir caso'))];
 }

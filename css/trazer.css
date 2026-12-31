@@ -1,0 +1,14 @@
+/* Estilos de: trazer (Trazer do banco) */
+#trazer-texto{width:100%;min-height:140px;resize:vertical;font-size:15px;line-height:1.45}
+.trazer-caixa{border:2px dashed var(--campob);transition:border-color .15s,background .15s}
+.trazer-caixa.sobre{border-color:var(--traco);background:var(--claro)}
+.trazer-caixa h2.frase{margin:0}
+.trazer-botoes{flex-wrap:wrap;gap:8px}
+.trazer-botoes .bt{display:inline-flex;align-items:center;gap:6px}
+.trazer-botoes .bt svg{width:18px;height:18px;flex:none}
+.trazer-status:empty{display:none}
+.trazer-caminhos{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.trazer-caminhos li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--linha)}
+.trazer-caminhos li:last-child{border-bottom:0}
+.trazer-caminhos .linha-txt{flex:1 1 220px}
+@media (max-width:640px){.trazer-botoes .bt{flex:1 1 calc(50% - 8px);justify-content:center}.trazer-botoes .bt.pri{flex-basis:100%}}

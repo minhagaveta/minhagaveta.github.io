@@ -2,6 +2,7 @@
 // Aba 1: assinaturas e contas que se repetem, que subiram, que vieram duas vezes ou que você pode ter esquecido.
 // Aba 2: banco e cartão (pacote, tarifas, juros do especial, rotativo, IOF, anuidade) em 12 meses, com o texto para pedir os serviços gratuitos.
 // O app só calcula e mostra: não envia pedido, não abre o banco e não diz que uma cobrança é ilegal.
+// As duas abas também aparecem em "Contratos e assinaturas" (js/contratos.js), nos modos Assinaturas e Banco e cartão.
 import { h, brl, dia, plural, toast, campo, janela, vibra, barras, mesNome, resumoTela, verDetalhes } from './ui.js';
 import * as C from './cobrancas-calc.js';
 import { novaRegra, MAX_REGRAS } from './recorrentes-calc.js';
@@ -86,7 +87,7 @@ function cartao(app, i) {
         txs.length > 0 && h('ul', { class: 'cob-tx' }, txs.map(t => h('li', { class: 'linha' }, h('span', null, dia(t.date), ' ', t.desc), h('span', { class: 'num empurra' }, brl(t.amount))))))),
     h('div', { class: 'linha cob-botoes' }, botoes));
 }
-function abaAssinaturas(app) {
+export function abaAssinaturas(app) {
   const K = C.cacador(app.state, hoje()), olhar = K.itens.filter(C.precisaOlhar), resto = K.itens.filter(i => !C.precisaOlhar(i) && i.tipo !== 'outro'), outras = K.itens.filter(i => !C.precisaOlhar(i) && i.tipo === 'outro');
   if (!K.itens.length) return [folha(null,
     h('p', { class: 'frase' }, 'Nenhuma assinatura ou conta que se repete por aqui.'),
@@ -157,7 +158,7 @@ function folhaEspecial(R) {
     campo('Taxa do seu contrato, em % ao mês (opcional)', taxa, 'Está no app do banco, em Limite da conta ou Cheque especial. Fica só nesta tela.'), res,
     h('div', { class: 'linha' }, busca), status);
 }
-function abaBanco(app) {
+export function abaBanco(app) {
   const R = C.raioX(app.state, hoje());
   const fontes = h('p', { class: 'mudo peq' }, `Normas conferidas em ${dia(C.NORMAS.consulta)}: `, C.NORMAS.fontes.filter(([u]) => C.urlPermitida(u)).map(([u, n], k) => [k ? '; ' : '', h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, n)]),
     '. Os valores são o que veio nos seus extratos e faturas: a Gaveta não recalcula juros nem IOF. Se algo parecer errado, pergunte ao banco.');
@@ -206,6 +207,6 @@ export const TELAS = { [TELA]: ['Conferir cobranças', tela] };
 /** No máximo 2 avisos: pedido de cancelamento desrespeitado, cobrança dupla, preço que subiu, tarifas do último extrato, especial seguido, extrato anual em fevereiro. */
 export function avisos(app) {
   if (!app.state?.tx?.length) return [];
-  return C.avisosCobrancas(app.state, hoje()).map(a => [a.texto, a.aba === 'banco' ? 'Ver banco e cartão' : 'Ver cobranças', () => app.ir(TELA, { aba: a.aba })]);
+  return C.avisosCobrancas(app.state, hoje()).map(a => [a.texto, a.aba === 'banco' ? 'Ver banco e cartão' : 'Ver cobranças', () => app.ir('contratos', { modo: a.aba === 'banco' ? 'banco' : 'assinaturas' })]);
 }
 export function blocoVisao() { return null; }

@@ -60,7 +60,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   s = await st(); ok(s.tx.length === 61 && s.tx.find(t => t.amount === -57930 && t.importId).time === undefined, 'desfeito: os dois de volta e a hora tirada do extrato');
   ok(await p.locator('.dup-par').count() === 1, 'o par aparece para revisar');
   await p.locator('.dup-como summary').click(); await p.screenshot({ path: path.join(shots, `3-revisar${cel}.png`), fullPage: true });
-  await ir('lancamentos'); ok(await p.getByRole('button', { name: 'Revisar duplicados (1)' }).isVisible(), 'botão no topo de Lançamentos');
+  await ir('lancamentos'); ok(await p.locator('main nav.modos .grupo-aba', { hasText: 'Parecem repetidos (1)' }).isVisible(), 'modo Parecem repetidos (1) no topo de Lançamentos');
   await ir('visao'); ok(await p.getByText('par de lançamentos parece repetido').isVisible(), 'aviso na Visão geral');
   await p.locator('li', { hasText: 'parece repetido' }).getByRole('button', { name: 'Revisar' }).click(); await p.waitForTimeout(300);
   await p.getByRole('button', { name: 'São diferentes: manter os dois' }).click(); await p.waitForTimeout(300);

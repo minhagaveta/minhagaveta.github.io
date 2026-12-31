@@ -397,9 +397,13 @@ function comoFunciona(app) {
 }
 
 /* ---------- Tela ---------- */
-function tela(app, titulo) {
+/**
+ * A tela Quem me deve. Na tela Dívidas e empréstimos ela entra sem o botão de voltar às ferramentas e sem o resumo do topo
+ * (o topo de lá já mostra os dois totais): { voltar: false, resumo: false }.
+ */
+export function telaEmprestimos(app, titulo, { voltar: comVoltar = true, resumo: comResumo = true } = {}) {
   const s = app.state, E = dados(s), r = C.resumo(E);
-  const voltar = h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas'), novo = h('button', { class: 'bt pri', onclick: () => registrar(app) }, 'Novo registro');
+  const voltar = comVoltar && h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas'), novo = h('button', { class: 'bt pri', onclick: () => registrar(app) }, 'Novo registro');
   const grupo = app.session?.active && h('p', { class: 'nota peq' }, `Você está no grupo ${app.session.spaceName}. Todos os membros dele veem esta tela.`);
   if (!E.pessoas.length) return [cab(titulo, voltar), grupo, folha(null, h('div', { class: 'vazio' },
     h('p', { class: 'frase' }, 'Anote quem te deve, e quem você deve, sem constrangimento.'),
@@ -410,7 +414,7 @@ function tela(app, titulo) {
   const alertas = C.alertas(E, hoje());
   const frase = !r.receber && !r.pagar ? 'Está tudo acertado: ninguém te deve e você não deve a ninguém.' : r.receber && r.pagar ? `Te devem ${brl(r.receber)} e você deve ${brl(r.pagar)}.` : r.receber ? `Te devem ${brl(r.receber)} no total.` : `Você deve ${brl(r.pagar)} no total.`;
   return [cab(titulo, voltar, novo), grupo,
-    resumoTela({ rotulo: r.receber || !r.pagar ? 'A receber' : 'A pagar', valor: brl(r.receber || r.pagar), tom: r.receber ? 'pos' : null, frase }),
+    comResumo && resumoTela({ rotulo: r.receber || !r.pagar ? 'A receber' : 'A pagar', valor: brl(r.receber || r.pagar), tom: r.receber ? 'pos' : null, frase }),
     alertas.length > 0 && h('ul', { class: 'pilha j' }, alertas.slice(0, 4).map(a => h('li', { class: 'nota' + (a.passou ? ' aviso' : '') }, textoAlerta(a)))),
     folha('Pessoas', h('ul', { class: 'pilha j' }, ord.slice(0, 5).map(x => cartaoPessoa(app, x))),
       ord.length > 5 && verDetalhes('emp-pessoas', `Ver as outras ${ord.length - 5} pessoas`, h('ul', { class: 'pilha j' }, ord.slice(5).map(x => cartaoPessoa(app, x)))),
@@ -427,7 +431,9 @@ function textoAlerta(a) {
   return `${qual} (${brl(p.falta)}) ${quando}.`;
 }
 
-export const TELAS = { emprestimos: ['Quem me deve', tela] };
+export const TELAS = { emprestimos: ['Quem me deve', (app, t) => telaEmprestimos(app, t)] };
+/** Totais de Quem me deve (a receber, a pagar e por pessoa), para o topo de Dívidas e empréstimos. */
+export const totaisEmprestimos = app => C.resumo(dados(app.state));
 export const FERR = [['emprestimos', 'Quem me deve', 'Anota o dinheiro emprestado a amigos e família (e o que você pegou), com devoluções em partes, prazos e um lembrete educado.']];
 export function avisos(app) {
   const E = app.state?.emprestimos; if (!E?.regs?.length) return [];

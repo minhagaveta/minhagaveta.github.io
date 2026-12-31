@@ -1,0 +1,5 @@
+/* Estilos de: Dívidas e empréstimos (Eu devo | Me devem) */
+.div-topo{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.div-topo .resumo-tela{min-width:0}
+.div-topo .resumo-valor{overflow-wrap:anywhere}
+.div-fundida .acoes-embutidas{flex-wrap:wrap}

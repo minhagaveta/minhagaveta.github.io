@@ -52,7 +52,7 @@ const pularItens = (app, itens) => { const st = app.state, r = C.pular(st, itens
 
 /** Regras com "lançar sozinho": entram ao abrir esta tela (grava uma vez, sem redesenhar). */
 let ultimoAuto = null;
-function autoLanca(app) {
+export function autoLanca(app) {
   const s = app.state, itens = C.prontos(s, hoje()).filter(i => i.auto); if (!itens.length) return;
   const r = C.lancar(s, itens, { chave: merchantKey, tipo: 'auto', hoje: hoje() }); if (!r.lote) return;
   app.session.save(); ultimoAuto = { ...r, st: s };
@@ -125,7 +125,7 @@ function salvaRegra(app, antiga, nova) {
   const s = app.state;
   if (antiga) { Object.assign(antiga, nova); if (!nova.util) delete antiga.util; } else if (s.recur.rules.length >= C.MAX_REGRAS) throw new Error(`O limite é de ${C.MAX_REGRAS} regras.`); else s.recur.rules.push(nova);
   const prontas = C.prontos(s, hoje()).filter(i => i.rule === nova.id).length;
-  if (location.hash === '#recorrentes') app.salvar(); else { app.session.save(); app.ir('recorrentes'); }
+  if (location.hash === '#recorrentes' || location.hash === '#compromissos') app.salvar(); // na tela fundida (Contas e automáticos) também fica onde está else { app.session.save(); app.ir('recorrentes'); }
   if (nova.auto && prontas) return; // a tela já lançou e avisou
   toast(antiga ? 'Regra atualizada.' : prontas ? `Regra criada. ${plural(prontas, 'data já chegou e está pronta', 'datas já chegaram e estão prontas')} para lançar.` : `Regra criada. A próxima data é ${dia(C.proxima(nova, hoje()))}.`);
 }
@@ -165,14 +165,26 @@ function abrirParcelada(app, r) {
     } });
 }
 
+/** Texto de abertura dos lançamentos automáticos (também usado em Contas e automáticos). */
+export const introRegras = () => h('p', { class: 'mudo rec-intro' }, 'Muita coisa se repete todo mês: salário, aluguel, academia, a parcela da geladeira. Crie uma regra uma vez e a Gaveta prepara o lançamento na data certa. Assim os seus ', termo('gasto-fixo', 'gastos fixos'), ' entram sem digitar de novo, e você vê antes o que vai entrar e sair.');
+/** Exemplos prontos: Salário, Aluguel, Academia, Compra parcelada e Outra. */
+export const exemplosFolha = app => folha(app.state.recur.rules.length ? 'Criar outra regra' : 'Comece com um exemplo', h('p', { class: 'mudo peq' }, 'Toque num exemplo, informe o valor e pronto. Dá para mudar tudo depois.'),
+  h('div', { class: 'linha rec-exemplos' }, h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.salario) }, 'Salário'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.aluguel) }, 'Aluguel'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.academia) }, 'Academia'),
+    h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, { parc: true }) }, 'Compra parcelada'), h('button', { class: 'bt txt', onclick: () => abrirNovaRegra(app) }, 'Outra')));
+/** Aviso do que entrou sozinho agora há pouco, com Desfazer (some quando o lote não existe mais). */
+export function notaAuto(app) {
+  const s = app.state, R = s.recur;
+  if (!(ultimoAuto && ultimoAuto.st === s && R.lotes.some(l => l.id === ultimoAuto.lote))) return null;
+  const a = ultimoAuto;
+  return h('div', { class: 'nota linha', role: 'status' }, h('span', { style: { flex: '1 1 260px' } }, [a.lancados.length && `Entraram sozinhos agora: ${a.lancados.map(i => `${i.desc} (${brl(i.amount)})`).join(', ')}.`, a.extrato.length && ` ${plural(a.extrato.length, 'já estava', 'já estavam')} na Gaveta (pelo extrato ou lançado na mão) e não ${a.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo.`].filter(Boolean).join('')),
+    h('button', { class: 'bt', onclick: () => { ultimoAuto = null; desfazLote(app, s, a.lote); } }, 'Desfazer'));
+}
+
 /* ---------- Tela ---------- */
 function tela(app, t) {
   autoLanca(app);
   const s = app.state, hj = hoje(), R = s.recur, nova = h('button', { class: 'bt pri', onclick: () => abrirNovaRegra(app) }, 'Nova regra');
-  const intro = h('p', { class: 'mudo rec-intro' }, 'Muita coisa se repete todo mês: salário, aluguel, academia, a parcela da geladeira. Crie uma regra uma vez e a Gaveta prepara o lançamento na data certa. Assim os seus ', termo('gasto-fixo', 'gastos fixos'), ' entram sem digitar de novo, e você vê antes o que vai entrar e sair.');
-  const exemplos = folha(R.rules.length ? 'Criar outra regra' : 'Comece com um exemplo', h('p', { class: 'mudo peq' }, 'Toque num exemplo, informe o valor e pronto. Dá para mudar tudo depois.'),
-    h('div', { class: 'linha rec-exemplos' }, h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.salario) }, 'Salário'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.aluguel) }, 'Aluguel'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.academia) }, 'Academia'),
-      h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, { parc: true }) }, 'Compra parcelada'), h('button', { class: 'bt txt', onclick: () => abrirNovaRegra(app) }, 'Outra')));
+  const intro = introRegras(), exemplos = exemplosFolha(app);
   if (!R.rules.length) return [cab(t, nova), h('div', { class: 'pilha recorrentes' }, intro, exemplos, comoFunciona())];
   // Topo: quantas regras estão ativas, o que espera conferência e o próximo lançamento. Previsão, histórico, exemplos e a explicação ficam em "Ver detalhes".
   const ativas = R.rules.filter(r => !C.terminou(r, hj)), esperam = C.prontos(s, hj).length;
@@ -181,18 +193,13 @@ function tela(app, t) {
     frase: [esperam ? `${plural(esperam, 'lançamento espera', 'lançamentos esperam')} você conferir.` : 'Nenhum lançamento esperando conferência.', prox && ` Próximo: ${prox[0].desc}, ${sinal(prox[0].amount)}, em ${dia(prox[1])}.`].filter(Boolean).join(''),
     acoes: [['Nova regra', () => abrirNovaRegra(app), 'pri']] });
   const out = [topo];
-  // O que entrou sozinho agora há pouco
-  if (ultimoAuto && ultimoAuto.st === s && R.lotes.some(l => l.id === ultimoAuto.lote)) {
-    const a = ultimoAuto;
-    out.push(h('div', { class: 'nota linha', role: 'status' }, h('span', { style: { flex: '1 1 260px' } }, [a.lancados.length && `Entraram sozinhos agora: ${a.lancados.map(i => `${i.desc} (${brl(i.amount)})`).join(', ')}.`, a.extrato.length && ` ${plural(a.extrato.length, 'já estava', 'já estavam')} na Gaveta (pelo extrato ou lançado na mão) e não ${a.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo.`].filter(Boolean).join('')),
-      h('button', { class: 'bt', onclick: () => { ultimoAuto = null; desfazLote(app, s, a.lote); } }, 'Desfazer')));
-  }
+  out.push(notaAuto(app)); // o que entrou sozinho agora há pouco
   const pf = prontosFolha(app, hj), temProntos = C.prontos(s, hj).length > 0;
   out.push(temProntos && pf, regrasFolha(app, hj), verDetalhes('recorrentes', 'Ver a previsão, o último lote e os exemplos', intro, !temProntos && pf, previsaoFolha(app, hj), loteFolha(app), exemplos, comoFunciona()));
   return [cab(t), h('div', { class: 'pilha recorrentes' }, out.filter(Boolean))];
 }
 
-function prontosFolha(app, hj) {
+export function prontosFolha(app, hj) {
   const s = app.state, itens = C.encontraExtrato(s, C.prontos(s, hj), merchantKey);
   if (!itens.length) return folha('Prontos para lançar', h('p', { class: 'mudo' }, 'Nada para lançar hoje. Quando chegar a data de uma regra, o lançamento aparece aqui e na Visão geral.'));
   const linha = it => {
@@ -213,7 +220,7 @@ function prontosFolha(app, hj) {
     h('ul', { class: 'pilha j' }, itens.map(linha)));
 }
 
-function previsaoFolha(app, hj) {
+export function previsaoFolha(app, hj) {
   const s = app.state, p = C.previsao(s, hj, 30);
   return folha('Próximos 30 dias', p.itens.length ? [
     h('dl', { class: 'trio' }, [['Vai entrar', brl(p.entra)], ['Vai sair', brl(p.sai)], ['Saldo das regras', sinal(p.entra - p.sai)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
@@ -239,7 +246,7 @@ function regrasFolha(app, hj) {
     fim.length > 0 && h('details', null, h('summary', null, `Regras que já terminaram (${fim.length})`), h('ul', { class: 'pilha j' }, fim.map(item))));
 }
 
-function loteFolha(app) {
+export function loteFolha(app) {
   const s = app.state, l = s.recur.lotes.at(-1); if (!l) return null;
   const quando = new Date(l.at), txt = isNaN(quando) ? '' : ` em ${quando.toLocaleDateString('pt-BR')}, às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   const o = { lancar: 'lançada ou conferida por você', auto: 'lançada sozinha', pular: 'pulada' }[l.tipo].replace(/(\w+a)\b/g, w => l.n === 1 ? w : w + 's');
@@ -248,7 +255,7 @@ function loteFolha(app) {
     h('div', null, h('button', { class: 'bt', onclick: async () => { if (await confirmar('Desfazer o último lote', 'Os lançamentos criados nesse lote saem e as datas voltam para Prontos para lançar.', 'Desfazer', false)) desfazLote(app, s, l.id); } }, 'Desfazer o último lote')));
 }
 
-function comoFunciona() {
+export function comoFunciona() {
   const p = (...k) => h('p', null, ...k);
   return h('details', { class: 'folha rec-ajuda' }, h('summary', null, h('strong', null, 'Como funciona, passo a passo')), h('div', { class: 'pilha j' },
     h('ol', { class: 'passos-num' },

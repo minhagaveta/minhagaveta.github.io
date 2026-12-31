@@ -38,7 +38,7 @@ export function carregarChave(app, forcar = false) {
   lendo = K.lerChavePublica(() => b.configPublica(K.CHAVE_CONFIG), { cache: lerLS(CACHE_CHAVE), config: C.VAPID_PUBLIC_KEY }).then(r => {
     const mudou = r.chave !== chavePub; chavePub = r.chave;
     if (r.fonte === 'nuvem') gravaLS(CACHE_CHAVE, r.chave);
-    if (mudou && location.hash === '#notificacoes') app.tela();
+    if (mudou && (location.hash === '#notificacoes' || location.hash === '#seguranca')) app.tela();
     return chavePub;
   });
   return lendo;
@@ -92,7 +92,7 @@ async function lerSituacao(app) {
 async function atualizaSituacao(app) {
   const novo = await lerSituacao(app).catch(e => ({ ...info, pronto: true, erro: e.message }));
   const mudou = JSON.stringify(novo) !== JSON.stringify(info); info = novo;
-  if (mudou && location.hash === '#notificacoes') app.tela();
+  if (mudou && (location.hash === '#notificacoes' || location.hash === '#seguranca')) app.tela();
 }
 const pessoal = app => app.session?.personal;
 const prefs = app => pessoal(app)?.notificacoes || N.prefsVazias();
@@ -383,6 +383,19 @@ function tela(app, t) {
   return [cab(t), h('div', { class: 'pilha notif' }, topo, situacao(app), verDetalhes('notificacoes', 'Ver o que avisar, os próximos avisos e a privacidade', escolhas(app), proximos(app), privacidade()))];
 }
 
+/**
+ * Estado dos avisos para o resumo da tela Segurança: { ligadas, bloqueadas, grupo, valor, frase }. Só leitura;
+ * pede ao navegador a situação deste aparelho (a tela redesenha se ela mudar).
+ */
+export function estadoAvisos(app) {
+  if (app.session.active) return { ligadas: false, bloqueadas: false, grupo: true, valor: 'Nas finanças pessoais', frase: `Os avisos usam as finanças pessoais, e você está em ${app.session.spaceName}.` };
+  if (info.uid !== app.session.backend.uid || !info.pronto) { info = { ...info, uid: app.session.backend.uid }; queueMicrotask(() => { carregarChave(app); atualizaSituacao(app); }); }
+  const b = app.session.backend, perm = permissao(), st = app.state, prox = N.planejar(st, st.notificacoes, new Date()).filter(a => a.tipo !== 'renovar')[0];
+  const ligadas = b.push ? info.inscrito : perm === 'granted';
+  return { ligadas, bloqueadas: !ligadas && perm === 'denied', grupo: false,
+    valor: ligadas ? (b.push ? 'Ligadas neste aparelho' : 'Ligadas ao abrir o app') : perm === 'denied' ? 'Bloqueadas pelo navegador' : 'Desligadas neste aparelho',
+    frase: prox ? `Próximo aviso, ${quando(prox.quando)}: ${prox.titulo}.` : 'Nenhum aviso programado para os próximos 30 dias.' };
+}
 export const TELAS = { notificacoes: ['Notificações', tela] };
 export const FERR = [['notificacoes', 'Notificações', 'Avisos no celular de contas, fatura, impostos e metas, mesmo com o app fechado.']];
 /** Na Visão geral: liga os ganchos e, uma vez, oferece as notificações a quem já tem contas cadastradas. */

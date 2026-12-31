@@ -210,14 +210,19 @@ function parteDocumentos(app, ano, Rg) {
 }
 
 /* ---------- Tela ---------- */
+/** O "Precisa declarar?" do topo, com o prazo (também usado no resumo de "Imposto de renda"). Opções de resumoTela. */
+export function resumoDeclaracao(app) {
+  const st = E(app), ano = st.ano, Rg = C.regras(ano), ob = C.obrigacao(st.respostas?.obrig || {}), pz = C.prazo(st, ano);
+  return { rotulo: 'Precisa declarar?', tom: ob.status === 'sim' ? 'acc' : ob.status === 'nao' ? 'pos' : null,
+    valor: st.respostas?.entregue ? 'Entregue' : { sim: 'Sim, precisa', nao: 'Não é obrigado', talvez: 'Falta conferir' }[ob.status] || 'Responda às perguntas',
+    frase: `Declaração de ${ano}, sobre o que aconteceu em ${Rg.anoCal}. ${pz.fim ? `Prazo de entrega: ${dia(pz.inicio)} até ${dia(pz.fim)}${pz.informado ? ' (informado por você)' : ''}.` : 'O prazo de entrega ainda não saiu (a confirmar).'}`,
+    ano, prazo: pz.fim ? `prazo de ${dia(pz.inicio)} a ${dia(pz.fim)}` : 'prazo a confirmar' };
+}
 function tela(app, t) {
   const st = E(app), ano = st.ano, Rg = C.regras(ano), parte = ABAS.some(([k]) => k === app.params?.parte) ? app.params.parte : 'declarar';
   const abas = h('div', { class: 'abas irpf-abas', role: 'tablist', 'aria-label': 'Partes da ajuda do IR' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'irpf-aba-' + k, 'aria-selected': String(k === parte), 'aria-controls': 'irpf-painel', onclick: () => { if (k !== parte) { mostrar = 30; app.ir(TELA, { parte: k }); } } }, n)));
   const corpo = parte === 'despesas' ? parteDespesas(app, ano, Rg) : parte === 'modelo' ? parteModelo(app, ano, Rg) : parte === 'documentos' ? parteDocumentos(app, ano, Rg) : parteDeclarar(app, ano, Rg);
-  const ob = C.obrigacao(st.respostas?.obrig || {}), pz = C.prazo(st, ano);
-  const topo = resumoTela({ rotulo: 'Precisa declarar?', tom: ob.status === 'sim' ? 'acc' : ob.status === 'nao' ? 'pos' : null,
-    valor: st.respostas?.entregue ? 'Entregue' : { sim: 'Sim, precisa', nao: 'Não é obrigado', talvez: 'Falta conferir' }[ob.status] || 'Responda às perguntas',
-    frase: `Declaração de ${ano}, sobre o que aconteceu em ${Rg.anoCal}. ${pz.fim ? `Prazo de entrega: ${dia(pz.inicio)} até ${dia(pz.fim)}${pz.informado ? ' (informado por você)' : ''}.` : 'O prazo de entrega ainda não saiu (a confirmar).'}` });
+  const topo = resumoTela(resumoDeclaracao(app));
   return [cab(t), h('div', { class: 'pilha irpf' }, topo,
     h('p', { class: 'nota irpf-aviso peq', role: 'note' }, AVISO),
     abas, h('div', { class: 'pilha', id: 'irpf-painel', role: 'tabpanel', 'aria-labelledby': 'irpf-aba-' + parte }, corpo),

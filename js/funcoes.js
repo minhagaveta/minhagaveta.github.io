@@ -5,7 +5,7 @@ import * as F from './funcoes-calc.js';
 const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const E = app => app.state.funcoes?.tem ? app.state.funcoes : (app.state.funcoes = F.normaliza({}).funcoes);
 
-const noCadastro = () => { try { return sessionStorage.getItem('gaveta-perfil-cadastro') === '1'; } catch { return false; } };
+export const noCadastro = () => { try { return sessionStorage.getItem('gaveta-perfil-cadastro') === '1'; } catch { return false; } };
 const fimCadastro = () => { try { sessionStorage.removeItem('gaveta-perfil-cadastro'); } catch {} };
 function tela(app, t) {
   const f = E(app), marc = { ...f.tem }, cadastro = noCadastro();

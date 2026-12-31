@@ -11,6 +11,7 @@ import { EXTRAS, avisosExtras, blocosVisaoPorModulo } from './extras.js';
 import { termo } from './glossario.js'; import { avisoInvestimento } from './legal.js';
 import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
 import { topoVisao } from './previsto.js';
+import { seletorModos, modoAtual, embutir } from './fusao.js'; import { ligaImportar, TELAS as TRAZER } from './trazer.js'; import { TELAS as COMPROMISSOS } from './compromissos.js';
 import { faixaExplorar } from './navegacao.js'; import { preparaConsulta, casaTx } from './busca-calc.js'; import { ligacoes } from './alimenta-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -174,8 +175,16 @@ function novidades(app) {
 
 /* ---------- Lançamentos ---------- */
 const VER_LANC = 5; // lançamentos à vista antes do "Ver detalhes"
+/** Modos da tela Lançamentos: a lista, os gastos por centro de custo (antiga tela Centros de custo) e os que parecem repetidos (antiga Revisar duplicados). */
+export const modosLancamentos = app => { const n = Dup.pares(app.state).length; return [['lista', 'Lista'], ['centros', 'Por centro'], ['repetidos', n ? `Parecem repetidos (${n})` : 'Parecem repetidos']]; };
 function lancamentos(app, t) {
-  const s = app.state; if (!s.tx.length) return [cab(t), folha(null, h('div', { class: 'vazio' }, h('span', { class: 'ic-tom grande', 'data-tom': 'neu' }, icone('bolsa')), h('h2', null, 'Nenhum lançamento ainda'), h('p', null, 'Importe o extrato do banco ou inclua um lançamento à mão. Tudo o que entra aqui alimenta o plano, as caixinhas e o relatório.'), h('div', { class: 'linha' }, irBt(app, 'importar', 'Importar extrato', 'pri'), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento'))))];
+  const modos = modosLancamentos(app), modo = modoAtual(app, modos, 'lista'), nav = seletorModos(app, 'lancamentos', modos, modo, 'Ver lançamentos como');
+  if (modo === 'centros') return centros(app, t, nav);
+  if (modo === 'repetidos') return [cab(t), nav, ...embutir(app, Dup.TELAS.duplicados[1])];
+  return listaLanc(app, t, nav);
+}
+function listaLanc(app, t, nav) {
+  const s = app.state; if (!s.tx.length) return [cab(t), nav, folha(null, h('div', { class: 'vazio' }, h('span', { class: 'ic-tom grande', 'data-tom': 'neu' }, icone('bolsa')), h('h2', null, 'Nenhum lançamento ainda'), h('p', null, 'Importe o extrato do banco ou inclua um lançamento à mão. Tudo o que entra aqui alimenta o plano, as caixinhas e o relatório.'), h('div', { class: 'linha' }, irBt(app, 'importar', 'Importar extrato', 'pri'), h('button', { class: 'bt', onclick: () => novoTx(app) }, 'Incluir lançamento'))))];
   const corpo = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtros rápidos' }); let busca = app.params.busca || '', tipo = app.params.tipo || '';
   // Filtros rápidos: tipo (entrada/saída) e de onde veio (extrato, voz, colado, digitado, automático).
   const TIPOS = { '': ['Todos', () => true], in: ['Entradas', x => x.amount > 0], out: ['Saídas', x => x.amount < 0], voz: ['Por voz', x => DC.origem(x) === 'voz'], extrato: ['Do extrato', x => DC.origem(x) === 'extrato'], colar: ['Colados', x => DC.origem(x) === 'colar'], manual: ['Digitados', x => DC.origem(x) === 'manual'], auto: ['Automáticos', x => DC.origem(x) === 'auto'] };
@@ -214,7 +223,7 @@ function lancamentos(app, t) {
   const sm = F.summary(s, app.mes), nm = mesNome(app.mes).split(' ')[0].toLowerCase();
   const topo = resumoTela({ rotulo: `${sm.surplus >= 0 ? 'Sobrou' : 'Faltou'} em ${nm}`, valor: brl(sm.surplus), tom: sm.surplus >= 0 ? 'pos' : 'neg',
     frase: `Entrou ${brl(sm.income)} e saiu ${brl(sm.spend)}.${sm.review ? ` ${plural(sm.review, 'lançamento espera', 'lançamentos esperam')} revisão.` : ''}`, acoes: [['Incluir lançamento', () => novoTx(app), 'pri']] });
-  return [cab(t, seletorMes(app), Dup.botaoRevisar(app)), demoAviso(app), topo, h('div', { class: 'pilha lanc-tela' }, h('div', { class: 'lanc-filtros' },
+  return [cab(t, seletorMes(app), !nav && Dup.botaoRevisar(app)), nav, demoAviso(app), topo, h('div', { class: 'pilha lanc-tela' }, h('div', { class: 'lanc-filtros' },
     h('div', { class: 'campo campo-busca' }, h('label', null, h('span', null, 'Buscar'), h('span', { class: 'busca-caixa' }, icone('lupa2'), inp))), campo('Período', per), campo('Centro de custo', sel)), chips, corpo)].filter(Boolean);
 }
 /** Campo de hora que acompanha a data: hora atual quando a data é hoje, vazio para outros dias (até a pessoa escolher). */
@@ -401,14 +410,16 @@ function revisarCarteira(app, r) {
 }
 
 /* ---------- Centros de custo ---------- */
-function centros(app, t) {
+/** `nav`: os modos da tela Lançamentos, quando aberta como modo Por centro (aí cada centro tem Ver lançamentos). */
+function centros(app, t, nav) {
   const s = app.state, sm = F.summary(s, app.mes), nome = (c, titulo, ok) => janela(titulo, campo('Nome', h('input', { name: 'n', required: true, maxlength: 40, value: c?.name || '' })), { ok, onOk: f => { const n = f.get('n').trim(); if (!n) throw new Error('Informe um nome.'); if ([...s.centers, ...SPECIAL].some(x => x !== c && plain(x.name) === plain(n))) throw new Error('Já existe um centro de custo com esse nome.'); if (c) c.name = n; else s.centers.push({ id: uid(), name: n }); app.salvar(); toast(c ? 'Nome alterado.' : 'Centro de custo criado.'); } });
   const exclui = async c => { const n = s.tx.filter(x => x.cat === c.id).length; if (await confirmar(`Excluir ${c.name}`, n ? `${plural(n, 'lançamento passa', 'lançamentos passam')} para Outros, marcado${n > 1 ? 's' : ''} para revisão.` : 'Nenhum lançamento usa este centro de custo.', 'Excluir')) { for (const x of s.tx) if (x.cat === c.id) { x.cat = 'outros'; x.review = true; } s.rules = s.rules.filter(r => r.cat !== c.id); s.centers = s.centers.filter(x => x !== c); app.salvar(); toast('Centro de custo excluído.'); } };
   const novoBt = () => nome(null, 'Novo centro de custo', 'Criar'), maior = s.centers.map(c => [c, sm.byCenter[c.id] || 0]).sort((a, b) => b[1] - a[1])[0];
   // Com lançamentos: o total do mês no topo e o centro que mais pesou. Sem lançamentos, a tela continua só com a tabela.
   const topo = s.tx.length > 0 && resumoTela({ rotulo: `Total de gastos em ${mesNome(app.mes).split(' ')[0].toLowerCase()}`, valor: brl(sm.spend),
     frase: maior && maior[1] > 0 ? `O centro que mais pesou foi ${maior[0].name}: ${brl(maior[1])}, ${pct(maior[1] / sm.spend * 100)} dos gastos.` : 'Nenhum gasto neste mês.', acoes: [['Novo centro de custo', novoBt, 'pri']] });
-  return [cab(t, s.tx.length && seletorMes(app), !topo && h('button', { class: 'bt pri', onclick: novoBt }, 'Novo centro de custo')), demoAviso(app), topo, h('div', { class: 'pilha' }, folha(app.mes ? `Gastos em ${mesNome(app.mes).toLowerCase()}` : 'Seus centros de custo', h('table', { class: 'empilha' }, h('thead', null, h('tr', null, h('th', null, 'Centro'), h('th', { class: 'num' }, 'Valor'), h('th', { class: 'num' }, 'Parte'), h('th', null, h('span', { class: 'vh' }, 'Ações')))), h('tbody', null, s.centers.map(c => h('tr', null, h('td', null, c.name), h('td', { class: 'num' }, brl(sm.byCenter[c.id] || 0)), h('td', { class: 'num parte' }, sm.spend > 0 ? pct((sm.byCenter[c.id] || 0) / sm.spend * 100) : '0%'), h('td', { class: 'num acao' }, h('button', { class: 'bt txt', 'aria-label': `Renomear ${c.name}`, onclick: () => nome(c, 'Renomear centro de custo', 'Salvar') }, 'Renomear'), c.id !== 'outros' && h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${c.name}`, onclick: () => exclui(c) }, 'Excluir')))), h('tr', null, h('td', null, h('strong', null, 'Total')), h('td', { class: 'num' }, h('strong', null, brl(sm.spend))), h('td'), h('td'))))),
+  const verLanc = c => nav && h('button', { class: 'bt txt', 'aria-label': `Ver lançamentos de ${c.name}`, onclick: () => { app.filtro = c.id; app.ir('lancamentos', { modo: 'lista' }); } }, 'Ver lançamentos');
+  return [cab(t, s.tx.length && seletorMes(app), !topo && h('button', { class: 'bt pri', onclick: novoBt }, 'Novo centro de custo')), nav, demoAviso(app), topo, h('div', { class: 'pilha' }, folha(app.mes ? `Gastos em ${mesNome(app.mes).toLowerCase()}` : 'Seus centros de custo', h('table', { class: 'empilha' }, h('thead', null, h('tr', null, h('th', null, 'Centro'), h('th', { class: 'num' }, 'Valor'), h('th', { class: 'num' }, 'Parte'), h('th', null, h('span', { class: 'vh' }, 'Ações')))), h('tbody', null, s.centers.map(c => h('tr', null, h('td', null, c.name), h('td', { class: 'num' }, brl(sm.byCenter[c.id] || 0)), h('td', { class: 'num parte' }, sm.spend > 0 ? pct((sm.byCenter[c.id] || 0) / sm.spend * 100) : '0%'), h('td', { class: 'num acao' }, verLanc(c), h('button', { class: 'bt txt', 'aria-label': `Renomear ${c.name}`, onclick: () => nome(c, 'Renomear centro de custo', 'Salvar') }, 'Renomear'), c.id !== 'outros' && h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${c.name}`, onclick: () => exclui(c) }, 'Excluir')))), h('tr', null, h('td', null, h('strong', null, 'Total')), h('td', { class: 'num' }, h('strong', null, brl(sm.spend))), h('td'), h('td'))))),
     verDetalhes('centros-regras', `Ver as regras aprendidas (${s.rules.length})`, folha('Regras aprendidas', h('p', { class: 'mudo' }, 'Cada correção que você faz em Lançamentos vira uma regra para as próximas importações.'), s.rules.length ? h('ul', { class: 'pilha j' }, s.rules.map(r => h('li', { class: 'linha' }, h('span', null, `“${r.key}” ${r.dir === 'in' ? '(entrada)' : ''} vai para ${nomeCentro(s, r.cat)}`), h('button', { class: 'bt txt perigo empurra', 'aria-label': `Excluir regra ${r.key}`, onclick: () => { s.rules = s.rules.filter(x => x !== r); app.salvar(); toast('Regra excluída. Os lançamentos já corrigidos não mudam.'); } }, 'Excluir')))) : h('p', null, 'Nenhuma regra ainda.'))))].filter(Boolean);
 }
 
@@ -581,4 +592,6 @@ async function exemplo(app) {
   } catch (e) { console.error(e); toast('Não consegui carregar o exemplo.', true); }
 }
 
-export const TELAS = { visao: ['Visão geral', visao], relatorio: ['Relatório', relatorio], lancamentos: ['Lançamentos', lancamentos], importar: ['Importar arquivos', importar], centros: ['Centros de custo', centros], carteira: ['Carteira', carteira], perfil: ['Perfil do investidor', perfil], conta: ['Segurança e dados', conta], ...PLANEJAR, ...DIA, ...EXTRAS };
+// Trazer do banco (js/trazer.js) usa a importação daqui sem importar este arquivo.
+ligaImportar({ tela: importar, receber, pendente: app => !!((fila.length && (!fila.dono || fila.dono === app.session)) || (senhaPDF.length && senhaPDF.dono === app.session)) });
+export const TELAS = { visao: ['Visão geral', visao], relatorio: ['Relatório', relatorio], lancamentos: ['Lançamentos', lancamentos], importar: ['Importar arquivos', importar], centros: ['Centros de custo', centros], carteira: ['Carteira', carteira], perfil: ['Perfil do investidor', perfil], conta: ['Segurança e dados', conta], ...PLANEJAR, ...DIA, ...TRAZER, ...COMPROMISSOS, ...EXTRAS };

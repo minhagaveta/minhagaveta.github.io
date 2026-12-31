@@ -32,7 +32,7 @@ const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0
   const hoje = new Date(), ini = new Date(hoje); ini.setFullYear(ini.getFullYear() - 1); ini.setDate(ini.getDate() - 5);
   const inicio = iso(ini), aniv = iso(new Date(ini.getFullYear() + 1, ini.getMonth(), ini.getDate()));
   await p.evaluate(() => { location.hash = 'contratos'; }); await p.waitForTimeout(600);
-  assert.equal(await main.locator('h1').first().innerText(), 'Aluguel e plano de saúde');
+  assert.equal(await main.locator('h1').first().innerText(), 'Contratos e assinaturas');
   await main.getByRole('button', { name: 'Eu pago aluguel' }).click();
   await dlg.locator('input[name=valor]').fill('2.000,00'); await dlg.locator('input[name=inicio]').fill(inicio); await dlg.locator('input[name=nome]').fill('Apartamento');
   await dlg.locator('input[name=naoVeio]').check(); // o reajuste deste ano ainda não veio
@@ -64,7 +64,7 @@ const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0
   await semLixo(); await largura(); await foto('saida');
 
   // Plano de saúde.
-  await main.getByRole('tab', { name: 'Plano de saúde' }).click(); await p.waitForTimeout(400);
+  await main.locator('nav.modos .grupo-aba', { hasText: 'Plano de saúde' }).click(); await p.waitForTimeout(400);
   await main.getByRole('button', { name: 'Cadastrar o plano' }).click();
   await dlg.locator('select[name=tipo]').selectOption('individual'); await dlg.locator('input[name=valor]').fill('100,00'); await dlg.locator('input[name=contratado]').fill('2015-05');
   await dlg.locator('label', { hasText: 'O reajuste deste ano ainda não chegou' }).locator('input').check();
@@ -99,7 +99,7 @@ const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0
   // Tela resumida (contratos): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
   await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
   await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = 'contratos'; }); await p.waitForTimeout(600);
-  if (await p.locator('.resumo-tela').count() !== 1 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').count() !== 1 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').evaluate(d => d.open)) throw new Error('Falhou: tela contratos resumida');
+  if (await p.locator('.resumo-tela').count() !== 2 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').count() !== 1 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').evaluate(d => d.open)) throw new Error('Falhou: tela contratos resumida');
   console.log('ok: tela contratos abre com o resumo e o Ver detalhes fechado');
   await b.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }

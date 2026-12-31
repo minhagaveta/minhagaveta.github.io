@@ -40,6 +40,13 @@ export const SINONIMOS = {
   colar: 'sms notificacao comprovante pix copiar colar mensagem',
   boleto: 'boleto codigo barras pix qr code camera ler leitor',
   dividir: 'dividir rachar casa republica casal acerto pix acordo meu seu nosso conversa do mes teto combinado conta conjunta regime de bens',
+  trazer: 'trazer banco colar sms notificacao comprovante boleto pix copia e cola linha digitavel codigo de barras camera importar extrato fatura ofx csv excel pdf exportar do banco',
+  compromissos: 'contas a vencer vencimento lembrete lancamento automatico recorrente repetir todo mes salario aluguel parcelas cartoes fatura compromisso',
+  dividas: 'divida dividas devo emprestimo emprestei me deve quem me deve acordo renegociar nome sujo serasa bola de neve avalanche quitar registrato superendividamento',
+  simuladores: 'simulador simuladores renda fixa cdi cdb tesouro comparar financiamento sac price consorcio alugar ou comprar independencia financeira viver de renda',
+  imposto: 'ir irpf imposto de renda declaracao receita darf acoes bolsa preco medio restituicao deducao',
+  trabalho: 'trabalho clt salario liquido holerite fgts ferias 13 decimo terceiro rescisao demissao desemprego seguro desemprego autonomo mei das carne leao freelancer',
+  seguranca: 'seguranca protecao senha copia backup restaurar chave de recuperacao trava digital pin avisos notificacoes golpe antigolpe pix grupo compartilhar perfil funcoes privacidade excluir conta',
   mesada: 'mesada semanada filhos filho filha crianca criancas cofrinho potes gastar guardar doar educacao financeira infantil juros dos pais meta da crianca',
   contratos: 'aluguel reajuste igpm igp-m ipca ivar igp-di inquilino locador locacao multa caucao fiador garantia imobiliaria contrato plano de saude convenio ans teto reajuste anual retroativo faixa etaria idade reembolso mensalidade operadora',
   independencia: 'aposentar aposentadoria fire viver renda liberdade',
@@ -159,7 +166,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31'], ['mesada', '2026-12-31'], ['contratos', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31'], ['mesada', '2026-12-31'], ['contratos', '2026-12-31'], ['trazer', '2026-12-31'], ['compromissos', '2026-12-31'], ['dividas', '2026-12-31'], ['simuladores', '2026-12-31'], ['imposto', '2026-12-31'], ['trabalho', '2026-12-31'], ['seguranca', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

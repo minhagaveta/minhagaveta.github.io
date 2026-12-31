@@ -1,10 +1,16 @@
-// Tela "Ajuda e tutorial": trilhas guiadas com destaque na própria tela e um chat de dúvidas que busca no conteúdo do app.
-// Tudo roda no aparelho: as perguntas não vão para a rede e não ficam guardadas. O progresso das trilhas fica no localStorage.
-import { h, icone, toast, verDetalhes } from './ui.js';
-import { VERBETES, GUIAS, APELIDOS, verbete } from './glossario.js';
+// Tela "Ajuda" (id tutorial): junta as trilhas e o chat, o Glossário e guias, o Como usar e o Sobre, com UMA busca no topo
+// que procura em tudo ao mesmo tempo. Tudo roda no aparelho: as perguntas não vão para a rede e não ficam guardadas.
+// O progresso das trilhas fica no localStorage.
+import { h, icone, toast, verDetalhes, resumoTela, plural } from './ui.js';
+import { VERBETES, GUIAS, APELIDOS, verbete, TELAS as GLOS } from './glossario.js';
+import { seletorModos, embutir } from './fusao.js';
+import * as PL from './planejar.js'; // Como usar, Sobre e o passo a passo: usar só dentro de funções (planejar.js importa extras.js, que importa este arquivo)
 import * as A from './ajuda-calc.js';
 
-const TELA = 'tutorial', TITULO = 'Ajuda e tutorial';
+const TELA = 'tutorial', TITULO = 'Ajuda';
+/** Telas antigas que agora moram dentro da Ajuda: abre o modo certo sem depender do redirecionamento das rotas. */
+const ROTA = { glossario: p => ({ modo: 'glossario', ...p }), ajuda: () => ({ modo: 'comousar' }), sobre: () => ({ modo: 'sobre' }) };
+const ir = (app, t, p = {}) => ROTA[t] ? app.ir(TELA, ROTA[t](p)) : app.ir(t, p);
 const cab = t => h('div', { class: 'cab' }, h('h1', null, h('span', { class: 'aj-ic', 'aria-hidden': 'true' }, icone('ajuda')), t));
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const reduzido = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -80,11 +86,11 @@ export function guiar(app, t, i0 = 0) {
   const n = t.passos.length; let i = Math.max(0, Math.min(n - 1, i0 | 0)), vez = 0;
   const vai = async k => {
     i = k; const p = t.passos[i], minha = ++vez;
-    if ((location.hash.slice(1) || 'visao') !== p.tela || p.params) app.ir(p.tela, { ...(p.params || {}) });
+    if ((location.hash.slice(1) || 'visao') !== p.tela || p.params) ir(app, p.tela, { ...(p.params || {}) });
     await espera(180); if (minha !== vez) return; // tocou de novo antes da tela abrir
     anota(t.id, i + 1);
     destacar({ alvo: p.alvo, titulo: p.titulo, texto: p.texto, aviso: p.invest ? A.AVISO : '', rotulo: `${t.nome}: passo ${i + 1} de ${n}`, primeiro: i === 0, ultimo: i === n - 1,
-      onVoltar: () => i > 0 && vai(i - 1), onProximo: () => (i < n - 1 ? vai(i + 1) : fim()), onSair: () => { vez++; fecharDestaque(); toast('Trilha pausada. Para continuar, abra Ajuda e tutorial.'); } });
+      onVoltar: () => i > 0 && vai(i - 1), onProximo: () => (i < n - 1 ? vai(i + 1) : fim()), onSair: () => { vez++; fecharDestaque(); toast('Trilha pausada. Para continuar, abra a Ajuda.'); } });
   };
   const fim = () => { vez++; anota(t.id, n, true); fecharDestaque(); app.ir(TELA, { aba: 'tutorial', trilha: t.id }); toast(`Trilha concluída: ${t.nome}.`); };
   vai(i);
@@ -99,12 +105,7 @@ function barra(v, nome) { return h('div', { class: 'medidor aj-barra', role: 'pr
 function abaTutorial(app) {
   const prog = progresso(), t = A.trilha(app.params.trilha);
   if (t) return detalheTrilha(app, t, prog[t.id]);
-  const feitas = A.TRILHAS.filter(x => prog[x.id]?.feita).length, prox = A.TRILHAS.find(x => !prog[x.id]?.feita);
-  return [h('section', { class: 'folha pilha aj-topo' },
-    h('p', { class: 'frase' }, feitas === A.TRILHAS.length ? 'Você concluiu todas as trilhas.' : feitas ? `Você concluiu ${feitas} de ${A.TRILHAS.length} trilhas.` : 'Aprenda a usar a Gaveta na própria tela.'),
-    h('p', { class: 'mudo' }, 'Cada trilha é curta e tem um objetivo. Ao começar, o app abre cada tela e destaca o que importa, com um balão que explica o passo. Você pode voltar, sair e continuar depois: o progresso fica só neste aparelho.'),
-    barra(Math.round(feitas / A.TRILHAS.length * 100), 'Trilhas concluídas'),
-    prox && h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => guiar(app, prox, retomar(prox, prog[prox.id])) }, prog[prox.id]?.passo ? `Continuar: ${prox.nome}` : feitas ? `Próxima trilha: ${prox.nome}` : 'Começar pela primeira trilha'))),
+  return [h('p', { class: 'mudo aj-intro' }, 'Cada trilha é curta e tem um objetivo. Ao começar, o app abre cada tela e destaca o que importa, com um balão que explica o passo. Você pode voltar, sair e continuar depois: o progresso fica só neste aparelho.'),
     ...(() => { const item = (x, k) => { const p = prog[x.id], v = pct(x, p);
       return h('li', { class: 'aj-trilha' + (p?.feita ? ' feita' : '') },
         h('div', { class: 'linha aj-trilha-cab' }, h('span', { class: 'aj-trilha-ic', 'aria-hidden': 'true' }, icone(x.icone)), h('div', { class: 'aj-trilha-nome' }, h('span', { class: 'mudo peq' }, `Trilha ${k + 1}`), h('h2', null, x.nome))),
@@ -114,7 +115,7 @@ function abaTutorial(app) {
       // As 3 primeiras trilhas ficam à vista; as outras, recolhidas.
       return [h('ol', { class: 'aj-trilhas' }, A.TRILHAS.slice(0, 3).map(item)),
         A.TRILHAS.length > 3 && verDetalhes('tutorial-trilhas', `Ver as outras ${A.TRILHAS.length - 3} trilhas`, h('ol', { class: 'aj-trilhas', start: 4 }, A.TRILHAS.slice(3).map((x, k) => item(x, k + 3))))]; })(),
-    h('p', { class: 'mudo peq' }, 'Prefere ler? O ', h('a', { href: '#glossario', onclick: e => { e.preventDefault(); app.ir('glossario', { aba: 'guias' }); } }, 'Glossário e guias'), ' tem um guia escrito de cada tela, e o ', h('a', { href: '#ajuda', onclick: e => { e.preventDefault(); app.ir('ajuda'); } }, 'Como usar'), ' reúne as dicas gerais.')];
+    h('p', { class: 'mudo peq' }, 'Prefere ler? Em ', h('a', { href: '#' + TELA, onclick: e => { e.preventDefault(); ir(app, 'glossario', { aba: 'guias' }); } }, 'Glossário'), ' há um guia escrito de cada tela, e o ', h('a', { href: '#' + TELA, onclick: e => { e.preventDefault(); ir(app, 'ajuda'); } }, 'Como usar'), ' reúne as dicas gerais.')];
 }
 function detalheTrilha(app, t, p) {
   const n = t.passos.length, visto = p?.feita ? n : p?.passo || 0;
@@ -135,15 +136,15 @@ let indice = null; const idx = () => indice ||= A.montarIndice({ verbetes: VERBE
 // Conversa só na memória e presa à sessão: trancar ou trocar de conta começa outra.
 let conversa = { dono: null, itens: [] };
 const ROTULO = { faq: 'Pergunta frequente', verbete: 'Glossário', guia: 'Guia passo a passo', trilha: 'Trilha do tutorial' };
-const NOME_TELA = { importar: 'Importar arquivos', lancamentos: 'Lançamentos', centros: 'Centros de custo', visao: 'Visão geral', plano: 'Planejamento do mês', contas: 'Contas a vencer', boleto: 'Ler boleto ou Pix', colar: 'Colar do banco', recorrentes: 'Lançamentos automáticos', anuais: 'Despesas do ano', metas: 'Reserva e metas', ferramentas: 'Ferramentas', cartoes: 'Cartões e parcelas', carteira: 'Carteira', perfil: 'Perfil do investidor', cotacoes: 'Cotações', proventos: 'Proventos', impostos: 'IR das ações', rendafixa: 'Renda fixa e CDI', patrimonio: 'Patrimônio', independencia: 'Independência financeira', imovel: 'Imóvel, carro e grandes compras', clt: 'Salário, férias, 13º e rescisão', dividir: 'Dividir despesas', conta: 'Segurança e dados', relatorio: 'Relatório', glossario: 'Glossário', tutorial: 'Ajuda e tutorial', duplicados: 'Revisar duplicados', fechamento: 'Fechamento do mês', notificacoes: 'Notificações', trava: 'Trava com digital', bancos: 'Como exportar do seu banco', carro: 'Diário do carro', viagem: 'Viagens', emprestimos: 'Quem me deve' };
-const abrirTela = (app, d) => h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir(d.tela, { ...(d.params || {}) }) }, NOME_TELA[d.tela] ? `Abrir ${NOME_TELA[d.tela]}` : 'Abrir a tela');
+const NOME_TELA = { importar: 'Importar arquivos', lancamentos: 'Lançamentos', centros: 'Centros de custo', visao: 'Visão geral', plano: 'Planejamento do mês', contas: 'Contas a vencer', boleto: 'Ler boleto ou Pix', colar: 'Colar do banco', recorrentes: 'Lançamentos automáticos', anuais: 'Despesas do ano', metas: 'Reserva e metas', ferramentas: 'Ferramentas', cartoes: 'Cartões e parcelas', carteira: 'Carteira', perfil: 'Perfil do investidor', cotacoes: 'Cotações', proventos: 'Proventos', impostos: 'IR das ações', rendafixa: 'Renda fixa e CDI', patrimonio: 'Patrimônio', independencia: 'Independência financeira', imovel: 'Imóvel, carro e grandes compras', clt: 'Salário, férias, 13º e rescisão', dividir: 'Dividir despesas', conta: 'Segurança e dados', relatorio: 'Relatório', glossario: 'Glossário', tutorial: 'Ajuda', ajuda: 'Como usar', sobre: 'Sobre a Gaveta', duplicados: 'Revisar duplicados', fechamento: 'Fechamento do mês', notificacoes: 'Notificações', trava: 'Trava com digital', bancos: 'Como exportar do seu banco', carro: 'Diário do carro', viagem: 'Viagens', emprestimos: 'Quem me deve' };
+const abrirTela = (app, d) => h('button', { type: 'button', class: 'bt pri', onclick: () => ir(app, d.tela, { ...(d.params || {}) }) }, NOME_TELA[d.tela] ? `Abrir ${NOME_TELA[d.tela]}` : 'Abrir a tela');
 /** A palavra mais longa da pergunta, para levar a busca ao glossário. */
 const chave = q => A.semAcento(q).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 3 && !['como', 'qual', 'quais', 'quanto', 'porque', 'quero', 'posso', 'preciso', 'minha', 'meus', 'minhas', 'para', 'sobre', 'fazer'].includes(w)).sort((a, b) => b.length - a.length)[0] || '';
 
 function corpoDoc(app, d) {
   if (d.tipo === 'verbete') { const v = verbete(d.id);
     return [h('p', null, h('strong', null, 'Em uma frase: '), d.texto), h('p', null, d.simples), h('p', { class: 'aj-ex' }, h('strong', null, 'Exemplo: '), d.exemplo), v?.invest && h('p', { class: 'mudo peq' }, A.AVISO),
-      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('glossario', { termo: d.id }) }, 'Ver no glossário'))]; }
+      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => ir(app, 'glossario', { termo: d.id }) }, 'Ver no glossário'))]; }
   if (d.tipo === 'guia') return [h('p', null, d.texto), h('ol', { class: 'passos-num' }, d.passos.map(x => h('li', null, x))), h('div', { class: 'linha' }, abrirTela(app, d))];
   if (d.tipo === 'trilha') { const t = A.trilha(d.id);
     return [h('p', null, d.texto), h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => guiar(app, t, 0) }, 'Começar a trilha'), h('button', { type: 'button', class: 'bt', onclick: () => app.ir(TELA, { aba: 'tutorial', trilha: t.id }) }, 'Ver os passos'))]; }
@@ -157,16 +158,16 @@ function resposta(app, it, perguntar, mostrarDoc) {
   const r = it.r;
   if (r.tipo === 'vazio') return bolhaApp(h('p', null, 'Escreva a sua dúvida com algumas palavras. Por exemplo:'), chips(A.EXEMPLOS.slice(0, 3), perguntar));
   if (r.tipo === 'recomendacao') return bolhaApp(h('p', { class: 'aj-rot' }, 'Sobre investimentos'), h('p', null, r.melhor?.texto || A.AVISO),
-    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('perfil') }, 'Abrir o Perfil do investidor'), h('button', { type: 'button', class: 'bt', onclick: () => app.ir('glossario', { aba: 'glossario' }) }, 'Abrir o glossário')));
+    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('perfil') }, 'Abrir o Perfil do investidor'), h('button', { type: 'button', class: 'bt', onclick: () => ir(app, 'glossario', { aba: 'glossario' }) }, 'Abrir o glossário')));
   if (r.tipo === 'sem-resultado') return bolhaApp(h('p', null, 'Não achei uma resposta boa para isso. Tente com outras palavras, como o nome da tela ou do assunto.'),
     r.sugestoes.length > 0 && [h('p', { class: 'mudo peq' }, 'Talvez seja uma destas:'), chips(r.sugestoes, mostrarDoc)],
-    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => app.ir('glossario', { aba: 'glossario', q: chave(it.q) }) }, 'Procurar no glossário')));
+    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => ir(app, 'glossario', { aba: 'glossario', q: chave(it.q) }) }, 'Procurar no glossário')));
   const d = r.melhor, ajudou = h('div', { class: 'aj-voto', role: 'group', 'aria-label': 'Isso ajudou?' }), retorno = h('div', { class: 'pilha j' });
   const marca = (sim, conta = true) => {
     if (conta) { it.voto = sim; vota(d, sim); } for (const b of ajudou.querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.v === 's') === sim));
     retorno.replaceChildren(...(sim ? [h('p', { class: 'mudo peq' }, 'Que bom. Obrigado por avisar; isso fica anotado só neste aparelho.')]
       : [h('p', { class: 'mudo peq' }, 'Que pena. Tente perguntar de outro jeito ou veja:'), r.outros.length > 0 && chips(r.outros, mostrarDoc),
-        h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => app.ir('glossario', { aba: 'glossario', q: chave(it.q) }) }, 'Procurar no glossário'), h('button', { type: 'button', class: 'bt txt', onclick: () => app.ir('glossario', { aba: 'guias' }) }, 'Ver os guias'))].filter(Boolean)));
+        h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => ir(app, 'glossario', { aba: 'glossario', q: chave(it.q) }) }, 'Procurar no glossário'), h('button', { type: 'button', class: 'bt txt', onclick: () => ir(app, 'glossario', { aba: 'guias' }) }, 'Ver os guias'))].filter(Boolean)));
   };
   ajudou.append(h('span', { class: 'mudo peq' }, 'Isso ajudou?'), ...[['s', 'Sim'], ['n', 'Não']].map(([v, n]) => h('button', { type: 'button', class: 'aj-chip', 'data-v': v, 'aria-pressed': it.voto == null ? 'false' : String((v === 's') === it.voto), onclick: () => marca(v === 's') }, n)));
   const bolha = bolhaApp(h('p', { class: 'aj-rot' }, ROTULO[d.tipo] + (d.tipo === 'verbete' && verbete(d.id) ? `: ${verbete(d.id).cat}` : '')), h('h3', null, d.titulo), corpoDoc(app, d),
@@ -243,15 +244,100 @@ function interruptor(app) {
     h('span', { class: 'pilha j' }, h('strong', null, 'Mostrar o botão de dúvidas'), h('span', { class: 'mudo peq' }, 'O botão redondo com "?" fica no canto de todas as telas e abre este chat sem sair de onde você está. A escolha fica só neste aparelho.')));
 }
 
+/* ---------- Como usar (os assuntos vêm da tela antiga "Como usar", em planejar.js) ---------- */
+let assuntos = null;
+/** [[nome, itens]] de "Como usar". Lê a lista exportada, se houver; senão, tira da própria tela antiga (sem mudar o texto). */
+function comoUsar(app) {
+  if (assuntos?.length) return assuntos;
+  if (Array.isArray(PL.AJUDA)) return (assuntos = PL.AJUDA);
+  try {
+    const caixa = h('div', null, [PL.PLANEJAR.ajuda[1](app, '')].flat(Infinity).filter(x => x != null && x !== false));
+    assuntos = [...caixa.querySelectorAll('.sanfona > details')].map(d => [d.querySelector('summary')?.textContent || '', [...d.querySelectorAll('li')].map(li => li.textContent)]).filter(([n]) => n);
+  } catch (e) { console.error(e); assuntos = []; }
+  return assuntos;
+}
+function modoComoUsar(app) {
+  const lista = comoUsar(app), alvo = app.params.assunto, sanfona = itens => h('div', { class: 'sanfona aj-comousar' }, itens.map(([n, xs]) => {
+    const id = A.idAssunto(n); return h('details', { id: 'cu-' + id, open: id === alvo || null }, h('summary', null, n), h('ul', null, xs.map(x => h('li', null, x)))); }));
+  if (alvo) setTimeout(() => { const el = document.getElementById('cu-' + alvo); if (el) { el.open = true; el.scrollIntoView({ block: 'start' }); el.querySelector('summary')?.focus({ preventScroll: true }); } }, 60);
+  const ab = lista.findIndex(([n]) => A.idAssunto(n) === alvo);
+  return [h('div', { class: 'linha acoes-embutidas' }, h('button', { type: 'button', class: 'bt pri', onclick: () => PL.passoAPasso(true) }, 'Ver o passo a passo')),
+    h('p', { class: 'mudo' }, 'Toque num assunto para abrir. Os primeiros ajudam a começar; os outros ficam em Ver mais assuntos.'),
+    lista.length ? sanfona(lista.slice(0, 4)) : embutir(app, PL.PLANEJAR.ajuda[1]),
+    lista.length > 4 && (() => { const v = verDetalhes('ajuda', `Ver mais ${lista.length - 4} assuntos`, sanfona(lista.slice(4))); if (ab >= 4) v.open = true; return v; })(),
+    h('p', null, 'Quer entender um método de planejamento? Abra ', h('a', { href: '#plano', onclick: () => { app.params = { escolher: true }; } }, 'Planejamento do mês'), ' e toque em Como funciona.'),
+    h('p', null, 'Não conhece uma palavra, como CDI ou rotativo? Abra o ', h('a', { href: '#' + TELA, onclick: e => { e.preventDefault(); app.ir(TELA, { modo: 'glossario' }); } }, 'Glossário'), ': cada termo explicado de forma simples, com exemplo em reais, uma trilha do básico e um passo a passo de cada ferramenta.')];
+}
+
+/* ---------- Busca única: trilhas, perguntas frequentes, glossário, guias e Como usar ---------- */
+let indiceTudo = null, buscaAtual = '';
+const idxTudo = app => { if (indiceTudo) return indiceTudo; const cu = A.assuntosComoUsar(comoUsar(app)), i = A.montarIndice({ verbetes: VERBETES, guias: GUIAS, apelidos: APELIDOS, comoUsar: cu }); if (cu.length) indiceTudo = i; return i; };
+const ROTULO_BUSCA = { ...ROTULO, comousar: 'Como usar' };
+const trecho = t => { t = String(t || ''); return t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, '') + '…' : t; };
+function corpoResultado(app, d) {
+  if (d.tipo === 'comousar') return [h('ul', { class: 'pilha j' }, d.itens.map(x => h('li', null, x))), h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => app.ir(TELA, { modo: 'comousar', assunto: d.id }) }, 'Ver em Como usar'))];
+  if (d.tipo === 'verbete') { const v = verbete(d.id);
+    return [h('p', null, h('strong', null, 'Em uma frase: '), d.texto), h('p', null, d.simples), h('p', { class: 'aj-ex' }, h('strong', null, 'Exemplo: '), d.exemplo), v?.invest && h('p', { class: 'mudo peq' }, A.AVISO),
+      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir(TELA, { modo: 'glossario', termo: d.id }) }, 'Ver no glossário'))]; }
+  return corpoDoc(app, d);
+}
+function buscaUnica(app) {
+  const campo = h('input', { type: 'search', id: 'aj-busca', value: buscaAtual, maxlength: 300, autocomplete: 'off', enterkeyhint: 'search', placeholder: 'Ex.: fatura do cartão, CDI, cópia, grupo' });
+  const conta = h('p', { class: 'mudo peq', id: 'aj-busca-conta', 'aria-live': 'polite' }), lista = h('ol', { class: 'aj-res', 'aria-labelledby': 'aj-busca-rot' }), extra = h('div', { class: 'linha' });
+  let t = 0;
+  const desenha = () => {
+    const q = campo.value.trim(); buscaAtual = campo.value;
+    if (!q) { conta.textContent = ''; lista.replaceChildren(); extra.replaceChildren(); return; }
+    const r = A.buscarTudo(q, idxTudo(app), 12);
+    conta.textContent = r.length ? `${plural(r.length, 'resultado', 'resultados')}, do mais para o menos parecido.` : 'Nada encontrado. Tente outra palavra, sem se preocupar com acentos.';
+    lista.replaceChildren(...r.map(({ d }, i) => h('li', null, h('details', { class: 'aj-res-item', open: (i === 0 && d.tipo === 'faq' && d.id === 'recomendacao') || null },
+      h('summary', null, h('span', { class: 'aj-rot' }, ROTULO_BUSCA[d.tipo] || 'Ajuda'), h('strong', null, d.titulo), d.tipo !== 'comousar' && d.tipo !== 'faq' && h('span', { class: 'mudo peq' }, trecho(d.texto))),
+      h('div', { class: 'pilha j aj-res-corpo' }, corpoResultado(app, d))))));
+    extra.replaceChildren(h('button', { type: 'button', class: 'bt txt', onclick: () => abrirDuvidas(app, { q }) }, 'Perguntar no chat'), h('button', { type: 'button', class: 'bt txt', onclick: () => { campo.value = ''; desenha(); campo.focus(); } }, 'Limpar a busca'));
+  };
+  campo.addEventListener('input', () => { clearTimeout(t); t = setTimeout(desenha, 120); });
+  const form = h('form', { class: 'aj-busca', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(t); desenha(); } },
+    h('label', { for: 'aj-busca', id: 'aj-busca-rot', class: 'aj-form-rot' }, 'Procurar na ajuda'), h('div', { class: 'aj-form-linha' }, campo, h('button', { class: 'bt pri', type: 'submit' }, 'Procurar')),
+    h('p', { class: 'mudo peq' }, 'Procura ao mesmo tempo nas trilhas, nas perguntas frequentes, no glossário, nos guias e no Como usar, aqui no aparelho.'));
+  desenha();
+  return h('section', { class: 'folha pilha aj-busca-folha' }, form, conta, lista, extra);
+}
+
 /* ---------- Tela ---------- */
-const ABAS = [['tutorial', 'Tutorial'], ['duvidas', 'Tire suas dúvidas']];
+const MODOS = [['trilhas', 'Trilhas'], ['glossario', 'Glossário'], ['comousar', 'Como usar'], ['sobre', 'Sobre']];
+const ABAS_GLOS = ['glossario', 'trilha', 'guias'];
+/** O modo pedido; rotas antigas (aba do glossário, termo, módulo) caem no Glossário; o resto, em Trilhas. */
+export function modoAjuda(p = {}) {
+  if (MODOS.some(([k]) => k === p.modo)) return p.modo;
+  return p.termo || p.modulo || ABAS_GLOS.includes(p.aba) ? 'glossario' : 'trilhas';
+}
+function modoTrilhas(app) {
+  const chat = verDetalhes('tutorial-chat', 'Tire suas dúvidas no chat', abaChat(app));
+  if (app.params.aba === 'duvidas') chat.open = true;
+  return [abaTutorial(app), chat, verDetalhes('tutorial-botao', 'Botão de dúvidas no canto da tela', h('section', { class: 'folha' }, interruptor(app)))];
+}
+function resumo(app) {
+  const prog = progresso(), feitas = A.TRILHAS.filter(x => prog[x.id]?.feita).length, prox = A.TRILHAS.find(x => !prog[x.id]?.feita);
+  const r = resumoTela({ rotulo: 'Trilhas do tutorial', valor: feitas === A.TRILHAS.length ? 'Todas concluídas' : `${feitas} de ${A.TRILHAS.length} concluídas`, tom: feitas === A.TRILHAS.length ? 'pos' : null,
+    frase: 'Procure qualquer dúvida na busca abaixo ou aprenda na própria tela com uma trilha curta.',
+    acoes: [prox && [prog[prox.id]?.passo ? `Continuar: ${prox.nome}` : feitas ? `Próxima trilha: ${prox.nome}` : 'Começar pela primeira trilha', () => guiar(app, prox, retomar(prox, prog[prox.id])), 'pri'], ['Ver o passo a passo', () => PL.passoAPasso(true)]].filter(Boolean) });
+  r.insertBefore(barra(Math.round(feitas / A.TRILHAS.length * 100), 'Trilhas concluídas'), r.querySelector('.resumo-acoes'));
+  return r;
+}
+/** Glossário dentro da Ajuda: a busca de cima vale para ele também (sem uma segunda caixa); ficam o filtro de categoria e a lista de A a Z. */
+function modoGlossario(app) {
+  if (app.params.q) { buscaAtual = String(app.params.q).slice(0, 300); app.params = { ...app.params, q: '' }; }
+  const nos = embutir(app, GLOS.glossario[1]), caixa = h('div', { class: 'pilha' }, nos);
+  caixa.querySelector('#glos-busca')?.closest('label')?.remove();
+  return [...caixa.childNodes];
+}
 function tela(app, t) {
-  const p = app.params, aba = ABAS.some(([k]) => k === p.aba) ? p.aba : 'tutorial';
-  const abas = h('div', { class: 'abas aj-abas', role: 'tablist', 'aria-label': 'Partes da ajuda' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aj-aba-' + k, 'aria-selected': String(k === aba), 'aria-controls': 'aj-painel', onclick: () => { if (k !== aba) app.ir(TELA, { aba: k }); } }, n)));
-  return [cab(t), h('div', { class: 'pilha aj' }, abas, h('div', { class: 'pilha', id: 'aj-painel', role: 'tabpanel', 'aria-labelledby': 'aj-aba-' + aba }, aba === 'duvidas' ? abaChat(app) : abaTutorial(app)), verDetalhes('tutorial-botao', 'Botão de dúvidas no canto da tela', h('section', { class: 'folha' }, interruptor(app))))];
+  const modo = modoAjuda(app.params);
+  const corpo = modo === 'glossario' ? modoGlossario(app) : modo === 'comousar' ? modoComoUsar(app) : modo === 'sobre' ? embutir(app, PL.PLANEJAR.sobre[1]) : modoTrilhas(app);
+  return [cab(t), h('div', { class: 'pilha aj', 'data-modo': modo }, resumo(app), buscaUnica(app), seletorModos(app, TELA, MODOS, modo, 'Partes da ajuda'), h('div', { class: 'pilha aj-modo' }, corpo))];
 }
 
 export const TELAS = { [TELA]: [TITULO, tela] };
-export const FERR = [[TELA, TITULO, 'Trilhas curtas que mostram cada passo na própria tela e um chat que tira dúvidas com o conteúdo do app, sem internet e sem enviar nada.']];
+export const FERR = [[TELA, TITULO, 'Uma busca só para trilhas, perguntas, glossário, guias e Como usar, com trilhas que mostram cada passo na própria tela e um chat que tira dúvidas sem internet.']];
 export function avisos() { return []; }
 export function blocoVisao() { return null; }

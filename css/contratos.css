@@ -20,3 +20,4 @@
 .ct-rodape{border-top:1px solid var(--linha);padding-top:12px}.ct-rodape p{margin:0}
 .ct-avisar{border-top:1px solid var(--linha);padding-top:8px}
 @media (max-width:640px){.ct-mensal{font-size:16px}.ct-grande{font-size:19px}.ct-topo .empurra{margin-left:0;flex-basis:100%}}
+.resumo-tela + nav.modos{margin-top:6px} /* Contratos e assinaturas: respiro entre o fixo por mês e os modos */

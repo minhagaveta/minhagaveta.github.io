@@ -136,7 +136,7 @@ function criarConta(app, x, p) {
 }
 
 /* ---------- Incluir e editar ---------- */
-function editar(app, x, mod) {
+function editar(app, x, mod, aoCriar) {
   const s = app.state, a = st(app), m = mod || A.modelo(x?.modelo);
   const base = x || { name: m?.nome || '', value: 0, months: m?.meses || [], parc: m?.parc || 1, dia: 0, cat: m?.cat && s.centers.some(c => c.id === m.cat) ? m.cat : '' };
   const sug = A.sugestao(s.tx, base.name, m, hoje());
@@ -179,7 +179,8 @@ function editar(app, x, mod) {
     if (ufSel) { const uf = f.get('uf'), fin = f.get('fin'); if (A.UFS_IPVA.includes(uf) && fin !== '' && fin != null) dados.placa = { uf, final: +fin }; else if (x) delete x.placa; }
     if (x) { Object.assign(x, dados); app.salvar(); return toast(`${n} atualizada.`); }
     if (a.list.length >= A.MAX_ITENS) throw new Error(`O limite é de ${A.MAX_ITENS} despesas.`);
-    a.list.push({ id: crypto.randomUUID(), ...dados, modelo: m?.id || '', created: hoje(), deps: [], pagos: [], contas: [] });
+    const nova = { id: crypto.randomUUID(), ...dados, modelo: m?.id || '', created: hoje(), deps: [], pagos: [], contas: [] };
+    a.list.push(nova); aoCriar?.(nova);
     app.salvar(); toast(`${n} incluída no calendário.`);
   } });
 }
@@ -291,7 +292,7 @@ function tela(app, t) {
   if (!a.list.length) return [cab(t, novo), h('div', { class: 'pilha' },
     folha(null, h('p', { class: 'frase' }, 'Monte o calendário das despesas do ano.'), intro, h('p', { class: 'mudo' }, 'Cada despesa ganha uma ', termo('caixinha', 'caixinha'), ': o dinheiro que você separa aos poucos para pagá-la quando chegar.'), modelos(app), h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => editar(app) }, 'Criar uma despesa do zero'))),
     achados(app), decimoTerceiro())];
-  const alvo = app.params.guardar; if (alvo) { app.params = {}; const x = a.list.find(x => x.id === alvo); if (x) setTimeout(() => movimento(app, x), 0); }
+  const alvo = app.params.guardar; if (alvo) { delete app.params.guardar; const x = a.list.find(x => x.id === alvo); if (x) setTimeout(() => movimento(app, x), 0); }
   const R = A.resumo(a.list, mesAtual(), a.incluiMes), ordem = [...R.itens].sort((p, q) => (p.p.proxima?.ym || '9999').localeCompare(q.p.proxima?.ym || '9999') || q.p.porMes - p.p.porMes);
   return [cab(t, novo), h('div', { class: 'pilha' },
     ...topoAnuais(app, R),
@@ -304,12 +305,33 @@ function tela(app, t) {
 }
 
 export const TELAS = { anuais: ['Despesas do ano', tela] };
+
+/* ---------- Para a tela Reserva e metas: cada despesa do ano é um tipo de meta ---------- */
+/** Guardar para uma despesa (a mesma janela do botão Guardar). Devolve false se a despesa não existe. */
+export function guardarDespesa(app, id) { const x = st(app)?.list.find(x => x.id === id); if (!x) return false; movimento(app, x); return true; }
+/** As despesas como itens da lista única de metas: nome, situação curta, data do próximo vencimento e o cartão de sempre como detalhe. */
+export function itensDespesas(app) {
+  const a = st(app); if (!a?.list.length) return [];
+  return A.resumo(a.list, mesAtual(), a.incluiMes).itens.map(({ x, p }) => { const o = p.proxima;
+    return { chave: 'anual-' + x.id, tipo: 'anual', nome: x.name, chip: 'Despesa do ano', feito: !o, pct: o ? p.pct : null,
+      data: o ? A.dataVenc(x, o.ym) : '', linha: o ? `Guardado ${brl(p.tem)} de ${brl(p.alvo)} · vence em ${mesTxt(o.ym)}${p.agora > 0 ? `; faltam ${brl(p.agora)} este mês` : p.porMes > 0 ? `; guarde ${brl(p.porMes)} por mês` : ''}.` : 'Sem vencimento em aberto.',
+      acao: o && ['Guardar', () => movimento(app, x)], detalhe: () => h('ul', { class: 'anuais-lista' }, cartao(app, x, p)) }; });
+}
+/** "Nova meta > Despesa do ano": os modelos (IPVA, IPTU, matrícula...) ou uma despesa do zero. aoCriar(despesa) roda antes de salvar. */
+export function escolherDespesa(app, aoCriar) {
+  const usados = new Set(st(app).list.map(x => x.modelo).filter(Boolean)), livres = A.MODELOS.filter(m => !usados.has(m.id));
+  const vai = (e, m) => { e.target.closest('dialog')?.close(); setTimeout(() => editar(app, null, m, aoCriar), 0); };
+  return janela('Nova despesa do ano', h('div', { class: 'pilha' },
+    h('p', { class: 'mudo' }, 'São as contas que não vêm todo mês, mas chegam todo ano. Toque num modelo e confira o valor e o mês, ou crie uma do zero.'),
+    livres.length > 0 && h('div', { class: 'anuais-modelos' }, livres.map(m => h('button', { type: 'button', class: 'bt', onclick: e => vai(e, m) }, m.nome)))),
+  { ok: 'Criar do zero', onOk: () => { setTimeout(() => editar(app, null, null, aoCriar), 0); } });
+}
 export const FERR = [['anuais', 'Despesas do ano', 'Calendário de IPVA, IPTU, matrícula e outras contas que vêm uma vez por ano, com quanto guardar por mês para cada uma.']];
 
 /** Aviso 30 dias antes de uma despesa do ano que o guardado não cobre. No máximo dois; mais que isso vira um só. */
 export function avisos(app) {
   const a = st(app); if (!a?.list.length) return [];
-  const al = A.alertas(a.list, hoje(), a.incluiMes), ir = () => app.ir('anuais');
+  const al = A.alertas(a.list, hoje(), a.incluiMes), ir = () => app.ir('metas', { modo: 'anuais' });
   if (!al.length) return [];
   if (al.length > 2) return [[`${plural(al.length, 'despesa do ano vence', 'despesas do ano vencem')} nos próximos 30 dias sem o valor todo guardado. Faltam ${brl(al.reduce((s, x) => s + Math.max(0, x.p.proxima.acumulado - x.p.tem), 0))}.`, 'Ver despesas do ano', ir]];
   return al.map(({ x, p, data }) => { const o = p.proxima, quando = x.dia ? `em ${dia(data)}` : `em ${mesTxt(o.ym)}`;
@@ -323,5 +345,5 @@ export function blocoVisao(app) {
   return h('section', { class: 'folha pilha' }, h('h2', null, 'Despesas do ano'),
     h('p', null, h('strong', null, R.porMes ? `Guarde ${brl0(R.porMes)} por mês` : 'Os próximos vencimentos estão cobertos'), R.porMes ? ' para as despesas que não vêm todo mês.' : '.'),
     px && h('p', { class: 'mudo' }, `Próxima: ${px.x.name}, ${brl(px.p.proxima.value)} em ${mesTxt(px.p.proxima.ym)}. Guardado: ${brl(px.p.tem)}.`),
-    h('div', null, h('button', { class: 'bt', onclick: () => app.ir('anuais') }, 'Abrir despesas do ano')));
+    h('div', null, h('button', { class: 'bt', onclick: () => app.ir('metas', { modo: 'anuais' }) }, 'Abrir despesas do ano')));
 }

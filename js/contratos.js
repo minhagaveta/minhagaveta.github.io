@@ -1,4 +1,6 @@
-// Tela "Aluguel e plano de saúde": contratos que sobem uma vez por ano.
+// Tela "Contratos e assinaturas": o que sai todo mês de forma fixa. Modos: Aluguel | Plano de saúde | Assinaturas | Banco e cartão.
+// O resumo no topo soma o fixo por mês (aluguel pago, plano e assinaturas e contas que se repetem) e mostra os próximos reajustes.
+// Assinaturas e Banco e cartão são as partes de js/cobrancas.js (Conferir cobranças), desenhadas aqui direto.
 // Aba Aluguel: reajuste pelo índice do contrato (IGP-M e IPCA buscados no Banco Central; IVAR digitado), multa de saída, garantia e base do carnê-leão.
 // Aba Plano de saúde: boleto novo comparado com o teto da ANS, retroativo, faixa de idade e prazos de reembolso.
 // "Aplicar reajuste" troca o valor do lançamento automático ligado dali em diante (a regra antiga termina na véspera). Tudo é estimativa; confira no contrato.
@@ -11,9 +13,13 @@ import { sugestao, modelo } from './anuais-calc.js';
 import * as C from './contratos-calc.js';
 import * as AL from './aluguel-calc.js';
 import * as SA from './saude-calc.js';
+import { abaAssinaturas, abaBanco } from './cobrancas.js';
+import * as CB from './cobrancas-calc.js';
+import { seletorModos } from './fusao.js';
+import { aparece } from './funcoes-calc.js';
 
 const TELA = 'contratos';
-const ABAS = [['aluguel', 'Aluguel'], ['plano', 'Plano de saúde']];
+const MODOS = [['aluguel', 'Aluguel'], ['plano', 'Plano de saúde'], ['assinaturas', 'Assinaturas'], ['banco', 'Banco e cartão']];
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
 const reais = c => c ? (Math.abs(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
@@ -556,22 +562,63 @@ function topoPlano(sa, hj) {
     frase: `Mensalidade de hoje: ${brl(p.valor)}.${pend ? ' Quando vier o boleto novo, confira abaixo.' : ''}` });
 }
 
-/* ---------- Tela ---------- */
-function tela(app, t) {
-  const p = app.params || {}, aba = ABAS.some(([k]) => k === p.aba) ? p.aba : (!E(app).aluguel.length && E(app).saude.plano ? 'plano' : 'aluguel'), e = E(app);
-  const nav = h('div', { class: 'abas ct-abas', role: 'tablist', 'aria-label': 'Partes desta tela' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'ct-aba-' + k, 'aria-selected': String(k === aba), 'aria-controls': 'ct-painel', onclick: () => { if (k !== aba) app.ir(TELA, { aba: k }); } }, n)));
-  const avisar = h('label', { class: 'ct-caixa ct-avisar' }, h('input', { type: 'checkbox', id: 'ct-avisar', checked: e.prefs.avisar, onchange: ev => { e.prefs.avisar = ev.target.checked; guarda(app); toast(ev.target.checked ? 'Pronto: a Gaveta avisa no celular, conforme os avisos que você ligou.' : 'Pronto: sem avisos no celular desta tela.'); } }),
-    h('span', null, 'Avisar no celular: reajuste e fim do contrato de aluguel, aniversário do plano, faixa de idade e prazo do reembolso'));
-  return [cab(t), nav, h('div', { class: 'pilha ct', role: 'tabpanel', id: 'ct-painel', 'aria-labelledby': 'ct-aba-' + aba }, aba === 'plano' ? abaPlano(app) : abaAluguel(app), avisar)];
+/* ---------- Resumo do topo: o fixo por mês ---------- */
+const simples = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const PAL_ALUGUEL = ['aluguel', 'locacao', 'imobiliaria'];
+const PAL_PLANO = ['plano de saude', 'unimed', 'amil', 'hapvida', 'sulamerica', 'bradesco saude', 'notredame', 'golden cross', 'prevent senior'];
+/** Aluguel pago + plano + assinaturas e contas que se repetem (sem contar de novo o aluguel e o plano já cadastrados). Em centavos por mês. */
+export function fixoMensal(app) {
+  const e = E(app), pagos = e.aluguel.filter(c => c.papel === 'pago'), plano = e.saude.plano?.valor || 0;
+  let K = null; try { K = CB.cacador(app.state, CB.hojeLocal()); } catch { K = null; }
+  const repete = i => (pagos.length && PAL_ALUGUEL.some(p => simples(i.nome).includes(p))) || (plano && PAL_PLANO.some(p => simples(i.nome).includes(p)));
+  const fixas = (K?.itens || []).filter(i => i.tipo !== 'outro' && (!i.pedido || i.cobrouDepois) && !repete(i));
+  const aluguel = pagos.reduce((a, c) => a + c.valor, 0), assin = Math.round(fixas.reduce((a, i) => a + i.porAno, 0) / 12);
+  return { aluguel, plano, assin, nAssin: fixas.length, recebe: e.aluguel.filter(c => c.papel === 'recebo').reduce((a, c) => a + c.valor, 0), total: aluguel + plano + assin };
+}
+/** Os próximos reajustes: aluguel (o mais perto primeiro) e plano. [{ quando, texto, pendente }] */
+function proximosReajustes(app, hj) {
+  const e = E(app), out = [];
+  for (const c of e.aluguel) { const S = AL.situacao(c, hj); if (S.alvo) out.push({ quando: S.alvo, pendente: !!S.pendente, texto: S.pendente ? `aluguel (${AL.nomeDe(c)}) para conferir, desde ${dia(S.alvo)}` : `aluguel (${AL.nomeDe(c)}) em ${dia(S.alvo)}` }); }
+  const p = e.saude.plano;
+  if (p) { const ym = hj.slice(0, 7), pend = SA.pendente(p, ym), prox = SA.proximoAniv(p, ym), alvo = pend || prox; if (alvo) out.push({ quando: alvo + (alvo.length === 7 ? '-01' : ''), pendente: !!pend, texto: pend ? `plano de saúde para conferir (${mesTxt(pend)})` : `plano de saúde em ${mesTxt(prox)}` }); }
+  return out.sort((a, b) => b.pendente - a.pendente || a.quando.localeCompare(b.quando)).slice(0, 3);
+}
+function resumoFixo(app, hj) {
+  const f = fixoMensal(app), rj = proximosReajustes(app, hj);
+  const partes = [f.aluguel && `aluguel ${brl(f.aluguel)}`, f.plano && `plano de saúde ${brl(f.plano)}`, f.nAssin && `${plural(f.nAssin, 'assinatura ou conta que se repete', 'assinaturas e contas que se repetem')} ${brl(f.assin)}`].filter(Boolean);
+  const frase = [partes.length ? `${partes.join(' + ')}.` : 'Cadastre o aluguel ou o plano de saúde, ou importe o extrato para achar as assinaturas.',
+    f.recebe ? `Você recebe ${brl(f.recebe)} de aluguel por mês.` : '',
+    rj.length ? `Próximos reajustes: ${rj.map(x => x.texto).join('; ')}.` : ''].filter(Boolean).join(' ');
+  return resumoTela({ rotulo: 'Fixo por mês', valor: brl(f.total), tom: rj.some(x => x.pendente) ? 'acc' : null, frase });
 }
 
-export const TELAS = { [TELA]: ['Aluguel e plano de saúde', tela] };
-export const FERR = [[TELA, 'Aluguel e plano de saúde', 'Reajuste do aluguel pelo IGP-M, IPCA ou IVAR e do plano de saúde pelo teto da ANS, com retroativo, faixa de idade, reembolsos e o lançamento automático atualizado.']];
+/* ---------- Tela ---------- */
+/** Modos que aparecem: Aluguel e Plano seguem as funções escolhidas no perfil; o modo pedido sempre aparece. */
+function modosDe(app, pedido) {
+  const s = app.state;
+  return MODOS.filter(([k]) => k === pedido || (k === 'aluguel' ? aparece(s, 'aluguel') : k === 'plano' ? aparece(s, 'plano') : true));
+}
+function tela(app, t) {
+  const p = app.params || {}, e = E(app), hj = hoje();
+  app.state.cobrancas ||= CB.cobVazio();
+  const pedido = MODOS.some(([k]) => k === p.modo) ? p.modo : MODOS.some(([k]) => k === p.aba) ? p.aba : '', modos = modosDe(app, pedido);
+  const padrao = e.aluguel.length ? 'aluguel' : e.saude.plano ? 'plano' : modos[0][0];
+  const modo = pedido || (modos.some(([k]) => k === padrao) ? padrao : modos[0][0]);
+  const contrato = modo === 'aluguel' || modo === 'plano';
+  const avisar = contrato && h('label', { class: 'ct-caixa ct-avisar' }, h('input', { type: 'checkbox', id: 'ct-avisar', checked: e.prefs.avisar, onchange: ev => { e.prefs.avisar = ev.target.checked; guarda(app); toast(ev.target.checked ? 'Pronto: a Gaveta avisa no celular, conforme os avisos que você ligou.' : 'Pronto: sem avisos no celular desta tela.'); } }),
+    h('span', null, 'Avisar no celular: reajuste e fim do contrato de aluguel, aniversário do plano, faixa de idade e prazo do reembolso'));
+  const corpo = contrato ? h('div', { class: 'pilha ct', id: 'ct-painel', 'data-modo': modo }, modo === 'plano' ? abaPlano(app) : abaAluguel(app), avisar)
+    : h('div', { class: 'pilha cob', id: 'cob-painel', 'data-modo': modo }, (modo === 'banco' ? abaBanco : abaAssinaturas)(app));
+  return [cab(t), resumoFixo(app, hj), seletorModos(app, TELA, modos, modo, 'Partes desta tela'), corpo];
+}
+
+export const TELAS = { [TELA]: ['Contratos e assinaturas', tela] };
+export const FERR = [[TELA, 'Contratos e assinaturas', 'O que sai fixo todo mês: aluguel e plano de saúde com reajuste, retroativo e reembolsos, as assinaturas e as tarifas e juros do banco.']];
 
 /** Visão geral: reajuste do aluguel que chegou, mês do aniversário do plano e reembolso que passou do prazo. */
 export function avisos(app) {
   const c = app.state.contratos; if (!c || app.session?.active) return [];
-  const hj = hoje(), out = [], ir = aba => () => app.ir(TELA, { aba });
+  const hj = hoje(), out = [], ir = modo => () => app.ir(TELA, { modo });
   for (const x of c.aluguel || []) { const s = AL.situacao(x, hj); if (s.pendente) { out.push([`Chegou o reajuste do aluguel (${AL.nomeDe(x)}): confira o percentual e aplique.`, 'Ver o reajuste', ir('aluguel'), 60]); break; } }
   const sa = c.saude;
   if (sa?.plano && SA.pendente(sa.plano, hj.slice(0, 7)) === hj.slice(0, 7)) out.push(['Mês do aniversário do plano de saúde: confira o boleto novo.', 'Conferir', ir('plano'), 65]);

@@ -219,6 +219,12 @@ function impostos(app, t) {
     ondeAchar, regras(), novidades()))]);
 }
 const ligar = x => x.flat(Infinity).filter(Boolean);
+/** DARFs ainda não pagos, de todos os anos (para o resumo de "Imposto de renda"). { lista: [{ ym, darf, venc }], total } */
+export function darfPendentes(s) {
+  if (!s?.trades?.length) return { lista: [], total: 0 };
+  const lista = I.apura(dados(s)).meses.filter(m => m.darf && !m.pago).map(m => ({ ym: m.ym, darf: m.darf, venc: m.venc }));
+  return { lista, total: lista.reduce((a, m) => a + m.darf, 0) };
+}
 function regras() {
   return h('details', { class: 'folha' }, h('summary', null, h('strong', null, 'As regras, em linguagem simples')), h('ul', { class: 'pilha j ir-regras', style: { marginTop: '10px' } },
     h('li', null, termo('preco-medio', 'Preço médio'), ': a soma de tudo que você pagou pelas ações (com corretagem e emolumentos) dividida pela quantidade. Vender não muda o preço médio do que fica.'),

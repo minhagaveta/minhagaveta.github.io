@@ -565,11 +565,15 @@ export const GUIAS = [
   ['imovel', 'Imóvel, carro e grandes compras', 'Cinco calculadoras: SAC ou Price, alugar ou comprar, consórcio, carro ou aplicativo e horas de trabalho.', 'Para comparar caminhos de uma compra grande com os seus números antes de assinar.', ['Abra Imóvel, carro e grandes compras e escolha a aba.', 'Em SAC ou Price, coloque os números da proposta do banco e veja quanto economiza com um pagamento extra.', 'Em Alugar ou comprar e em Consórcio, ajuste as premissas e veja como o resultado muda.', 'Em Carro ou aplicativo e Horas de trabalho, veja o custo por mês e quanto do seu tempo uma compra pede.'], ['sac', 'price', 'consorcio', 'custo-oportunidade']],
   ['clt', 'Salário, férias, 13º e rescisão', 'Calculadoras para quem tem carteira assinada: salário líquido, férias, 13º salário e rescisão.', 'Para saber quanto cai na conta e conferir o holerite, explicado linha por linha.', ['Abra Salário, férias, 13º e rescisão e digite o salário bruto da carteira.', 'Em Salário líquido, informe dependentes e outros descontos. Se quiser, use o resultado como renda do plano do mês.', 'Em Férias e em 13º salário, veja cada parcela com os descontos e quando o dinheiro deve cair.', 'Em Rescisão, escolha o tipo de saída e o aviso prévio. Convenção coletiva e casos especiais podem mudar os valores.'], ['inss', 'irrf-salario', '13-salario', 'aviso-previo', 'fgts']],
   ['cotacoes', 'Cotações', 'O preço e a variação do dia dos seus ativos, as principais moedas e criptomoedas, e um gráfico de 3 meses de cada ativo.', 'Para acompanhar a carteira sem abrir outro app. Os preços têm pelo menos 15 minutos de atraso.', ['Abra Cotações. Sem token, dá para testar com PETR4, MGLU3, VALE3 e ITUB4.', 'Crie uma conta grátis na brapi, copie o token e cole aqui. Ele fica no seu cofre cifrado e só vai para a brapi.', 'Os ativos com código da Carteira aparecem sozinhos; dá para acompanhar outros e informar a quantidade.', 'Toque num ativo para ver o gráfico e quanto o preço balança. O plano grátis dá cerca de 1.000 consultas por mês.'], ['ticker', 'volatilidade', 'ibovespa']],
-  ['tutorial', 'Ajuda e tutorial', 'Trilhas curtas que mostram cada passo na própria tela e um chat de dúvidas que responde com o conteúdo do app.', 'Para aprender a usar a Gaveta no seu ritmo e tirar dúvidas na hora, sem que nada saia do aparelho.', ['Abra Ajuda e tutorial e escolha uma trilha, como Começar do zero.', 'Toque em Começar: o app abre cada tela e destaca o que importa, com um balão. Use Próximo, Voltar ou Sair.', 'Na aba Tire suas dúvidas, pergunte do seu jeito, como "como importo a fatura?", ou toque num exemplo.', 'Cada resposta traz um botão para abrir a tela certa. O progresso das trilhas fica só neste aparelho.'], []],
+  ['tutorial', 'Ajuda', 'Trilhas curtas que mostram cada passo na própria tela e um chat de dúvidas que responde com o conteúdo do app.', 'Para aprender a usar a Gaveta no seu ritmo e tirar dúvidas na hora, sem que nada saia do aparelho.', ['Abra a Ajuda e escolha uma trilha, como Começar do zero.', 'Toque em Começar: o app abre cada tela e destaca o que importa, com um balão. Use Próximo, Voltar ou Sair.', 'Na busca do topo, escreva do seu jeito, como "fatura do cartão": ela procura em trilhas, perguntas, glossário, guias e Como usar. O chat, em Trilhas, responde perguntas como "como importo a fatura?".', 'Cada resposta traz um botão para abrir a tela certa. O progresso das trilhas fica só neste aparelho.'], []],
 ].map(([tela, nome, oque, praque, passos, termos, params]) => ({ tela, nome, oque, praque, passos, termos, params: params || {} }));
 
 /* ---------- Interface ---------- */
 const abrirApp = (t, p) => import('./app.js').then(m => m.app.ir(t, p)); // só no clique: evita o laço de importação
+/** O glossário também abre dentro da Ajuda (tela tutorial, modo Glossário): a navegação interna fica onde a pessoa está. */
+const naAjuda = () => typeof location !== 'undefined' && location.hash.slice(1).split('?')[0] === 'tutorial';
+const base = () => naAjuda() ? { modo: 'glossario' } : {};
+const vaiGlos = (app, p = {}) => app.ir(naAjuda() ? 'tutorial' : 'glossario', { ...base(), ...p });
 const fonteLink = v => h('a', { href: v.link, target: '_blank', rel: 'noopener noreferrer' }, `Saiba mais: ${v.fonte}`);
 const rodape = () => h('p', { class: 'glos-rodape mudo peq' }, AVISO);
 
@@ -578,7 +582,7 @@ function balao(v) {
   const d = h('dialog', { class: 'glos-balao', 'aria-labelledby': 'glos-balao-t' },
     h('span', { class: 'mudo peq' }, v.cat), h('h2', { id: 'glos-balao-t' }, v.nome),
     h('p', null, h('strong', null, 'Em uma frase: '), v.frase), v.invest && rodape(),
-    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => { d.close(); abrirApp('glossario', { termo: v.id }); } }, 'Ver no glossário'), h('button', { type: 'button', class: 'bt txt', onclick: () => d.close() }, 'Fechar')));
+    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => { d.close(); abrirApp('tutorial', { modo: 'glossario', termo: v.id }); } }, 'Ver no glossário'), h('button', { type: 'button', class: 'bt txt', onclick: () => d.close() }, 'Fechar')));
   d.addEventListener('click', e => { if (e.target === d) d.close(); });
   d.addEventListener('close', () => d.remove());
   document.body.append(d); d.showModal();
@@ -615,8 +619,8 @@ function abaGlossario(app) {
       : [h('div', { class: 'vazio' }, h('p', null, 'Nenhum termo encontrado. Tente outra palavra, sem se preocupar com acentos.'), h('button', { type: 'button', class: 'bt', onclick: () => { campoBusca.value = ''; filtro.value = ''; desenha(); } }, 'Limpar a busca'))]));
   };
   // guarda a busca nos params, para o voltar e o redesenho manterem o que foi digitado
-  campoBusca.addEventListener('input', () => { app.params = { aba: 'glossario', q: campoBusca.value, cat: filtro.value }; desenha(); });
-  filtro.addEventListener('change', () => { app.params = { aba: 'glossario', q: campoBusca.value, cat: filtro.value }; desenha(); });
+  campoBusca.addEventListener('input', () => { app.params = { ...base(), aba: 'glossario', q: campoBusca.value, cat: filtro.value }; desenha(); });
+  filtro.addEventListener('change', () => { app.params = { ...base(), aba: 'glossario', q: campoBusca.value, cat: filtro.value }; desenha(); });
   desenha();
   if (alvo) setTimeout(() => { const el = document.getElementById('v-' + alvo.id); if (el) { el.open = true; el.scrollIntoView({ block: 'start' }); el.querySelector('summary')?.focus({ preventScroll: true }); } }, 60);
   return [h('section', { class: 'folha pilha' }, h('p', { class: 'mudo' }, 'Cada termo tem três partes: uma frase curta, uma explicação simples e um exemplo com números. Toque num termo para abrir.'),
@@ -632,18 +636,18 @@ function abaTrilha(app) {
   return [h('section', { class: 'folha pilha' }, h('p', { class: 'frase' }, feitos === TRILHA.length ? 'Você terminou a trilha do básico.' : feitos ? `Você concluiu ${feitos} de ${TRILHA.length} módulos.` : 'Comece pelo primeiro módulo e siga na ordem.'),
     h('p', { class: 'mudo' }, 'São seis módulos curtos. Cada um explica alguns termos, um de cada vez, e termina com três perguntas que corrigem na hora. Não há nota: o objetivo é aprender. O progresso fica guardado só neste aparelho.'),
     h('div', { class: 'medidor grande' }, h('i', { style: { width: feitos / TRILHA.length * 100 + '%' } })),
-    proximo && h('div', null, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('glossario', { aba: 'trilha', modulo: proximo.id }) }, feitos ? `Continuar: ${proximo.nome}` : 'Começar a trilha'))),
+    proximo && h('div', null, h('button', { type: 'button', class: 'bt pri', onclick: () => vaiGlos(app, { aba: 'trilha', modulo: proximo.id }) }, feitos ? `Continuar: ${proximo.nome}` : 'Começar a trilha'))),
     verDetalhes('glossario-trilha', `Ver os ${TRILHA.length} módulos`, h('ol', { class: 'glos-modulos' }, TRILHA.map((m, i) => { const p = prog[m.id], feito = moduloFeito(prog, m.id);
       return h('li', { class: 'folha linha' + (feito ? ' feito' : '') }, h('span', { class: 'glos-num', 'aria-hidden': 'true' }, i + 1),
         h('div', { style: { flex: '1 1 200px' } }, h('h3', null, m.nome), h('p', { class: 'mudo peq' }, m.resumo), h('p', { class: 'peq' }, feito ? 'Concluído.' : p?.lido ? `${p.lido} de ${m.termos.length} termos lidos.` : `${m.termos.length} termos e 3 perguntas.`)),
-        h('button', { type: 'button', class: 'bt' + (feito ? '' : ' pri'), onclick: () => app.ir('glossario', { aba: 'trilha', modulo: m.id }) }, feito ? 'Rever' : p?.lido ? 'Continuar' : 'Abrir')); })))];
+        h('button', { type: 'button', class: 'bt' + (feito ? '' : ' pri'), onclick: () => vaiGlos(app, { aba: 'trilha', modulo: m.id }) }, feito ? 'Rever' : p?.lido ? 'Continuar' : 'Abrir')); })))];
 }
 
 function moduloTrilha(app, m, prog) {
   const n = m.termos.length, area = h('div', { class: 'pilha' }), i0 = prog[m.id]?.quiz ? 0 : Math.min(prog[m.id]?.lido || 0, n);
   let passo = app.params.passo != null ? Math.max(0, Math.min(n, +app.params.passo || 0)) : i0;
   const salva = () => { const p = lerTrilha(), atual = p[m.id] || { lido: 0, quiz: false }; p[m.id] = { ...atual, lido: Math.max(atual.lido, Math.min(n, passo)) }; gravaTrilha(p); };
-  const vai = k => { passo = k; app.params = { aba: 'trilha', modulo: m.id, passo }; salva(); desenha(); area.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const vai = k => { passo = k; app.params = { ...base(), aba: 'trilha', modulo: m.id, passo }; salva(); desenha(); area.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   const desenha = () => {
     const barra = h('div', { class: 'glos-passos', 'aria-hidden': 'true' }, [...m.termos, 'quiz'].map((_, k) => h('i', { class: k < passo ? 'on' : k === passo ? 'agora' : null })));
     if (passo < n) {
@@ -653,7 +657,7 @@ function moduloTrilha(app, m, prog) {
     } else area.replaceChildren(barra, quiz(app, m, () => vai(n - 1)));
   };
   desenha();
-  return [h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt', onclick: () => app.ir('glossario', { aba: 'trilha' }) }, 'Todos os módulos'), h('h2', { class: 'glos-mod-tit' }, m.nome)), area];
+  return [h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt', onclick: () => vaiGlos(app, { aba: 'trilha' }) }, 'Todos os módulos'), h('h2', { class: 'glos-mod-tit' }, m.nome)), area];
 }
 
 /** Três perguntas que corrigem na hora e explicam o porquê. Sem nota. */
@@ -673,8 +677,8 @@ function quiz(app, m, voltar) {
   const terminou = () => {
     const p = lerTrilha(); p[m.id] = { lido: m.termos.length, quiz: true }; gravaTrilha(p);
     const idx = TRILHA.indexOf(m), prox = TRILHA[idx + 1];
-    fim.replaceChildren(h('p', { class: 'frase' }, `Módulo ${m.nome} concluído.`), h('div', { class: 'linha' }, prox ? h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('glossario', { aba: 'trilha', modulo: prox.id }) }, `Próximo módulo: ${prox.nome}`) : h('p', null, 'Você terminou a trilha do básico. Os guias passo a passo mostram como usar cada tela do app.'),
-      h('button', { type: 'button', class: 'bt', onclick: () => app.ir('glossario', { aba: 'trilha' }) }, 'Todos os módulos'), !prox && h('button', { type: 'button', class: 'bt', onclick: () => app.ir('glossario', { aba: 'guias' }) }, 'Ver os guias')));
+    fim.replaceChildren(h('p', { class: 'frase' }, `Módulo ${m.nome} concluído.`), h('div', { class: 'linha' }, prox ? h('button', { type: 'button', class: 'bt pri', onclick: () => vaiGlos(app, { aba: 'trilha', modulo: prox.id }) }, `Próximo módulo: ${prox.nome}`) : h('p', null, 'Você terminou a trilha do básico. Os guias passo a passo mostram como usar cada tela do app.'),
+      h('button', { type: 'button', class: 'bt', onclick: () => vaiGlos(app, { aba: 'trilha' }) }, 'Todos os módulos'), !prox && h('button', { type: 'button', class: 'bt', onclick: () => vaiGlos(app, { aba: 'guias' }) }, 'Ver os guias')));
   };
   const educa = m.termos.some(id => verbete(id)?.invest);
   return h('section', { class: 'folha pilha' }, h('h2', null, 'Três perguntas'), h('p', { class: 'mudo' }, 'Escolha uma resposta. A correção aparece na hora, com a explicação.'), perguntas, fim,
@@ -683,7 +687,7 @@ function quiz(app, m, voltar) {
 
 function abaGuias(app) {
   return [h('h2', null, 'Guias passo a passo'), h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Um guia curto para cada ferramenta da Gaveta: o que é, para que serve e o passo a passo. Toque num guia para abrir.'),
-    h('p', { class: 'nota linha' }, h('span', { style: { flex: '1 1 240px' } }, 'Prefere ver na própria tela? As trilhas de Ajuda e tutorial destacam cada passo, e o chat responde dúvidas.'), h('button', { type: 'button', class: 'bt', onclick: () => app.ir('tutorial') }, 'Abrir Ajuda e tutorial')),
+    h('p', { class: 'nota linha' }, h('span', { style: { flex: '1 1 240px' } }, 'Prefere ver na própria tela? As trilhas da Ajuda destacam cada passo, e o chat responde dúvidas.'), h('button', { type: 'button', class: 'bt', onclick: () => app.ir('tutorial', { modo: 'trilhas' }) }, 'Abrir as trilhas')),
     h('div', { class: 'sanfona' }, GUIAS.map(g => h('details', null, h('summary', null, g.nome),
       h('div', { class: 'pilha j glos-verbete' }, h('p', null, h('strong', null, 'O que é: '), g.oque), h('p', null, h('strong', null, 'Para que serve: '), g.praque),
         h('ol', { class: 'passos-num' }, g.passos.map(p => h('li', null, p))),
@@ -695,7 +699,7 @@ function abaGuias(app) {
 const ABAS = [['glossario', 'Glossário'], ['trilha', 'Trilha do básico'], ['guias', 'Guias']];
 function tela(app, t) {
   const p = app.params, aba = p.termo ? 'glossario' : ABAS.some(([k]) => k === p.aba) ? p.aba : 'glossario';
-  const abas = h('div', { class: 'abas glos-abas', role: 'tablist', 'aria-label': 'Partes do glossário' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aba-' + k, 'aria-selected': String(k === aba), onclick: () => { if (k !== aba) app.ir('glossario', { aba: k }); } }, n)));
+  const abas = h('div', { class: 'abas glos-abas', role: 'tablist', 'aria-label': 'Partes do glossário' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aba-' + k, 'aria-selected': String(k === aba), onclick: () => { if (k !== aba) vaiGlos(app, { aba: k }); } }, n)));
   const conteudo = aba === 'trilha' ? abaTrilha(app) : aba === 'guias' ? abaGuias(app) : abaGlossario(app);
   return [h('div', { class: 'cab' }, h('h1', null, h('span', { class: 'glos-ic', 'aria-hidden': 'true' }, icone('glossario')), t)), h('div', { class: 'pilha glos' }, abas, h('div', { class: 'pilha', role: 'tabpanel', 'aria-labelledby': 'aba-' + aba }, conteudo))];
 }

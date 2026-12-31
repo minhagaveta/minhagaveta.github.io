@@ -6,7 +6,9 @@ import { CLASSES } from './state.js';
 import { termo } from './glossario.js';
 import { avisoInvestimento } from './legal.js';
 import * as M from './metas-calc.js';
-import { diferencaGuardados } from './anuais.js';
+import { diferencaGuardados, itensDespesas, guardarDespesa, escolherDespesa, TELAS as ANUAIS } from './anuais.js';
+import { itensDesafio, escolherDesafio, telaSemanas, TELAS as DESAFIOS } from './desafios.js';
+import { seletorModos, modoAtual, embutir } from './fusao.js';
 import * as P from './projetos-calc.js';
 import { lerDecimal } from './viagem-calc.js';
 
@@ -145,7 +147,8 @@ function explicacoes(app, R, temPerfil) {
 const faixaTxt = f => !f ? '' : f[1] == null ? `a partir de ${brl(f[0])}` : !f[0] && !f[1] ? 'sem referência' : f[0] === f[1] ? `cerca de ${brl(f[0])}` : `de ${brl(f[0])} a ${brl(f[1])}`;
 const refTxt = iso => iso ? `Referência de ${mesNome(iso.slice(0, 7)).toLowerCase()}, ajuste ao seu caso.` : '';
 const filhos = (...k) => k.flat(Infinity).filter(x => x != null && x !== false);
-const abertos = new Set(); // listas de itens abertas nesta visita (continuam abertas depois de salvar)
+const itensAbertos = new Set(); // listas de itens dos projetos abertas nesta visita (continuam abertas depois de salvar)
+const abertos = new Map(); // itens da lista única de metas abertos ou fechados nesta visita (chave -> true/false)
 const MOEDAS_PJ = [['USD', 'Dólar americano'], ['EUR', 'Euro'], ['GBP', 'Libra esterlina'], ['CAD', 'Dólar canadense'], ['AUD', 'Dólar australiano'], ['NZD', 'Dólar neozelandês']];
 /** Recalcula o alvo pela soma dos itens únicos, a menos que a pessoa tenha digitado outro. */
 const recalc = m => { if (!m.alvoManual) m.target = M.alvoItens(m.itens); m.upd = hoje(); };
@@ -210,7 +213,7 @@ function usarModelo(app, inicial = '') {
       if (g.list.length >= M.MAX_METAS) throw new Error(`O limite é de ${M.MAX_METAS} metas.`);
       const o = lerForm(); if (!o.due) throw new Error('Informe a data.'); if (o.due <= hoje()) throw new Error('Escolha uma data futura.');
       const nova = P.monta({ modelo: sel, ...o, nome: f.get('n'), hoje: hoje() });
-      g.list.push(nova); app.salvar(); toast(`Meta ${nova.name} criada com ${plural(nova.itens.length, 'item', 'itens')}.`);
+      g.list.push(nova); abertos.set('meta-' + nova.id, true); app.salvar(); toast(`Meta ${nova.name} criada com ${plural(nova.itens.length, 'item', 'itens')}.`);
     } });
 }
 /** Despesas recentes para ligar a um item (opcional), as de valor mais parecido primeiro. */
@@ -268,7 +271,7 @@ function blocoProjeto(app, m, st) {
       m.modelo === 'juntos' && h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, 'Parte de cada um nas contas do mês: deixe em branco para meio a meio, ou digite a renda de cada um para dividir na proporção.'), h('div', { class: 'grade' }, campo('Renda da pessoa 1', rendas[0]), campo('Renda da pessoa 2', rendas[1])), partesOut),
       h('div', null, h('button', { class: 'bt', onclick: () => { app.ir('plano'); toast(`Some ${brl(c.porMes)} aos gastos do mês no plano a partir de ${dia(c.de)}.`); } }, 'Levar ao planejamento'))),
     m.modelo === 'carro' && h('p', { class: 'mudo peq linha' }, h('span', null, 'Combustível, seguro e manutenção depois da compra: o Diário do carro calcula o custo por ano.'), h('button', { class: 'bt txt', onclick: () => app.ir('carro') }, 'Abrir o Diário do carro')),
-    h('details', { class: 'pj-detalhes', open: abertos.has(m.id), ontoggle: e => e.target.open ? abertos.add(m.id) : abertos.delete(m.id) }, h('summary', null, `Itens do projeto (${t.feitos} de ${t.unicos} pagos${ms.length ? `, ${plural(ms.length, 'gasto mensal', 'gastos mensais')}` : ''})`),
+    h('details', { class: 'pj-detalhes', open: itensAbertos.has(m.id), ontoggle: e => e.target.open ? itensAbertos.add(m.id) : itensAbertos.delete(m.id) }, h('summary', null, `Itens do projeto (${t.feitos} de ${t.unicos} pagos${ms.length ? `, ${plural(ms.length, 'gasto mensal', 'gastos mensais')}` : ''})`),
       h('div', { class: 'pilha j' },
         un.length > 0 && h('ul', { class: 'pj-lista' }, un.map(i => linhaItem(app, m, i))),
         ms.length > 0 && [h('h4', null, 'Todo mês, depois da data'), h('ul', { class: 'pj-lista' }, ms.map(i => linhaItem(app, m, i)))],
@@ -291,7 +294,7 @@ function editarMeta(app, m) {
     if (m) { Object.assign(m, { name: nome, target: alvo, due, upd: hoje() }, m.itens?.length && alvo !== M.alvoItens(m.itens) && { alvoManual: true }); app.salvar(); return toast('Meta atualizada.'); }
     if (g.list.length >= M.MAX_METAS) throw new Error(`O limite é de ${M.MAX_METAS} metas.`);
     const ini = lerValor(f.get('ini'), 'Valor guardado'), nova = { id: crypto.randomUUID(), name: nome, target: alvo, due, created: hoje(), upd: hoje(), deposits: ini ? [{ id: crypto.randomUUID(), date: hoje(), value: ini }] : [] };
-    g.list.push(nova); marca(app.state); app.salvar(); toast(`Meta ${nome} criada.`);
+    g.list.push(nova); abertos.set('meta-' + nova.id, true); marca(app.state); app.salvar(); toast(`Meta ${nome} criada.`);
   } });
 }
 function cartaoMeta(app, m) {
@@ -308,15 +311,69 @@ function cartaoMeta(app, m) {
     m.modelo && blocoProjeto(app, m, st),
     historico(app, m.deposits));
 }
-function secaoCofrinhos(app) {
-  const g = app.state.goals, ord = [...g.list].sort((a, b) => M.statusMeta(a).concluida - M.statusMeta(b).concluida || (a.due || '9999').localeCompare(b.due || '9999'));
-  return h('section', { class: 'folha pilha', id: 'cofrinhos' }, h('h2', null, 'Cofrinhos com prazo'),
-    h('p', { class: 'mudo' }, 'Separe dinheiro para objetivos com data: uma viagem, a troca do celular, o IPVA do ano que vem. Ver o valor por dia ajuda a manter o hábito.'),
-    ord.length ? h('ul', { class: 'pilha cofrinhos' }, ord.slice(0, 5).map(m => cartaoMeta(app, m))) : h('div', { class: 'vazio' }, h('p', null, 'Nenhuma meta ainda. Que tal começar por algo que você quer para os próximos meses?')),
-    ord.length > 5 && verDetalhes('metas-cofrinhos', `Ver as outras ${ord.length - 5} metas`, h('ul', { class: 'pilha cofrinhos' }, ord.slice(5).map(m => cartaoMeta(app, m)))),
-    g.list.length < M.MAX_METAS ? h('div', { class: 'linha' }, h('button', { class: 'bt' + (ord.length ? '' : ' pri'), onclick: () => editarMeta(app) }, 'Nova meta'), h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo'))
-      : h('p', { class: 'mudo peq' }, `Você chegou ao limite de ${M.MAX_METAS} metas.`),
-    h('p', { class: 'mudo peq' }, 'Os modelos (bebê, casamento, morar junto ou sozinho, reforma, intercâmbio e carro) já vêm com os itens e valores de referência, que você ajusta ao seu caso.'));
+/* ---------- Lista única: reserva, caixinhas com data, projetos de vida, despesas do ano e desafios ---------- */
+const todosAbertos = () => { try { return localStorage.getItem('gaveta-detalhes-abertos') === '1'; } catch { return false; } };
+/** A reserva e as caixinhas com data (cofrinhos e projetos de vida) como itens da lista. As despesas do ano e os desafios vêm dos módulos deles. */
+function itensMetas(app) {
+  const s = app.state, R = M.reserva(s, faixaDe(s)), cofre = R.fonte !== 'investimentos';
+  const reserva = { chave: 'reserva', tipo: 'reserva', nome: 'Reserva de emergência', chip: 'Reserva', aberto: !R.essencial, pct: R.alvo ? R.tem / R.alvo * 100 : null,
+    linha: R.essencial ? `${brl(R.tem)} de ${brl(R.alvo)} · cobre ${mesesTxt(R.cobertos)} de ${R.meses}${R.completa ? '; completa' : ''}.` : 'Informe o gasto essencial para calcular a meta.',
+    acao: R.essencial && cofre && !R.completa && ['Guardar', () => guardar(app, 'reserva')], detalhe: () => secaoReserva(app) };
+  const metas = s.goals.list.map(m => { const st = M.statusMeta(m, hoje());
+    return { chave: 'meta-' + m.id, tipo: m.modelo ? 'projeto' : 'caixinha', nome: m.name, chip: m.modelo ? `Projeto: ${P.MODELOS[m.modelo].nome}` : 'Caixinha com data', feito: st.concluida, pct: st.pct, data: m.due || '',
+      linha: st.concluida ? `${brl(st.tem)} guardados. Meta alcançada.` : `${brl(st.tem)} de ${brl(m.target)} · faltam ${brl(st.falta)}${m.due ? ` até ${dia(m.due)}` : ''}${st.ritmo && !st.ritmo.vencida ? `; ${brl(st.ritmo.porMes)} por mês` : ''}.`,
+      acao: !st.concluida && ['Guardar', () => guardar(app, m.id)], detalhe: () => h('ul', { class: 'pilha cofrinhos' }, cartaoMeta(app, m)) }; });
+  return [reserva, ...metas];
+}
+/** Uma linha da lista: nome, tipo, barra, uma frase, a ação principal e o detalhe de sempre (aberto aqui mesmo). */
+function linhaMeta(app, it) {
+  const aberto = abertos.has(it.chave) ? abertos.get(it.chave) : !!it.aberto || todosAbertos(), id = 'det-' + it.chave;
+  const corpo = h('div', { class: 'mt-detalhe pilha j', id, hidden: !aberto }, aberto ? it.detalhe() : null);
+  const rotulo = a => `${a ? 'Fechar' : 'Abrir'} ${it.nome}`;
+  const bt = h('button', { type: 'button', class: 'bt txt mt-abre', 'aria-expanded': String(aberto), 'aria-controls': id, 'aria-label': rotulo(aberto), onclick: () => {
+    const abre = corpo.hidden; abertos.set(it.chave, abre); corpo.hidden = !abre; bt.setAttribute('aria-expanded', String(abre)); bt.setAttribute('aria-label', rotulo(abre)); bt.textContent = abre ? 'Fechar' : 'Abrir';
+    if (abre && !corpo.childNodes.length) corpo.append(...[it.detalhe()].flat(Infinity).filter(x => x != null && x !== false));
+  } }, aberto ? 'Fechar' : 'Abrir');
+  return h('li', { class: 'mt-item' + (it.feito ? ' feito' : ''), 'data-tipo': it.tipo, id: 'item-' + it.chave },
+    h('div', { class: 'mt-linha' },
+      h('div', { class: 'mt-nome' }, h('strong', null, it.nome), h('span', { class: 'chip mt-chip' }, it.chip)),
+      it.pct != null && h('div', { class: 'medidor' + (it.pct >= 100 ? ' ok' : ''), role: 'img', 'aria-label': `${Math.round(Math.min(100, it.pct))}%` }, h('i', { style: { width: Math.min(100, Math.max(0, it.pct)) + '%' } })),
+      h('p', { class: 'mudo peq mt-frase' }, it.linha),
+      h('div', { class: 'linha mt-acoes' }, it.acao && h('button', { type: 'button', class: 'bt', 'aria-label': `${it.acao[0]}: ${it.nome}`, onclick: it.acao[1] }, it.acao[0]), bt)),
+    corpo);
+}
+/** Abre um item da lista (no próximo desenho) e rola até ele. */
+function abreItem(app, chave) { abertos.set(chave, true); app.tela(); setTimeout(() => document.getElementById('item-' + chave)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+const ordemData = (a, b) => (!!a.feito - !!b.feito) || (a.data || '9999').localeCompare(b.data || '9999') || a.nome.localeCompare(b.nome);
+function secaoLista(app) {
+  const s = app.state, [reserva, ...metas] = itensMetas(app), outros = [...metas, ...itensDespesas(app), ...itensDesafio(app)].sort(ordemData), todos = [reserva, ...outros];
+  const N = 6, ul = l => h('ul', { class: 'mt-lista' }, l.map(it => linhaMeta(app, it)));
+  return h('section', { class: 'folha pilha', id: 'metas-lista' }, h('h2', null, outros.length ? `Suas metas (${outros.length})` : 'Suas metas'),
+    !outros.length && h('p', { class: 'mudo' }, 'Além da reserva, guarde para o que tem data: uma viagem, o IPVA do ano que vem, um projeto de vida ou um desafio curto. Toque em Nova meta e escolha o tipo.'),
+    ul(todos.slice(0, N)), todos.length > N && verDetalhes('metas-lista', todos.length - N === 1 ? 'Ver mais 1 meta' : `Ver as outras ${todos.length - N} metas`, ul(todos.slice(N))),
+    h('p', { class: 'mudo peq' }, 'A lista vai do prazo mais perto ao mais longe. Toque em Abrir para ver o detalhe, guardar, pagar ou editar.'));
+}
+/** Um botão só: pergunta o tipo e abre o formulário de sempre daquele tipo. */
+const TIPOS = [
+  ['caixinha', 'Caixinha com data', 'Um valor para juntar até uma data: a viagem, o celular novo, a festa.'],
+  ['anual', 'Despesa do ano', 'Uma conta que vem uma vez por ano, como IPVA, IPTU ou matrícula. O app divide pelos meses que faltam.'],
+  ['desafio', 'Desafio', 'Um desafio curto, como um mês sem delivery, ou o desafio das 52 semanas.'],
+  ['projeto', 'Projeto de vida', 'Bebê, casamento, morar junto ou sozinho, reforma, intercâmbio ou carro, já com os itens e valores de referência.']];
+function novaMeta(app, tipo = '') {
+  const s = app.state, cheio = s.goals.list.length >= M.MAX_METAS, grupo = !!app.session?.active;
+  const abre = t => {
+    if (t === 'caixinha') return editarMeta(app);
+    if (t === 'projeto') return usarModelo(app);
+    if (t === 'anual') return escolherDespesa(app, x => abertos.set('anual-' + x.id, true));
+    if (t === 'desafio') { abertos.set('desafio', true); abertos.set('semanas', true); return escolherDesafio(app); }
+  };
+  if (tipo) return abre(tipo);
+  return janela('Nova meta', h('div', { class: 'pilha' },
+    h('fieldset', null, h('legend', null, 'Que tipo de meta?'), h('div', { class: 'opcoes' }, TIPOS.map(([k, n, d], i) => {
+      const fora = (cheio && (k === 'caixinha' || k === 'projeto')) || (grupo && k === 'desafio');
+      return h('label', null, h('input', { type: 'radio', name: 'tipo', value: k, checked: i === 0 && !fora, disabled: fora || null }), h('span', null, h('strong', null, n), h('br'), h('small', { class: 'mudo' }, fora ? (k === 'desafio' ? 'Os desafios ficam só nas finanças pessoais.' : `Você chegou ao limite de ${M.MAX_METAS} metas.`) : d)));
+    })))),
+  { ok: 'Continuar', onOk: f => { const t = f.get('tipo'); if (!t) throw new Error('Escolha o tipo de meta.'); setTimeout(() => abre(t), 0); } });
 }
 
 /* ---------- Constância: sequência e conquistas ---------- */
@@ -385,9 +442,9 @@ function secaoParaOnde(app) {
   const s = app.state, V = M.paraOndeVai(s, faixaDe(s), hoje()), mesTxt = mesNome(hoje().slice(0, 7)).toLowerCase();
   const nomeMes = ym => mesNome(ym).toLowerCase();
   const gavetas = [
-    ['reserva', termo('reserva-emergencia', 'Reserva de emergência'), 'Para imprevistos.', V.reserva.tem, V.reserva.alvo, V.reserva.alvo ? (V.reserva.completa ? 'Completa.' : `Meta: ${brl(V.reserva.alvo)}.`) : 'Informe o gasto essencial para ter uma meta.', () => document.getElementById('reserva')?.scrollIntoView({ behavior: 'smooth' }), 'Ver a reserva'],
-    ['caixinhas', termo('caixinha', 'Caixinhas'), 'Para contas certas que não vêm todo mês.', V.caixinhas.tem, V.caixinhas.alvo, V.caixinhas.n ? `${plural(V.caixinhas.n, 'caixinha', 'caixinhas')}${V.caixinhas.porMes ? `, guardar ${brl(V.caixinhas.porMes)} por mês` : ''}.` : 'Nenhuma ainda: crie em Despesas do ano.', () => app.ir('anuais'), V.caixinhas.n ? 'Abrir as caixinhas' : 'Criar caixinhas'],
-    ['cofrinhos', termo('meta-financeira', 'Cofrinhos'), 'Para sonhos com data.', V.cofrinhos.tem, V.cofrinhos.alvo, V.cofrinhos.n ? `${plural(V.cofrinhos.n, 'cofrinho', 'cofrinhos')}${V.cofrinhos.porMes ? `, guardar ${brl(V.cofrinhos.porMes)} por mês` : ''}.` : 'Nenhum ainda.', () => document.getElementById('cofrinhos')?.scrollIntoView({ behavior: 'smooth' }), 'Ver os cofrinhos'],
+    ['reserva', termo('reserva-emergencia', 'Reserva de emergência'), 'Para imprevistos.', V.reserva.tem, V.reserva.alvo, V.reserva.alvo ? (V.reserva.completa ? 'Completa.' : `Meta: ${brl(V.reserva.alvo)}.`) : 'Informe o gasto essencial para ter uma meta.', () => abreItem(app, 'reserva'), 'Ver a reserva'],
+    ['caixinhas', termo('caixinha', 'Caixinhas'), 'Para contas certas que não vêm todo mês.', V.caixinhas.tem, V.caixinhas.alvo, V.caixinhas.n ? `${plural(V.caixinhas.n, 'caixinha', 'caixinhas')}${V.caixinhas.porMes ? `, guardar ${brl(V.caixinhas.porMes)} por mês` : ''}.` : 'Nenhuma ainda: crie em Despesas do ano.', () => app.ir('metas', { modo: 'anuais' }), V.caixinhas.n ? 'Abrir as caixinhas' : 'Criar caixinhas'],
+    ['cofrinhos', termo('meta-financeira', 'Cofrinhos'), 'Para sonhos com data.', V.cofrinhos.tem, V.cofrinhos.alvo, V.cofrinhos.n ? `${plural(V.cofrinhos.n, 'cofrinho', 'cofrinhos')}${V.cofrinhos.porMes ? `, guardar ${brl(V.cofrinhos.porMes)} por mês` : ''}.` : 'Nenhum ainda.', () => document.getElementById('metas-lista')?.scrollIntoView({ behavior: 'smooth' }), 'Ver os cofrinhos'],
     ['longo', termo('renda-variavel', 'Longo prazo'), 'Para daqui a anos.', V.longo.tem, V.longo.alvo, V.longo.alvo ? `Meta: ${brl(V.longo.alvo)}.` : 'Ações, FIIs, ETFs e exterior da Carteira.', () => document.getElementById('longo-prazo')?.scrollIntoView({ behavior: 'smooth' }), 'Ver o longo prazo'],
   ];
   const cor = { reserva: 'g4', caixinhas: 'g6', cofrinhos: 'g3', longo: 'g5' };
@@ -411,15 +468,23 @@ function secaoParaOnde(app) {
 }
 
 /* ---------- Tela ---------- */
+// Modos: a lista única (padrão) e as telas completas de Despesas do ano, Desafios e conquistas e 52 semanas, embutidas sem o título delas.
+const MODOS = [['tudo', 'Metas'], ['anuais', 'Despesas do ano'], ['desafios', 'Desafios e conquistas']], MODOS_TODOS = [...MODOS, ['semanas', '52 semanas']];
 function metas(app, t) {
-  const s = app.state, novos = marca(s);
+  const s = app.state, modo = modoAtual(app, MODOS_TODOS, 'tudo');
+  const cabeca = cab(t, h('button', { class: 'bt pri', onclick: () => novaMeta(app) }, 'Nova meta')), chips = seletorModos(app, 'metas', MODOS, modo, 'Metas, despesas do ano ou desafios');
+  if (modo === 'anuais') return [cabeca, chips, h('div', { class: 'pilha' }, embutir(app, ANUAIS.anuais[1], ANUAIS.anuais[0]))];
+  if (modo === 'desafios') return [cabeca, chips, h('div', { class: 'pilha' }, embutir(app, DESAFIOS.desafios[1], DESAFIOS.desafios[0]))];
+  if (modo === 'semanas') return [cabeca, chips, h('div', { class: 'pilha' }, h('h2', { class: 'modo-titulo' }, termo('desafio-52', 'Desafio das 52 semanas')),
+    embutir(app, a => telaSemanas(a, { voltar: () => h('button', { class: 'bt txt', onclick: () => app.ir('metas', { modo: 'desafios' }) }, 'Voltar aos desafios') })))];
+  const novos = marca(s);
   if (novos.length) app.session.save();
   const alvo = app.params.guardar;
-  if (alvo) { app.params = {}; if (listaDe(s.goals, alvo)) setTimeout(() => guardar(app, alvo), 0); }
-  if (app.params.modelo) { const k = app.params.modelo; app.params = {}; if (s.goals.list.length < M.MAX_METAS) setTimeout(() => usarModelo(app, P.MODELOS[k] ? k : ''), 0); }
-  return [cab(t, s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => editarMeta(app) }, 'Nova meta'), s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo')),
+  if (alvo) { delete app.params.guardar; if (listaDe(s.goals, alvo)) setTimeout(() => guardar(app, alvo), 0); else setTimeout(() => guardarDespesa(app, alvo), 0); }
+  if (app.params.modelo) { const k = app.params.modelo; delete app.params.modelo; if (s.goals.list.length < M.MAX_METAS) setTimeout(() => usarModelo(app, P.MODELOS[k] ? k : ''), 0); }
+  return [cabeca, chips,
     h('div', { class: 'pilha' },
-      resumoMetas(app), secaoPoupeMais(app), secaoReserva(app), secaoCofrinhos(app),
+      resumoMetas(app), secaoPoupeMais(app), secaoLista(app),
       verDetalhes('metas', 'Ver para onde vai o que eu guardo, a constância e o longo prazo',
         h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Primeiro a reserva para imprevistos, depois os sonhos com data, e por fim as metas de longo prazo. Tudo fica salvo no seu cofre cifrado.'),
         secaoParaOnde(app), secaoConstancia(app, novos), secaoLongoPrazo(app)))];

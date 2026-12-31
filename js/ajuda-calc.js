@@ -212,7 +212,7 @@ const F = [
   ['tema', 'Como deixo o app no modo escuro?', 'No menu, embaixo, use Aparência: Automático segue o celular, ou escolha Claro ou Escuro. A escolha fica só neste aparelho.', 'visao', 'escuro claro tema aparencia noturno cor'],
   ['relatorio', 'Como gero um relatório em PDF?', 'Abra Relatório e toque em Imprimir ou salvar PDF. Ele junta gastos, reserva, carteira e perfil e avisa o que falta para ficar completo.', 'relatorio', 'relatorio pdf imprimir resumo'],
   ['glossario', 'Onde vejo o que significa uma palavra, como CDI ou rotativo?', 'No Glossário, cada termo tem uma frase curta, uma explicação simples e um exemplo em reais. Nas telas, o botão i ao lado de uma palavra abre a explicação.', 'glossario', 'significado significa palavra termo glossario explicacao'],
-  ['comecar', 'Por onde eu começo a usar a Gaveta?', 'Comece importando o extrato do banco: os gastos se separam sozinhos. Depois escolha um método no Planejamento do mês. A trilha Começar do zero, em Ajuda e tutorial, mostra cada passo na própria tela.', 'tutorial', 'comecar inicio primeiro passo usar tutorial ajuda'],
+  ['comecar', 'Por onde eu começo a usar a Gaveta?', 'Comece importando o extrato do banco: os gastos se separam sozinhos. Depois escolha um método no Planejamento do mês. A trilha Começar do zero, na Ajuda, mostra cada passo na própria tela.', 'tutorial', 'comecar inicio primeiro passo usar tutorial ajuda'],
   ['sem-internet', 'A Gaveta funciona sem internet?', 'Ela abre sem internet com a última versão baixada. No modo local, os dados ficam no aparelho e dá para usar sem conexão. Com a nuvem, é preciso internet para entrar e para salvar. Cotações e taxas do Banco Central também precisam de conexão.', 'conta', 'internet offline conexao rede wifi dados moveis'],
   ['chat-privacidade', 'As perguntas que eu faço aqui vão para algum lugar?', 'Não. As respostas vêm do próprio conteúdo da Gaveta e são procuradas no aparelho, sem internet e sem inteligência artificial. As perguntas não ficam guardadas: somem ao sair do app.', 'tutorial', 'pergunta chat privacidade enviada guardada ia inteligencia artificial'],
   ['bancos-onde', 'Onde baixo o extrato do meu banco?', 'Em Ferramentas, abra Como exportar do seu banco e busque o banco pelo nome ou apelido, como roxinho, bb ou cef. Cada banco mostra os formatos, os passos no app e no site, a fonte oficial e o botão Importar agora.', 'bancos', 'baixar extrato banco onde exportar nubank itau bradesco caixa santander inter c6 picpay'],
@@ -370,7 +370,7 @@ export const ehParada = w => PARADA.has(semAcento(w));
 
 const PESO = { titulo: 3, chaves: 2, texto: 1 };
 /** Monta o índice com o glossário, os guias, as perguntas frequentes e as trilhas. As fontes chegam por parâmetro para o -calc ficar puro. */
-export function montarIndice({ verbetes = [], guias = [], apelidos = {}, faq = FAQ, trilhas = TRILHAS } = {}) {
+export function montarIndice({ verbetes = [], guias = [], apelidos = {}, faq = FAQ, trilhas = TRILHAS, comoUsar = [] } = {}) {
   const docs = [], ap = {}; for (const [a, b] of Object.entries(apelidos)) (ap[b] ||= []).push(a.replace(/-/g, ' '));
   for (const f of faq) docs.push({ tipo: 'faq', id: f.id, titulo: f.p, texto: f.r, tela: f.tela, params: f.params, campos: { titulo: f.p, chaves: f.chaves, texto: f.r } });
   for (const v of verbetes) docs.push({ tipo: 'verbete', id: v.id, titulo: v.nome, texto: v.frase, simples: v.simples, exemplo: v.exemplo, invest: v.invest, tela: 'glossario', params: { termo: v.id },
@@ -379,6 +379,9 @@ export function montarIndice({ verbetes = [], guias = [], apelidos = {}, faq = F
     campos: { titulo: g.nome, chaves: g.tela, texto: [g.oque, g.praque, ...g.passos].join(' ') } }));
   for (const t of trilhas) docs.push({ tipo: 'trilha', id: t.id, titulo: `Trilha: ${t.nome}`, texto: t.resumo, tela: 'tutorial', params: { trilha: t.id },
     campos: { titulo: t.nome, chaves: 'tutorial trilha passo a passo', texto: [t.resumo, ...t.passos.map(p => p.titulo)].join(' ') } });
+  // Assuntos de "Como usar" (só na busca única da Ajuda; o chat não os recebe).
+  for (const c of comoUsar) docs.push({ tipo: 'comousar', id: c.id, titulo: c.titulo, texto: c.itens[0] || '', itens: c.itens, tela: 'tutorial', params: { modo: 'comousar', assunto: c.id },
+    campos: { titulo: c.titulo, chaves: 'como usar', texto: c.itens.join(' ') } });
   const df = new Map();
   for (const d of docs) {
     d.tok = {}; for (const k of Object.keys(PESO)) d.tok[k] = new Set(termos(d.campos[k]));
@@ -387,7 +390,7 @@ export function montarIndice({ verbetes = [], guias = [], apelidos = {}, faq = F
   }
   return { docs, df, n: docs.length };
 }
-const BONUS = { faq: 1.15, verbete: 1, guia: 0.95, trilha: 0.8 };
+const BONUS = { faq: 1.15, verbete: 1, guia: 0.95, trilha: 0.8, comousar: 0.9 };
 /** Procura a pergunta no índice. Devolve { tipo: 'vazio' | 'recomendacao' | 'resposta' | 'sem-resultado', melhor, outros, sugestoes }. */
 export function responder(pergunta, indice) {
   const q = String(pergunta ?? '').slice(0, 300), ts = termos(q), defin = ts.includes('oquee');
@@ -404,6 +407,33 @@ export function responder(pergunta, indice) {
 export function notas(pergunta, indice) {
   const ts = termos(String(pergunta ?? '').slice(0, 300)), consulta = ts.filter(t => t !== 'oquee');
   return consulta.length ? ranquear(consulta, ts.includes('oquee'), indice) : [];
+}
+/** Identificador curto de um assunto de "Como usar", a partir do nome. */
+export const idAssunto = nome => semAcento(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+/** Assuntos de "Como usar" ([nome, itens]) no formato do índice. */
+export const assuntosComoUsar = lista => (Array.isArray(lista) ? lista : []).filter(x => Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]))
+  .map(([titulo, itens]) => ({ id: idAssunto(titulo), titulo, itens: itens.map(String) }));
+/**
+ * Busca única da Ajuda: tudo do índice (trilhas, perguntas, glossário, guias e Como usar) numa lista só, da mais para a menos relevante.
+ * A última palavra pode estar pela metade (a busca roda enquanto a pessoa digita). Devolve [{ d, nota }].
+ */
+export function buscarTudo(pergunta, indice, max = 12) {
+  const q = String(pergunta ?? '').slice(0, 300), ts = termos(q), defin = ts.includes('oquee'), consulta = ts.filter(t => t !== 'oquee');
+  if (!consulta.length) return [];
+  const melhor = new Map(), junta = lista => { for (const x of lista) { const a = melhor.get(x.d); if (!a || x.nota > a.nota) melhor.set(x.d, x); } };
+  junta(ranquear(consulta, defin, indice));
+  const ws = palavras(q), ult = ws[ws.length - 1];
+  if (ult && ult.length >= 3 && !/\d/.test(ult) && !indice.df.has(raiz(ult))) {
+    const tira = new Set([raiz(ult), ...(MAPA.get(ult) || [])]), resto = consulta.filter(t => !tira.has(t)), pre = ult.slice(0, 6);
+    const cands = [...indice.df.keys()].filter(t => t[0] !== '~' && t !== pre && t.startsWith(pre)).sort((a, b) => indice.df.get(b) - indice.df.get(a) || a.localeCompare(b)).slice(0, 4);
+    for (const c of cands) junta(ranquear([...resto, c], defin, indice).map(x => ({ ...x, nota: x.nota * 0.9 })));
+  }
+  let r = [...melhor.values()].sort((a, b) => b.nota - a.nota || a.d.titulo.localeCompare(b.d.titulo));
+  if (pedeRecomendacao(q)) { const rec = indice.docs.find(d => d.tipo === 'faq' && d.id === 'recomendacao'); if (rec) r = [{ d: rec, nota: Infinity }, ...r.filter(x => x.d !== rec)]; }
+  const topo = r.find(x => x.nota !== Infinity)?.nota || 0, fica = r.filter(x => x.nota >= topo * 0.2).slice(0, max);
+  // Mistura de verdade: o melhor de cada tipo (trilha, pergunta, glossário, guia, Como usar) entra se tiver alguma relação com a busca.
+  for (const tipo of Object.keys(BONUS)) { if (fica.some(x => x.d.tipo === tipo)) continue; const m = r.find(x => x.d.tipo === tipo && x.nota >= topo * 0.1); if (m) fica.push(m); }
+  return fica.sort((a, b) => b.nota - a.nota || a.d.titulo.localeCompare(b.d.titulo)).slice(0, max + 3).map(({ d, nota }) => ({ d, nota }));
 }
 function ranquear(consulta, defin, indice) {
   const idf = t => Math.log(1 + indice.n / (indice.df.get(t) || 0.5)), massa = consulta.reduce((a, t) => a + idf(t) * (t[0] === '~' ? 0.6 : 1), 0);

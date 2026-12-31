@@ -8,6 +8,7 @@ import { planoDoFechamento } from './fechamento-calc.js';
 import { somaDias } from './datas-calc.js';
 import { reserveTarget } from './profile.js';
 import * as C from './desafios-calc.js';
+import { termo } from './glossario.js';
 
 const TELA = 'desafios';
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -183,7 +184,7 @@ function escolher(app) {
   const s = app.state, sug = C.sugestoes(s, { hoje: hoje(), grupoDe: P.grupoDe }).filter(x => x.modelo !== 'centro' || x.centro);
   const verm = sug[0]?.vermelho;
   return folha('Escolha um desafio', h('p', null, 'Um desafio curto por vez, com começo e fim. Nada para marcar: a Gaveta acompanha pelos lançamentos e já deixa folgas para um deslize.'),
-    verm && h('p', { class: 'nota' }, 'Com o mês no vermelho ou dívida de juros alto, o melhor começo é gastar menos onde mais pesa. ', h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas', { ferramenta: 'dividas' }) }, 'Ver o simulador de dívidas')),
+    verm && h('p', { class: 'nota' }, 'Com o mês no vermelho ou dívida de juros alto, o melhor começo é gastar menos onde mais pesa. ', h('button', { class: 'bt txt', onclick: () => app.ir('dividas', { modo: 'devo' }) }, 'Ver o simulador de dívidas')),
     h('ul', { class: 'des-modelos' }, sug.map(x => cartaoModelo(app, x))));
 }
 function historico(app) {
@@ -197,7 +198,7 @@ function historico(app) {
 /* ---------- 52 semanas ---------- */
 function semanas52(app) {
   const s = app.state, Dz = s.tools?.desafio; if (!Dz) return null;
-  const r = P.desafio(Dz), abrir = h('button', { class: 'bt', onclick: () => app.ir('ferramentas', { ferramenta: 'semanas' }) }, Dz.start ? 'Abrir as 52 semanas' : 'Conhecer o desafio');
+  const r = P.desafio(Dz), abrir = h('button', { class: 'bt', onclick: () => app.ir('metas', { modo: 'semanas' }) }, Dz.start ? 'Abrir as 52 semanas' : 'Conhecer o desafio');
   if (!Dz.start) return folha('Desafio das 52 semanas', h('p', null, `Guarde um valor que cresce toda semana. Com ${brl0(Dz.base)} de base, você junta ${brl(r.total)} em um ano.`), h('div', { class: 'linha' }, abrir));
   // Sugere marcar a semana quando houve depósito que cobre o valor dela. Nunca marca sozinho.
   const feitas = new Set(Dz.done), n = r.atual, val = n ? P.valorSemana(Dz.base, n, Dz.reverse) : 0, semAtual = M.semana(hoje());
@@ -239,6 +240,73 @@ function resumoDesafio(app, d, ultimo) {
 }
 
 export const TELAS = { [TELA]: ['Desafios e conquistas', tela] };
+
+/* ---------- 52 semanas (a mesma ferramenta de Ferramentas, para abrir dentro de Reserva e metas) ---------- */
+const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+/** O "Como funciona" das 52 semanas mora em planejar.js: carregado só no toque, para não mudar a ordem de carga. */
+const comoSemanas = app => import('./planejar.js').then(m => m.comoFunciona(app, 'semanas')).catch(e => console.error(e));
+export function configSemanas(app) {
+  const Dz = app.state.tools.desafio;
+  return janela('Configurar o desafio', h('div', { class: 'pilha' },
+    campo('Data de início', h('input', { type: 'date', name: 'inicio', value: Dz.start || hojeISO(), required: true })),
+    campo('Valor base', dinheiro('base', Dz.base), 'Semana 1 guarda esse valor; a semana 52 guarda 52 vezes ele.'),
+    h('fieldset', null, h('legend', null, 'Ordem'), h('div', { class: 'opcoes' }, h('label', null, h('input', { type: 'radio', name: 'ordem', value: 'c', checked: !Dz.reverse }), 'Crescente: começa pelo menor valor'), h('label', null, h('input', { type: 'radio', name: 'ordem', value: 'd', checked: Dz.reverse }), 'Decrescente: começa pelo maior valor')))),
+    { ok: 'Salvar', onOk: f => { const b = lerValor(f.get('base'), 'Valor base'); if (!b) throw new Error('Informe o valor base.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(f.get('inicio'))) throw new Error('Informe a data de início.'); Dz.start = f.get('inicio'); Dz.base = b; Dz.reverse = f.get('ordem') === 'd'; app.salvar(); toast('Desafio configurado.'); } });
+}
+const marcaSemana = (app, n) => { const Dz = app.state.tools.desafio, tinha = Dz.done.includes(n); Dz.done = tinha ? Dz.done.filter(x => x !== n) : [...Dz.done, n].sort((a, b) => a - b); app.salvar(); };
+/** A grade das 52 semanas e o aviso das semanas para trás. */
+function gradeSemanas(app) {
+  const Dz = app.state.tools.desafio, r = P.desafio(Dz), feitas = new Set(Dz.done);
+  return [r.atrasadas > 0 && h('p', { class: 'nota aviso' }, `${plural(r.atrasadas, 'semana ficou', 'semanas ficaram')} para trás. Dá para guardar o valor delas agora ou seguir e compensar depois.`),
+    folha('Toque na semana em que guardou', h('div', { class: 'grade52' }, Array.from({ length: 52 }, (_, i) => i + 1).map(n => h('button', { type: 'button', class: n === r.atual ? 'agora' : null, 'aria-pressed': String(feitas.has(n)), 'aria-label': `Semana ${n}, ${brl(P.valorSemana(Dz.base, n, Dz.reverse))}${feitas.has(n) ? ', guardado' : ''}`, onclick: () => marcaSemana(app, n) }, h('small', null, n), h('span', null, brl0(P.valorSemana(Dz.base, n, Dz.reverse)))))))];
+}
+/** A ferramenta inteira (título, resumo, grade e progresso). voltar: app => botão (ou nada). */
+export function telaSemanas(app, { voltar } = {}) {
+  const Dz = app.state.tools.desafio, r = P.desafio(Dz), feitas = new Set(Dz.done);
+  const topo = [cab(termo('desafio-52', 'Desafio das 52 semanas'), voltar?.(app), h('button', { class: 'bt', onclick: () => comoSemanas(app) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => configSemanas(app) }, Dz.start ? 'Configurar' : 'Começar'))];
+  if (!Dz.start) return [...topo, folha(null, h('div', { class: 'vazio' }, h('p', null, `Com ${brl0(Dz.base)} de base, você junta ${brl(r.total)} em um ano.`), h('button', { class: 'bt pri', onclick: () => configSemanas(app) }, 'Começar o desafio')))];
+  return [...topo, h('div', { class: 'pilha' },
+    resumoTela({ rotulo: 'Guardado no desafio', valor: brl(r.guardado), frase: `De ${brl(r.total)}: ${r.feitas} de 52 semanas feitas${r.atual ? `, esta é a ${r.atual}ª` : ''}.${r.atual && !feitas.has(r.atual) ? ` A semana de agora pede ${brl(P.valorSemana(Dz.base, r.atual, Dz.reverse))}.` : ''}` }),
+    gradeSemanas(app),
+    verDetalhes('semanas', 'Ver o progresso do ano', folha(null, h('p', { class: 'frase' }, `Você já guardou ${brl(r.guardado)} de ${brl(r.total)}.`), h('div', { class: 'medidor grande' }, h('i', { style: { width: r.guardado / r.total * 100 + '%' } })),
+      h('dl', { class: 'trio' }, [['Semanas feitas', `${r.feitas} de 52`], ['Falta guardar', brl(r.falta)], r.atual ? ['Semana atual', `${r.atual}ª`] : null].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))))))];
+}
+
+/* ---------- Para a tela Reserva e metas: o desafio atual e as 52 semanas são tipos de meta ---------- */
+/** O desafio atual (ou o resultado do último) e as 52 semanas como itens da lista única de metas, com o detalhe de sempre. */
+export function itensDesafio(app) {
+  if (app.session?.active) return [];
+  atualiza(app);
+  const s = app.state, d = D(app), out = [];
+  if (d.ativo) { const a = d.ativo, p = C.progresso(s, a, hoje());
+    out.push({ chave: 'desafio', tipo: 'desafio', nome: C.MODELOS[a.modelo].nome, chip: 'Desafio', data: a.fim, linha: `${C.fraseAgora(p).replace(/\.$/, '')}. Termina em ${dia(a.fim)}.`, detalhe: () => emAndamento(app, a) }); }
+  else { const r = C.resultadoRecente(s, hoje()); if (r) out.push({ chave: 'desafio', tipo: 'desafio', nome: C.MODELOS[r.modelo].nome, chip: 'Desafio', data: r.fim, feito: true, linha: `Terminou em ${dia(r.fim)}. Veja o resultado.`, detalhe: () => resultado(app, r) }); }
+  const Dz = s.tools?.desafio;
+  if (Dz?.start) { const r = P.desafio(Dz), fim = somaDias(Dz.start, 364), n = r.atual, pede = n && !Dz.done.includes(n);
+    out.push({ chave: 'semanas', tipo: 'semanas', nome: 'Desafio das 52 semanas', chip: 'Desafio', data: fim, feito: r.feitas >= 52, pct: r.total ? r.guardado / r.total * 100 : 0,
+      linha: `Guardado ${brl(r.guardado)} de ${brl(r.total)} · ${r.feitas} de 52 semanas${pede ? `; a ${n}ª pede ${brl(P.valorSemana(Dz.base, n, Dz.reverse))}` : ''}.`,
+      acao: pede && [`Marcar a semana ${n}`, () => { marcaSemana(app, n); toast(`Semana ${n} marcada.`, false, { rotulo: 'Desfazer', fn: () => marcaSemana(app, n) }); }],
+      detalhe: () => [gradeSemanas(app), h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => configSemanas(app) }, 'Configurar'), h('button', { class: 'bt txt', onclick: () => comoSemanas(app) }, 'Como funciona'))] });
+  }
+  return out;
+}
+/** "Nova meta > Desafio": um desafio curto (um por vez) ou o desafio das 52 semanas. */
+export function escolherDesafio(app) {
+  const s = app.state, d = D(app), Dz = s.tools?.desafio;
+  if (app.session?.active) return janela('Novo desafio', h('p', null, 'Os desafios ficam só nas suas finanças pessoais. Troque para Pessoal no alto da tela para começar um.'), { ok: 'Entendi', cancelar: '' });
+  const sug = d.ativo ? [] : C.sugestoes(s, { hoje: hoje(), grupoDe: P.grupoDe }).filter(x => x.modelo !== 'centro' || x.centro);
+  const op = (v, nome, frase, des) => h('label', null, h('input', { type: 'radio', name: 'k', value: v, disabled: des || null }), h('span', null, h('strong', null, nome), h('br'), h('small', { class: 'mudo' }, frase)));
+  return janela('Novo desafio', h('div', { class: 'pilha' },
+    d.ativo ? h('p', { class: 'nota' }, `Você já está no desafio ${C.MODELOS[d.ativo.modelo].nome}. É um por vez: encerre esse para começar outro.`)
+      : h('p', { class: 'mudo' }, 'Um desafio curto por vez, com começo e fim. Nada para marcar: a Gaveta acompanha pelos lançamentos e já deixa folgas para um deslize.'),
+    h('fieldset', null, h('legend', null, 'Qual desafio'), h('div', { class: 'opcoes' },
+      sug.map((x, i) => op(String(i), C.MODELOS[x.modelo].nome, C.MODELOS[x.modelo].frase, x.modelo === 'centro' && !x.pode)),
+      op('52', 'Desafio das 52 semanas', Dz?.start ? 'Já começou: abre a configuração.' : 'Guarde um valor que cresce toda semana e chegue ao fim do ano com uma reserva.')))),
+  { ok: 'Continuar', onOk: f => {
+    const k = f.get('k'); if (k == null) throw new Error('Escolha um desafio.');
+    setTimeout(() => k === '52' ? configSemanas(app) : comecar(app, sug[+k]), 0);
+  } });
+}
 export const FERR = [[TELA, 'Desafios e conquistas', 'Um desafio curto por vez, como um mês sem delivery, medido pelos seus lançamentos, mais o desafio das 52 semanas e as suas conquistas.']];
 
 /** Visão geral: uma linha só, enquanto houver desafio em andamento (ou um resultado para ver). */

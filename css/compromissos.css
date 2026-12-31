@@ -1,0 +1,18 @@
+/* Estilos de: compromissos (Contas e automáticos) */
+.comp-lista{list-style:none;margin:0;padding:0}
+.comp-item{display:grid;gap:8px;padding:12px;border:1px solid var(--linha);border-radius:10px;background:var(--folha)}
+.comp-item.atrasada{border-color:var(--erro)}
+.comp-item.hoje{border-color:var(--latao)}
+.comp-item.paga{opacity:.75}
+.comp-linha{display:flex;align-items:center;gap:10px;min-width:0}
+.comp-chips{display:flex;flex-wrap:wrap;gap:6px}
+.comp-valor{flex:none;text-align:right;white-space:nowrap}
+.comp-valor.pos{color:var(--ok)}
+.comp-valor small{display:block;font-weight:400;font-size:12px}
+.comp-item p{margin:0}
+.comp-item .acoes-conta,.comp-item .rec-acoes{flex-wrap:wrap;gap:4px 8px}
+.chip.comp-avisa{background:var(--claro)}
+.chip.comp-lanca{background:var(--chip)}
+.data-caixa.vazia{opacity:.5}
+.comp-form .opcoes label{align-items:flex-start}
+@media (max-width:640px){.comp-item{padding:10px}.comp-valor{font-size:14px}}

@@ -116,3 +116,27 @@ test('guias do glossário cobrem as telas novas e têm 3 a 5 passos', () => {
   for (const t of ['recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'tutorial', 'metas', 'cartoes', 'proventos', 'impostos', 'rendafixa', 'patrimonio', 'independencia', 'dividir']) assert.ok(telas.has(t), t);
   for (const g of G.GUIAS) { assert.ok(g.passos.length >= 3 && g.passos.length <= 5, g.nome); for (const t of g.termos) assert.ok(G.existe(t), t); assert.ok(TELAS.has(g.tela), g.tela); }
 });
+
+/* ---------- Busca única da Ajuda ---------- */
+const CU = A.assuntosComoUsar([['Contas a vencer', ['Cadastre as contas do mês, como aluguel, luz e internet.', 'Toque em Lembrete na agenda para o Google Agenda avisar.']], ['Finanças compartilhadas', ['Em Segurança e dados, crie um grupo, como Casa.']], 'lixo', [1, 2]]);
+const IT = A.montarIndice({ verbetes: G.VERBETES, guias: G.GUIAS, apelidos: G.APELIDOS, comoUsar: CU });
+const tipos = q => A.buscarTudo(q, IT).map(x => x.d.tipo);
+test('assuntos de Como usar: id curto e lixo ignorado', () => {
+  assert.deepEqual(CU.map(c => c.id), ['contas-a-vencer', 'financas-compartilhadas']);
+  assert.equal(A.idAssunto('Segurança e celular'), 'seguranca-e-celular');
+});
+test('a busca única mistura os tipos por relevância', () => {
+  const r = A.buscarTudo('cdi', IT); assert.equal(r[0].d.tipo, 'verbete'); assert.equal(r[0].d.id, 'cdi');
+  for (let i = 1; i < r.length; i++) assert.ok(r[i - 1].nota >= r[i].nota, 'ordem por nota');
+  for (const t of ['verbete', 'faq', 'guia']) assert.ok(tipos('cdi').includes(t), t);
+  assert.ok(tipos('lembrete agenda').includes('comousar'), 'acha o Como usar');
+  assert.ok(tipos('reserva emergencia').includes('trilha'), 'acha a trilha');
+  const cu = A.buscarTudo('lembrete agenda', IT).find(x => x.d.tipo === 'comousar').d;
+  assert.equal(cu.tela, 'tutorial'); assert.deepEqual(cu.params, { modo: 'comousar', assunto: 'contas-a-vencer' });
+});
+test('a busca única aceita palavra pela metade, vazio e não recomenda investimento', () => {
+  assert.ok(A.buscarTudo('impo', IT).length > 0); assert.ok(A.buscarTudo('reser', IT).some(x => x.d.id === 'reserva-emergencia'));
+  assert.deepEqual(A.buscarTudo('', IT), []); assert.deepEqual(A.buscarTudo('xyzq', IT), []);
+  assert.equal(A.buscarTudo('em que devo investir?', IT)[0].d.id, 'recomendacao');
+});
+test('o chat não recebe os assuntos de Como usar', () => { assert.ok(!I.docs.some(d => d.tipo === 'comousar')); });

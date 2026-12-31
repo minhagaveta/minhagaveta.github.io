@@ -68,6 +68,18 @@ function blocoCamera(achou) {
     h('div', { class: 'linha' }, liga, desliga), area, status);
 }
 
+/**
+ * Procura o código de boleto ou de Pix numa imagem (foto ou print). Devolve o texto do código, já conferido.
+ * Lança um erro com a frase para a pessoa quando não acha. Usado aqui e na caixa de Trazer do banco.
+ */
+export async function lerFoto(f) {
+  const det = await detector(); if (!det) throw new Error('O leitor deste aparelho não reconhece esses códigos. Digite os números abaixo.');
+  let img; try { img = await createImageBitmap(f); } catch { throw new Error('Não consegui abrir esta imagem. Tente outra foto.'); }
+  let rs; try { rs = await det.detect(img); } catch { img.close?.(); throw new Error('Não consegui ler a foto. Digite os números abaixo.'); }
+  img.close?.(); let erro = '';
+  for (const r of rs) { try { lerCodigo(r.rawValue); return r.rawValue; } catch (x) { erro = x.message; } }
+  throw new Error(erro ? `Achei um código, mas ${erro.charAt(0).toLowerCase() + erro.slice(1)}` : 'Não achei código na foto. Tire outra mais de perto, com o código reto e boa luz, ou digite os números.');
+}
 /** Foto: o mesmo leitor, numa imagem escolhida ou tirada agora. */
 function blocoFoto(achou) {
   if (!temLeitor()) return null;
@@ -75,13 +87,7 @@ function blocoFoto(achou) {
   const entrada = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'bl-arquivo', 'aria-label': 'Escolher foto do boleto ou do QR Code', onchange: async e => {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     status.textContent = 'Procurando o código na foto…';
-    const det = await detector(); if (!det) { status.textContent = 'O leitor deste aparelho não reconhece esses códigos. Digite os números abaixo.'; return; }
-    let img; try { img = await createImageBitmap(f); } catch { status.textContent = 'Não consegui abrir esta imagem. Tente outra foto.'; return; }
-    try {
-      const rs = await det.detect(img); let erro = '';
-      for (const r of rs) { try { achou(lerCodigo(r.rawValue)); return; } catch (x) { erro = x.message; } }
-      status.textContent = erro ? `Achei um código, mas ${erro.charAt(0).toLowerCase() + erro.slice(1)}` : 'Não achei código na foto. Tire outra mais de perto, com o código reto e boa luz, ou digite os números.';
-    } catch { status.textContent = 'Não consegui ler a foto. Digite os números abaixo.'; } finally { img.close?.(); }
+    try { achou(lerCodigo(await lerFoto(f))); } catch (x) { status.textContent = x.message; }
   } });
   return folha('Por uma foto', h('p', { class: 'mudo' }, 'Se a câmera não ajudar, tire uma foto do código ou escolha uma imagem da galeria, como o print de um boleto.'), h('label', { class: 'bt bl-foto' }, icone('camera'), 'Escolher ou tirar foto', entrada), status);
 }
