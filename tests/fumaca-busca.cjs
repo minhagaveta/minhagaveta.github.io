@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/^Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   const shot = async n => shots && p.screenshot({ path: path.join(shots, (cel ? 'cel-' : '') + n + '.png') });
   const ok = (v, m) => { if (!v) throw new Error('Falhou: ' + m); console.log('ok:', m); };
   const vai = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(400); };

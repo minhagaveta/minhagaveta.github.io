@@ -791,7 +791,7 @@ const TOUR = [
   ['Bem-vindo à Gaveta', 'Cada coisa no seu lugar: os gastos, o plano do mês e a reserva guardada. A Gaveta organiza o dinheiro como uma boa gaveta organiza a casa.', 'logo'],
   ['Traga os seus dados', 'Importe o extrato e a fatura do cartão, ou lance falando. Os gastos se separam sozinhos por centro de custo, e você corrige o que precisar.', 'importar'],
   ['Planeje o mês', 'Escolha um método, como o kakebo ou o 50/30/20, e acompanhe semana a semana quanto ainda cabe.', 'plano'],
-  ['Tudo em cinco áreas', 'Início, Dinheiro, Planejar, Investir e Aprender. Cada área abre com cartões ilustrados: toque no que quer fazer. Para voltar, use a seta ao lado do título ou o voltar do celular.', 'casa'],
+  ['Tudo em seis áreas', 'Início, Dinheiro, Planejar, Investir, Renda e IR e Ajuda e conta. Cada área abre com cartões ilustrados: toque no que quer fazer. Para voltar, use a seta ao lado do título ou o voltar do celular.', 'casa'],
   ['Contas e ferramentas', 'Receba aviso das contas que vencem, simule a quitação das dívidas e acompanhe o desafio das 52 semanas.', 'sino'],
   ['Seus dados, só seus', 'Tudo é cifrado neste aparelho. Guarde a chave de recuperação e faça uma cópia de vez em quando.', 'cadeado'],
 ];

@@ -14,7 +14,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
   const shot = async n => { if (shots) await p.screenshot({ path: path.join(shots, (cel ? 'cel-' : '') + n + '.png'), fullPage: true }); };
   const h1 = () => p.locator('main h1').first().innerText(), hash = () => p.evaluate(() => location.hash.slice(1)), espera = (ms = 350) => p.waitForTimeout(ms);
   const visivel = s => p.locator(s).first().isVisible();

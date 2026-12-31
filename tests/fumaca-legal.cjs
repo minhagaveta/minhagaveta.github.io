@@ -19,7 +19,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   p.on('pageerror', e => errs.push('pageerror: ' + e.message));
   p.on('console', m => { if (m.type() === 'error' && !(/Failed to load resource/.test(m.text()) && /api\.bcb\.gov\.br/.test(m.location()?.url || ''))) errs.push('console: ' + m.text()); });
   // Qualquer violação de CSP vira erro (o registro roda antes da página, fora da CSP dela).
-  await p.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' + e.violatedDirective + ' ' + e.blockedURI)); try { localStorage.setItem('prumo-passo-a-passo-1', '1'); } catch {} });
+  await p.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' + e.violatedDirective + ' ' + e.blockedURI)); try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.route('https://brapi.dev/**', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET' } }) : r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(quote(decodeURIComponent(new URL(r.request().url()).pathname.split('/quote/')[1]))) }));
   await p.route('https://economia.awesomeapi.com.br/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(AWESOME) }));
   await p.route('https://api.coingecko.com/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(GECKO) }));

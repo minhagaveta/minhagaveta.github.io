@@ -13,7 +13,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -52,6 +52,22 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await vai('funcoes'); await main.locator('#fn-todas').check(); await p.waitForTimeout(300);
   await vai('hub-renda'); ok(await main.locator('a.hub-cartao', { hasText: 'Autônomo e MEI' }).count() === 1, 'Mostrar todas traz o cartão de volta');
   await foto('todas');
+  // Cadastro novo: o último passo é o perfil de funções.
+  const c2 = await b.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p2 = await c2.newPage(); p2.setDefaultTimeout(8000);
+  p2.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await p2.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
+  await p2.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
+  await p2.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); } catch {} });
+  await p2.goto(url);
+  await p2.getByRole('tab', { name: 'Criar conta' }).click(); await p2.getByLabel('E-mail').fill('teste@exemplo.com'); await p2.getByLabel('Crie uma senha').fill(PW); await p2.getByLabel('Repita a senha').fill(PW); for (const c of await p2.locator('form input[type=checkbox]').all()) await c.check(); await p2.getByRole('button', { name: 'Criar conta' }).click();
+  await p2.getByRole('checkbox', { name: /Guardei/ }).check(); await p2.getByRole('button', { name: 'Continuar' }).click();
+  await p2.waitForTimeout(800);
+  ok(await p2.evaluate(() => location.hash) === '#funcoes', 'depois do cadastro abre o perfil de funções');
+  ok(await p2.locator('main h1').first().innerText() === 'Seu perfil na Gaveta', 'título do último passo do cadastro');
+  await p2.locator('#fn-inss').check(); await p2.locator('#fn-salvar').click(); await p2.waitForTimeout(600);
+  ok(await p2.evaluate(() => location.hash) === '#visao' && await p2.getByText('Comece por aqui').isVisible(), 'Começar a usar leva à Visão geral');
+  ok(await p2.evaluate(() => import('./js/app.js').then(m => m.app.state.funcoes.tem.inss === true && !!m.app.state.funcoes.resp)), 'perfil gravado no cadastro');
+  await c2.close();
   await b.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log(`OK${process.env.CELULAR ? ' (celular)' : ''}: funções que aparecem escondem cartões e abas, a busca acha tudo e "Mostrar todas" volta, sem erros no console.`);

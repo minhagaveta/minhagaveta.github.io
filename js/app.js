@@ -259,6 +259,10 @@ const senha = (name, auto) => h('input', { type: 'password', name, required: tru
 const mail = v => h('input', { type: 'email', name: 'email', required: true, autocomplete: 'username', maxlength: 200, value: v || '' });
 const iguais = f => { if (f.get('nova') !== f.get('repete')) throw new Error('As duas senhas estão diferentes.'); return senhaValida(f.get('nova'), f.get('email') || ''); };
 
+/** Último passo do cadastro: a pessoa escolhe as funções que fazem parte da vida dela (uma vez por aparelho). */
+function perfilNoCadastro() {
+  try { if (localStorage.getItem('gaveta-passo-perfil') === '1') return; localStorage.setItem('gaveta-passo-perfil', '1'); sessionStorage.setItem('gaveta-perfil-cadastro', '1'); history.replaceState(history.state, '', '#funcoes'); } catch {}
+}
 export const mostrarChave = k => janela('Guarde sua chave de recuperação', h('div', { class: 'pilha' }, h('p', null, 'Ela é a única forma de abrir seus dados se você esquecer a senha. Não será mostrada de novo e não temos cópia.'), h('div', { class: 'chave' }, k), h('button', { type: 'button', class: 'bt', onclick: async () => { try { await navigator.clipboard.writeText(k); toast('Chave copiada.'); } catch { toast('Não consegui copiar. Selecione e copie a chave.', true); } } }, 'Copiar chave'), h('label', { class: 'marca-linha' }, h('input', { type: 'checkbox', required: true }), 'Guardei a chave em local seguro, fora deste aparelho')), { ok: 'Continuar', cancelar: null });
 
 /** Entrada: a apresentação da Gaveta (montada uma vez, para a sequência não recomeçar a cada troca de aba) e o formulário ao lado. */
@@ -282,7 +286,7 @@ function acesso(aba, email, aviso, o = {}) {
   const local = !backend.remote && h('p', { class: 'nota' }, 'Modo local: a conta existe só neste navegador. Limpar os dados do navegador apaga o cofre, então exporte uma cópia de vez em quando.');
   const novaAba = (href, txt) => h('a', { href, target: '_blank', rel: 'noopener' }, txt);
   if (aba === 'entrar') quadro(formulario([abas, aviso && h('p', { class: 'nota' }, aviso), campo('E-mail', mail(email)), campo('Senha', senha('senha', 'current-password'))].concat(local || []), 'Entrar', async f => {
-    const n = new Session(backend), r = await n.signIn(f.get('email'), f.get('senha')); if (r.recoveryKey) await mostrarChave(r.recoveryKey); abrir(n); if (aceitePendente) registraAceite();
+    const n = new Session(backend), r = await n.signIn(f.get('email'), f.get('senha')); if (r.recoveryKey) { await mostrarChave(r.recoveryKey); perfilNoCadastro(); } abrir(n); if (aceitePendente) registraAceite();
   }), { titulo: 'Entrar na Gaveta', sub: 'Use o e-mail e a senha da sua conta.', ...o });
   else quadro(formulario([abas, campo('E-mail', mail(email)), campo('Crie uma senha', senha('nova', 'new-password'), 'Pelo menos 12 caracteres. Prefira uma frase.'), campo('Repita a senha', senha('repete', 'new-password')),
     h('div', { class: 'aceites' },
@@ -291,7 +295,7 @@ function acesso(aba, email, aviso, o = {}) {
     if (!f.get('aceite') || !f.get('entendi')) throw new Error('Para criar a conta, marque as duas caixas.');
     iguais(f); const n = new Session(backend), r = await n.signUp(f.get('email'), f.get('nova'));
     if (r.confirmEmail) { aceitePendente = true; return acesso('entrar', f.get('email'), 'Enviamos um link para o seu e-mail. Confirme e depois entre com a sua senha.'); }
-    await mostrarChave(r.recoveryKey); abrir(n); registraAceite();
+    await mostrarChave(r.recoveryKey); perfilNoCadastro(); abrir(n); registraAceite();
   }), { titulo: 'Crie sua conta', sub: 'Leva um minuto. Seus dados são cifrados antes de sair deste aparelho.', ...o });
   if (aba === 'entrar') root.querySelector('.quadro form').append(h('button', { type: 'button', class: 'bt txt', onclick: () => esqueci() }, 'Esqueci a senha'));
   if (aba === 'entrar' && Trava.entradaDisponivel()) root.querySelector('.quadro form .abas').after(entradaDigital());
