@@ -6,20 +6,19 @@ A pessoa liga os avisos em **Ferramentas > Notificações** e escolhe o que quer
 
 Para funcionar com o app fechado, a nuvem (Supabase) precisa estar ligada e o dono do app precisa fazer a configuração abaixo uma vez só. Sem ela, o app oferece só os avisos do dia **ao abrir o app**.
 
-## Configurar em 10 minutos pelo navegador
+## Configurar em 5 minutos pelo navegador, sem copiar nenhum segredo
 
-Para quem administra a Gaveta. Não precisa de terminal nem de editar código: um assistente dentro do app gera as chaves e monta tudo para copiar e colar no painel do Supabase. De preferência, faça num computador.
+Para quem administra a Gaveta. Não precisa de terminal, de editar código nem de criar secrets: **ninguém copia ou cola chave, senha ou segredo**. O segredo do agendamento é sorteado pelo próprio banco quando o SQL roda, e o par de chaves VAPID é criado e guardado pela própria Edge Function na primeira chamada. Os textos que você copia só têm o endereço do projeto, que é público.
 
-1. Abra **https://minhagaveta.github.io/#config-avisos** e entre com a sua conta da Gaveta. (O mesmo assistente abre pelo link discreto "Para quem administra a Gaveta" no fim do quadro "Neste aparelho", na tela Notificações, enquanto o servidor de avisos não estiver configurado.)
-2. Toque em **Gerar as chaves**. A chave privada e o segredo são gerados no próprio navegador, não ficam guardados e não vão para a internet: só existem naquela tela até recarregar a página. Não recarregue até terminar.
-3. **Passo 1 (SQL Editor):** toque em **Copiar o SQL**, abra o SQL Editor pelo link do assistente, cole e clique em **Run**. Se o painel avisar de "operação destrutiva", confirme (são só as regras de acesso). Deve aparecer "Pronto: avisos configurados no banco".
-4. **Passo 2 (Edge Functions):** em **Edge Functions**, clique em **Deploy a new function** > **Via Editor**, dê o nome `enviar-avisos`, apague o exemplo, cole o código (botão **Copiar o código**) e clique em **Deploy function**. Depois, nos detalhes da função, desligue **Verify JWT**.
-5. **Passo 3 (Edge Function Secrets):** crie os quatro secrets que o assistente mostra (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `AVISOS_SEGREDO`) e clique em **Save**.
-6. **Passo 4:** toque em **Testar agora**. O assistente confere o banco, a função e os secrets, diz o que falta em linguagem simples e manda um aviso de teste para o aparelho.
+Abra **https://minhagaveta.github.io/#config-avisos** e entre com a sua conta da Gaveta (o mesmo assistente abre pelo link discreto "Para quem administra a Gaveta", na tela Notificações, enquanto o servidor de avisos não estiver configurado). São três passos:
 
-Pronto. Não precisa publicar o app de novo: a chave pública fica na tabela `app_config` do banco, e os aparelhos que já tinham ativado os avisos se inscrevem sozinhos na próxima vez que abrirem a Gaveta.
+1. **SQL Editor:** toque em **Copiar o SQL**, abra o SQL Editor pelo link do assistente (**New query**, se não abrir vazio), cole e clique em **Run**. Se o painel avisar de "operação destrutiva", confirme (são só as regras de acesso, `drop policy`). Deve aparecer "Pronto: avisos configurados no banco". O mesmo SQL está pronto no site: https://minhagaveta.github.io/supabase/configurar-avisos.sql (cópia que abre no navegador: `configurar-avisos.txt`).
+2. **Edge Functions:** clique em **Deploy a new function** > **Via Editor**, dê o nome `enviar-avisos`, apague o exemplo, cole o código (botão **Copiar o código**) e clique em **Deploy function**. Depois, nos detalhes da função, desligue **Verify JWT** e salve. O mesmo código está pronto no site: https://minhagaveta.github.io/supabase/functions/enviar-avisos/arquivo-unico.ts (cópia que abre no navegador: `arquivo-unico.txt`).
+3. **Testar agora:** o assistente chama a função com `{ "iniciar": true }` (ela cria as chaves na primeira vez e publica a pública na tabela `app_config`), confere se o banco já mostra a chave pública, diz o que falta em linguagem simples e manda um aviso de teste para o aparelho. Se você não tocar, o agendamento do banco faz a mesma inicialização sozinho em até 5 minutos depois de a função existir.
 
-O detalhe técnico, para quem quiser conferir ou fazer pela linha de comando, está abaixo.
+Pronto. Não precisa publicar o app de novo: os aparelhos que já tinham ativado os avisos leem a chave pública em `app_config` e se inscrevem sozinhos na próxima vez que abrirem a Gaveta.
+
+Os dois arquivos prontos são gerados a partir dos originais: `node supabase/gerar-configurar-avisos.mjs` (usa `supabase/notificacoes.sql` e o `SUPABASE_URL` de `js/config.js`) e `node supabase/gerar-arquivo-unico.mjs` (junta `index.ts` e `webpush.js`). O teste `tests/avisos-config.test.js` avisa se algum ficou desatualizado.
 
 ## Como a pessoa ativa os avisos
 
@@ -43,75 +42,37 @@ Cada aparelho tem a própria chave, então a fila é separada por aparelho: o te
 
 Se a pessoa ficar quase um mês sem abrir o app, os avisos acabam. Por isso, o último aviso da fila, no 27º dia, pede para abrir a Gaveta.
 
-## Passo a passo manual (linha de comando)
+## Onde ficam o segredo e as chaves
 
-O assistente acima faz tudo isto. Use este caminho só se preferir o terminal. Faça depois de ligar a nuvem ([NUVEM.md](NUVEM.md)).
+- **Tabela privada `avisos_privado`:** guarda o segredo do agendamento (linha `segredo`) e o par VAPID (linha `vapid`). Não tem permissão para `anon` nem `authenticated` (nem para a chave do servidor direto) e tem RLS ligada sem nenhuma política. Só três funções `security definer`, que só a chave do servidor pode chamar, mexem nela: `avisos_privado_ler()`, `avisos_vapid_guardar(publica, privada)` e `avisos_publicar_chave(publica)`.
+- **Segredo do agendamento:** o SQL sorteia 64 caracteres com `gen_random_uuid()` (gerador forte do Postgres), guarda na tabela e no Vault (`gaveta_avisos_segredo`, que o pg_cron lê). Rodar o SQL de novo não troca nada. A função compara o cabeçalho `x-avisos-segredo` com o valor da tabela em tempo constante (compara os SHA-256 inteiros).
+- **Chaves VAPID:** na primeira chamada (agendamento, `{ "iniciar": true }` ou aviso de teste), a função gera o par P-256 com o Web Crypto do Deno e chama `avisos_vapid_guardar`, que grava com `on conflict do nothing` e devolve o par que ficou. Duas chamadas ao mesmo tempo terminam usando o mesmo par. A chave pública vai para `app_config` (`vapid_public_key`), que qualquer aparelho pode ler.
+- **E-mail dos serviços de push** (`VAPID_SUBJECT`): `mailto:gaveta.financeira@gmail.com`, sem precisar de secret.
+- **Respostas sem login** (`{ "iniciar": true }` e `{ "diagnostico": true }`, este sem criar nada): só dizem se está pronto, a chave pública, se o par confere, de onde vêm as chaves e se o segredo existe. Nunca devolvem a privada nem o segredo.
 
-### 1. Gerar as chaves VAPID e o segredo
+### Configuração antiga (com secrets)
 
-As chaves VAPID identificam o seu app para os serviços de push do Google, da Apple e da Mozilla. Num computador com Node 20 ou mais novo, na pasta do projeto:
+Quem já configurou com os secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` e `AVISOS_SEGREDO` não precisa mudar nada: se os dois secrets VAPID existirem, valem eles (e o **Testar agora** publica a pública em `app_config`); `AVISOS_SEGREDO` continua abrindo o agendamento. Ao rodar o SQL novo, o segredo que já estava no Vault passa a valer também na tabela privada. Para passar a usar as chaves que a função cria, apague os secrets `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` (os aparelhos se inscrevem de novo sozinhos com a chave nova ao abrir o app).
 
-```
-node supabase/gerar-chaves-vapid.mjs
-```
+### Linha de comando (opcional)
 
-Aparecem três linhas: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `AVISOS_SEGREDO`. A chave pública pode ser divulgada. **A privada e o segredo não podem**: guarde-os num gerenciador de senhas e nunca os coloque no código nem no chat.
+Faça depois de ligar a nuvem ([NUVEM.md](NUVEM.md)).
 
-Outra opção é rodar `npx @pushforge/builder vapid`. Se usar outra ferramenta, a chave pública precisa estar no formato base64url de 65 bytes, que começa com `B`. A privada é o valor `d` de 32 bytes, também em base64url.
-
-### 2. Rodar o SQL
-
-1. No Supabase, abra **Integrations > Cron** e ligue o Cron. Depois abra **Database > Extensions**, procure `pg_net` e ligue. Se preferir, o próprio SQL tenta ligar os dois.
-2. No **SQL Editor**, crie os dois segredos que o agendamento usa. Troque os valores pelo endereço do seu projeto e pelo `AVISOS_SEGREDO` do passo 1:
-   ```sql
-   select vault.create_secret('https://SEU-PROJETO.supabase.co', 'gaveta_url');
-   select vault.create_secret('O-AVISOS_SEGREDO-DO-PASSO-1', 'gaveta_avisos_segredo');
+1. Rode `supabase/configurar-avisos.sql` no SQL Editor (ou `psql`). Se der erro sobre `pg_cron` ou `pg_net`, ligue o Cron em **Integrations > Cron** e a extensão `pg_net` em **Database > Extensions** e rode de novo.
+2. Publique a função sem a verificação de JWT:
    ```
-3. Numa consulta nova, cole todo o arquivo `supabase/notificacoes.sql` e clique em **Run**. Ele cria as tabelas com as regras de acesso (cada pessoa só vê e mexe no que é seu), a tabela pública `app_config`, as funções e o agendamento a cada 5 minutos. O `schema.sql` não muda.
-4. Grave a chave pública em `app_config` (é ela que os aparelhos leem):
-   ```sql
-   insert into public.app_config (chave, valor) values ('vapid_public_key', 'A-CHAVE-PUBLICA-DO-PASSO-1')
-   on conflict (chave) do update set valor = excluded.valor, atualizado = now();
+   supabase login
+   supabase link --project-ref SEU-PROJETO
+   supabase functions deploy enviar-avisos --no-verify-jwt
    ```
+   Ela faz a própria checagem: aceita o agendamento com o segredo, uma pessoa logada pedindo o aviso de teste (e manda só os avisos dela) ou `{ "iniciar": true }`, que não manda nada. Com a verificação ligada, o agendamento é recusado.
+3. Inicie: `curl -X POST https://SEU-PROJETO.supabase.co/functions/v1/enviar-avisos -H 'Content-Type: application/json' -d '{"iniciar":true}'` (ou espere a próxima rodada do agendamento).
 
-### 3. Criar os secrets da Edge Function
+O app lê a chave pública da tabela `app_config` a cada abertura e guarda a última lida no aparelho, para quando estiver sem internet. Só se a tabela não responder, ele usa `VAPID_PUBLIC_KEY` de `js/config.js`, que pode ficar vazio.
 
-Abra **Edge Functions > Secrets** (ou **Project Settings > Edge Functions**) e crie:
+### Testar num celular
 
-| Nome | Valor |
-|---|---|
-| `VAPID_PUBLIC_KEY` | a chave pública do passo 1 |
-| `VAPID_PRIVATE_KEY` | a chave privada do passo 1 |
-| `VAPID_SUBJECT` | `mailto:` e um e-mail seu, por exemplo `mailto:voce@exemplo.com` (os serviços de push usam para avisar em caso de problema) |
-| `AVISOS_SEGREDO` | o mesmo segredo do passo 1 (igual ao do Vault) |
-
-Pela linha de comando: `supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:... AVISOS_SEGREDO=...`.
-
-A URL do projeto e a chave secreta do servidor já chegam sozinhas na função. Não crie esses dois.
-
-### 4. Publicar a Edge Function
-
-A função fica em `supabase/functions/enviar-avisos/` (`index.ts` e `webpush.js`). Ela não usa bibliotecas de fora.
-
-- **Pela linha de comando** (Supabase CLI), na pasta do projeto:
-  ```
-  supabase login
-  supabase link --project-ref SEU-PROJETO
-  supabase functions deploy enviar-avisos --no-verify-jwt
-  ```
-- **Pelo painel:** em **Edge Functions**, clique em **Deploy a new function** > **Via Editor**, com o nome `enviar-avisos`. Cole o arquivo `supabase/functions/enviar-avisos/arquivo-unico.ts` (o `index.ts` e o `webpush.js` juntos, porque o editor do painel trabalha com um arquivo) e clique em **Deploy function**. Depois de mudar `index.ts` ou `webpush.js`, gere o arquivo único de novo com `node supabase/gerar-arquivo-unico.mjs` (o teste `tests/avisos-config.test.js` avisa se ele ficou desatualizado).
-
-Nos dois casos, **desligue a verificação de JWT** da função (a opção **Verify JWT** nos detalhes da função, no painel, ou com `--no-verify-jwt`). Ela faz a própria checagem: aceita só o agendamento com o `AVISOS_SEGREDO` ou uma pessoa logada pedindo o aviso de teste, e nesse caso manda só os avisos dela. Com a verificação ligada, o agendamento é recusado.
-
-### 5. Chave pública no app (não precisa mais editar código)
-
-O app lê a chave pública da tabela `app_config` (passo 2.4) a cada abertura e guarda a última lida no aparelho, para quando estiver sem internet. Só se a tabela não responder, ele usa `VAPID_PUBLIC_KEY` de `js/config.js`, que pode ficar vazio. Sem chave em nenhum dos dois, a tela de Notificações diz que os avisos com o app fechado ficam disponíveis quando a configuração terminar.
-
-A Edge Function também responde a `{ "diagnostico": true }`, sem login: diz se os quatro secrets existem e se a pública e a privada formam um par (é o que o botão **Testar agora** do assistente usa). Ela não lê nem manda avisos nesse caso.
-
-### 6. Testar
-
-1. No celular Android, instale a Gaveta (Chrome > ⋮ > **Instalar app**) e entre.
+1. No Android, instale a Gaveta (Chrome > ⋮ > **Instalar app**) e entre.
 2. Toque em **Ativar avisos** no cartão que aparece (ou abra **Conta > Notificações** e toque em **Ligar notificações neste aparelho**) e permita.
 3. Toque em **Mandar um aviso de teste agora**. O aviso chega em alguns segundos.
 4. Feche o app e espere um aviso de verdade. Para conferir no servidor:
@@ -125,7 +86,7 @@ A Edge Function também responde a `{ "diagnostico": true }`, sem login: diz se 
 
 No plano grátis, tudo isto cabe com folga:
 
-- **Edge Functions:** o plano grátis inclui 500 mil chamadas por mês, sem cobrança pelo que passar disso (o Supabase pode restringir o projeto se o limite estourar sempre). O agendamento roda a cada 5 minutos, mas **só chama a função quando há aviso na hora**. Mesmo com muita gente, são no máximo 288 chamadas por dia (cerca de 8.600 por mês). Como os avisos saem nos horários escolhidos, na prática são bem menos.
+- **Edge Functions:** o plano grátis inclui 500 mil chamadas por mês, sem cobrança pelo que passar disso (o Supabase pode restringir o projeto se o limite estourar sempre). O agendamento roda a cada 5 minutos, mas **só chama a função quando há aviso na hora** (ou enquanto a chave pública ainda não existe). Mesmo com muita gente, são no máximo 288 chamadas por dia (cerca de 8.600 por mês). Como os avisos saem nos horários escolhidos, na prática são bem menos.
 - **Banco:** cada aparelho guarda no máximo 200 avisos pendentes, de menos de 1 KB cada. Os enviados são apagados depois de 7 dias.
 - **Cron e pg_net:** sem custo extra. O pg_net guarda as respostas por 6 horas.
 - **Serviços de push** (Google, Apple, Mozilla): gratuitos.
@@ -144,7 +105,7 @@ No plano grátis, tudo isto cabe com folga:
 ## Documentação do Supabase usada
 
 - Criar e publicar uma Edge Function pelo painel: https://supabase.com/docs/guides/functions/quickstart-dashboard
-- Secrets das Edge Functions (página Edge Function Secrets): https://supabase.com/docs/guides/functions/secrets
+- Variáveis que o Supabase já entrega à função (SUPABASE_URL e a chave do servidor): https://supabase.com/docs/guides/functions/secrets
 - Agendar uma Edge Function com pg_cron, pg_net e Vault: https://supabase.com/docs/guides/functions/schedule-functions
 - Vault (`vault.create_secret`, `vault.update_secret`): https://supabase.com/docs/guides/database/vault
 - Cron (`cron.schedule` com o mesmo nome substitui o agendamento): https://supabase.com/docs/guides/cron/quickstart

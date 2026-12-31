@@ -103,10 +103,14 @@ class SupabaseBackend {
   async pushTeste() { return this.#http('/functions/v1/enviar-avisos', { method: 'POST', body: { teste: true } }); }
   /** Configuração pública do app (tabela app_config de supabase/notificacoes.sql), como a chave pública dos avisos. Não precisa de login. */
   async configPublica(chave) { return this.#http(`/rest/v1/app_config?select=valor&chave=eq.${encodeURIComponent(chave)}`, { auth: false }); }
-  /** Diagnóstico da Edge Function (assistente de configuração). Vai SEM login, de propósito: assim dá para ver se o Verify JWT está desligado. */
-  async pushDiagnostico() {
+  /**
+   * Inicia e confere a Edge Function (assistente de configuração): com { iniciar: true } ela cria as chaves dos avisos se ainda não
+   * existirem e publica a pública em app_config; a resposta só tem o que é público. Vai SEM login, de propósito: assim dá para ver
+   * se o Verify JWT está desligado. Com { iniciar: false } só confere, sem criar nada.
+   */
+  async pushDiagnostico({ iniciar = true } = {}) {
     try {
-      const r = await fetch(this.url + '/functions/v1/enviar-avisos', { method: 'POST', cache: 'no-store', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: '{"diagnostico":true}' });
+      const r = await fetch(this.url + '/functions/v1/enviar-avisos', { method: 'POST', cache: 'no-store', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: JSON.stringify(iniciar ? { iniciar: true } : { diagnostico: true }) });
       let corpo = null; try { corpo = await r.json(); } catch { /* resposta sem JSON */ }
       return { status: r.status, corpo };
     } catch { return { erroRede: true }; }

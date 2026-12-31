@@ -1,5 +1,6 @@
 // Junta index.ts e webpush.js num arquivo só, para criar a Edge Function pelo editor do painel do Supabase (que trabalha com um arquivo).
-// Uso: node supabase/gerar-arquivo-unico.mjs   (regrava supabase/functions/enviar-avisos/arquivo-unico.ts)
+// Uso: node supabase/gerar-arquivo-unico.mjs   (regrava supabase/functions/enviar-avisos/arquivo-unico.ts e a cópia arquivo-unico.txt,
+// que o navegador abre em vez de baixar)
 // O teste tests/avisos-config.test.js confere que o arquivo está em dia com os dois originais e se comporta igual.
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -18,6 +19,6 @@ export function arquivoUnico(index, webpush) {
 }
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const txt = arquivoUnico(readFileSync(new URL('index.ts', pasta), 'utf8'), readFileSync(new URL('webpush.js', pasta), 'utf8'));
-  writeFileSync(new URL('arquivo-unico.ts', pasta), txt);
-  console.log(`arquivo-unico.ts gerado (${txt.length} caracteres).`);
+  for (const n of ['arquivo-unico.ts', 'arquivo-unico.txt']) writeFileSync(new URL(n, pasta), txt);
+  console.log(`arquivo-unico.ts e .txt gerados (${txt.length} caracteres).`);
 }

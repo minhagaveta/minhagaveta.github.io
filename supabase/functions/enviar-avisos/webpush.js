@@ -17,11 +17,11 @@ export const endpointValido = u => typeof u === 'string' && u.length <= 1000 && 
 /** Chave VAPID privada a partir das duas partes em base64url: a pública (65 bytes, 04||x||y) e a privada (32 bytes). */
 export async function importarVapid(publica, privada) {
   const pub = deB64url(publica), d = deB64url(privada);
-  if (pub.length !== 65 || pub[0] !== 4 || d.length !== 32) throw new Error('Chaves VAPID malformadas: confira VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY.');
+  if (pub.length !== 65 || pub[0] !== 4 || d.length !== 32) throw new Error('Chaves VAPID malformadas: confira o par guardado no banco ou os secrets VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY.');
   const jwk = { kty: 'EC', crv: 'P-256', x: b64url(pub.slice(1, 33)), y: b64url(pub.slice(33)), d: b64url(d), ext: false };
   return { chave: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), publica: b64url(pub) };
 }
-/** Par de chaves VAPID novo (para o dono do app gerar uma vez). */
+/** Par de chaves VAPID novo (a função gera uma vez e guarda no banco). */
 export async function gerarVapid() {
   const par = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const jwk = await crypto.subtle.exportKey('jwk', par.privateKey), pub = new Uint8Array(await crypto.subtle.exportKey('raw', par.publicKey));
@@ -67,4 +67,25 @@ export async function montarPedido({ inscricao, texto, vapid, assunto, ttl = 12 
   const jwt = await jwtVapid(vapid, new URL(inscricao.endpoint).origin, assunto);
   return { url: inscricao.endpoint, init: { method: 'POST', body: await cifrarCarga(texto, inscricao.p256dh, inscricao.auth), headers: {
     TTL: String(ttl), Urgency: urgencia, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: `vapid t=${jwt}, k=${vapid.publica}` } } };
+}
+
+/* ---------- Valores privados guardados no banco (tabela avisos_privado) ---------- */
+/** Par VAPID no formato certo ({ publica, privada } em base64url) ou null. */
+export const parValido = v => v && typeof v === 'object' && /^B[A-Za-z0-9_-]{86}$/.test(v.publica) && /^[A-Za-z0-9_-]{43}$/.test(v.privada) ? { publica: v.publica, privada: v.privada } : null;
+/** Lê o que avisos_privado_ler() devolveu ({ segredo, vapid: texto JSON }) e descarta o que estiver fora do formato. */
+export function lerPrivado(o) {
+  const r = { segredo: '', vapid: null };
+  if (!o || typeof o !== 'object') return r;
+  if (typeof o.segredo === 'string' && /^[A-Za-z0-9_-]{32,200}$/.test(o.segredo)) r.segredo = o.segredo;
+  let v = o.vapid; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+  r.vapid = parValido(v);
+  return r;
+}
+/** Compara dois textos em tempo constante: compara os SHA-256 (sempre 32 bytes) inteiros, sem parar na primeira diferença. Vazio nunca vale. */
+export async function iguais(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const [x, y] = await Promise.all([a, b].map(async t => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t)))));
+  let d = 0;
+  for (let i = 0; i < 32; i++) d |= x[i] ^ y[i];
+  return d === 0;
 }

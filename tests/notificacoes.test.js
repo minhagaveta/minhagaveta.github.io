@@ -191,6 +191,7 @@ test('Edge Function: exige o segredo ou um login, manda, apaga inscrições mort
     chamadas.push({ url, init });
     if (url.endsWith('/rpc/push_pegar')) return new Response(JSON.stringify([{ fila_id: 1, ...c.inscricao, endpoint: 'https://fcm.googleapis.com/fcm/send/ok', payload: 'carga-cifrada' }, { fila_id: 2, ...c.inscricao, endpoint: 'https://fcm.googleapis.com/fcm/send/morta', payload: 'x' }]));
     if (url.endsWith('/rpc/push_apagar_inscricoes')) return new Response(null, { status: 204 });
+    if (url.endsWith('/rpc/avisos_privado_ler')) return new Response(JSON.stringify({ segredo: 'b'.repeat(64) }));
     if (url.endsWith('/auth/v1/user')) return init.headers.Authorization === 'Bearer eyJbom' ? new Response(JSON.stringify({ id: 'u1' })) : new Response('{}', { status: 401 });
     if (url.endsWith('/send/ok')) return new Response(null, { status: 201 });
     if (url.endsWith('/send/morta')) return new Response(null, { status: 410 });
@@ -199,9 +200,15 @@ test('Edge Function: exige o segredo ou um login, manda, apaga inscrições mort
   try {
     try { await import('../supabase/functions/enviar-avisos/index.ts'); } catch (e) { t.skip('este Node não lê TypeScript: ' + e.message); return; }
     const pede = (headers, body = '{}', method = 'POST') => handler(new Request('https://f.supabase.co/functions/v1/enviar-avisos', { method, headers, body: method === 'POST' ? body : undefined }));
+    assert.equal((await pede({})).status, 401);
+    assert.equal(chamadas.filter(x => x.url.includes('/rest/')).length, 0, 'sem segredo nem login, nem chega no banco');
     assert.equal((await pede({ 'x-avisos-segredo': 'errado' })).status, 401);
-    assert.equal(chamadas.filter(x => x.url.includes('/rest/')).length, 0, 'sem autorização, nem chega no banco');
+    assert.deepEqual(chamadas.map(x => x.url.split('/rest/v1/')[1]).filter(Boolean), ['rpc/avisos_privado_ler'], 'segredo errado: só confere o do banco, não pega avisos');
+    chamadas.length = 0;
+    assert.equal((await pede({ 'x-avisos-segredo': 'b'.repeat(64) })).status, 200, 'o segredo sorteado pelo banco também abre');
+    chamadas.length = 0;
     const r = await pede({ 'x-avisos-segredo': 'um-segredo-bem-longo' });
+    assert.ok(!chamadas.some(x => x.url.endsWith('/rpc/avisos_privado_ler')), 'com os secrets antigos, nem lê a tabela privada');
     assert.deepEqual(await r.json(), { enviados: 1, falhas: 0, apagadas: 1 });
     const pegar = chamadas.find(x => x.url.endsWith('/rpc/push_pegar'));
     assert.equal(pegar.init.headers.apikey, 'sb_secret_abc'); assert.equal(pegar.init.headers.Authorization, undefined); assert.deepEqual(JSON.parse(pegar.init.body), { p_limite: 300 });

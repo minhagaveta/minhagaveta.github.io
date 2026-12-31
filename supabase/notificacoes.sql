@@ -1,6 +1,11 @@
 -- Notificações da Gaveta (avisos no celular com o app fechado).
--- Execute no SQL Editor do Supabase DEPOIS do schema.sql. Pode ser executado de novo: não apaga dados.
--- Passo a passo completo em NOTIFICACOES.md.
+-- Não rode este arquivo sozinho: use supabase/configurar-avisos.sql (este arquivo com o endereço do projeto no começo),
+-- que o assistente da tela config-avisos também mostra pronto para copiar. Execute DEPOIS do schema.sql.
+-- Pode ser executado de novo: não apaga dados e não troca segredos nem chaves que já existem. Passo a passo em NOTIFICACOES.md.
+--
+-- Nenhum segredo é escrito aqui nem copiado por pessoas: o segredo do agendamento é sorteado pelo próprio banco (parte 2c)
+-- e o par de chaves VAPID é criado pela Edge Function enviar-avisos na primeira chamada. Os dois ficam na tabela privada
+-- avisos_privado, que só a chave do servidor alcança (pelas funções da parte 4).
 --
 -- O que o servidor guarda: para cada aparelho, o endereço de push que o navegador deu (endpoint + chaves públicas)
 -- e, para cada aviso, só a hora de envio, o tipo e um texto JÁ CIFRADO no aparelho, com uma chave que nunca sai dele.
@@ -70,9 +75,40 @@ drop policy if exists "todos leem a configuracao publica" on public.app_config;
 create policy "todos leem a configuracao publica" on public.app_config for select to anon, authenticated using (chave in ('vapid_public_key'));
 revoke all on public.app_config from anon, authenticated;
 grant select on public.app_config to anon, authenticated;
--- Para gravar a chave pública (o assistente da tela config-avisos já monta esta linha):
---   insert into public.app_config (chave, valor) values ('vapid_public_key', 'A-CHAVE-PUBLICA')
---   on conflict (chave) do update set valor = excluded.valor, atualizado = now();
+-- A chave pública é gravada aqui pela Edge Function (função avisos_vapid_guardar, parte 4), na primeira chamada.
+
+-- ============================================================
+-- 2c. Valores privados dos avisos (avisos_privado): o segredo do agendamento e o par de chaves VAPID.
+--     Sem acesso nenhum para anon e authenticated (nem para a chave do servidor direto): sem permissões e RLS sem políticas.
+--     Só as funções da parte 4 (security definer) leem e gravam, e só a chave do servidor pode chamá-las.
+-- ============================================================
+create table if not exists public.avisos_privado (
+  chave text primary key check (chave in ('segredo', 'vapid')),
+  valor text not null check (length(valor) between 32 and 1000),
+  criado timestamptz not null default now()
+);
+alter table public.avisos_privado enable row level security; -- sem políticas: ninguém de fora lê nem grava
+revoke all on public.avisos_privado from public, anon, authenticated, service_role;
+
+-- Segredo do agendamento: sorteado aqui uma vez (64 caracteres de gen_random_uuid, gerador forte do Postgres), guardado nesta
+-- tabela e no Vault, de onde o pg_cron o lê. Se o Vault já tinha um (configuração antiga, com o secret AVISOS_SEGREDO),
+-- ele passa a valer também aqui. Rodar de novo não troca nada.
+create extension if not exists supabase_vault;
+do $gaveta$
+declare s text := (select valor from public.avisos_privado where chave = 'segredo'); antigo text;
+begin
+  if s is null then
+    antigo := (select decrypted_secret from vault.decrypted_secrets where name = 'gaveta_avisos_segredo' limit 1);
+    s := case when antigo ~ '^[A-Za-z0-9_-]{32,200}$' then antigo else replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '') end;
+    insert into public.avisos_privado (chave, valor) values ('segredo', s) on conflict (chave) do nothing;
+    s := (select valor from public.avisos_privado where chave = 'segredo');
+  end if;
+  if not exists (select 1 from vault.secrets where name = 'gaveta_avisos_segredo') then
+    perform vault.create_secret(s, 'gaveta_avisos_segredo');
+  elsif (select decrypted_secret from vault.decrypted_secrets where name = 'gaveta_avisos_segredo' limit 1) is distinct from s then
+    perform vault.update_secret((select id from vault.secrets where name = 'gaveta_avisos_segredo' limit 1), s, 'gaveta_avisos_segredo');
+  end if;
+end $gaveta$;
 
 -- ============================================================
 -- 3. Funções chamadas pelo app (com o login da pessoa)
@@ -146,16 +182,41 @@ language sql security definer set search_path = '' as $$
   delete from public.push_subscriptions where endpoint = any (p_endpoints);
 $$;
 
-revoke all on function public.push_pegar(integer, uuid), public.push_apagar_inscricoes(text[]) from public, anon, authenticated;
-grant execute on function public.push_pegar(integer, uuid), public.push_apagar_inscricoes(text[]) to service_role;
+-- Valores privados para a função: { "segredo": "...", "vapid": "{\"publica\":...,\"privada\":...}" } (o que existir).
+create or replace function public.avisos_privado_ler() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(chave, valor), '{}'::jsonb) from public.avisos_privado;
+$$;
+
+-- Guarda o par VAPID se ainda não houver um (o primeiro que chegar fica: duas chamadas ao mesmo tempo não criam dois),
+-- publica a chave pública em app_config e devolve o par que vale ({ publica, privada }).
+create or replace function public.avisos_vapid_guardar(p_publica text, p_privada text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if coalesce(p_publica, '') !~ '^B[A-Za-z0-9_-]{86}$' or coalesce(p_privada, '') !~ '^[A-Za-z0-9_-]{43}$' then raise exception 'Par de chaves VAPID fora do formato.'; end if;
+  insert into public.avisos_privado (chave, valor) values ('vapid', jsonb_build_object('publica', p_publica, 'privada', p_privada)::text) on conflict (chave) do nothing;
+  v := (select valor::jsonb from public.avisos_privado where chave = 'vapid');
+  insert into public.app_config (chave, valor) values ('vapid_public_key', v->>'publica')
+  on conflict (chave) do update set valor = excluded.valor, atualizado = now() where public.app_config.valor is distinct from excluded.valor;
+  return v;
+end $$;
+
+-- Publica uma chave pública que a função recebeu pelos secrets antigos (VAPID_PUBLIC_KEY).
+create or replace function public.avisos_publicar_chave(p_publica text) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.app_config (chave, valor) values ('vapid_public_key', p_publica)
+  on conflict (chave) do update set valor = excluded.valor, atualizado = now() where public.app_config.valor is distinct from excluded.valor;
+$$;
+
+revoke all on function public.push_pegar(integer, uuid), public.push_apagar_inscricoes(text[]), public.avisos_privado_ler(), public.avisos_vapid_guardar(text, text), public.avisos_publicar_chave(text) from public, anon, authenticated;
+grant execute on function public.push_pegar(integer, uuid), public.push_apagar_inscricoes(text[]), public.avisos_privado_ler(), public.avisos_vapid_guardar(text, text), public.avisos_publicar_chave(text) to service_role;
 
 -- ============================================================
--- 5. Agendamento: a cada 5 minutos o banco chama a Edge Function, MAS só quando há aviso na hora.
+-- 5. Agendamento: a cada 5 minutos o banco chama a Edge Function, MAS só quando há aviso na hora
+--    (ou enquanto a chave pública ainda não existe: aí pede { "iniciar": true } para a função criar as chaves).
 --    Assim a função quase não é chamada (poucas vezes por dia), bem abaixo do limite do plano grátis.
---    Antes de executar esta parte, crie os dois segredos no Vault (o assistente da tela config-avisos já monta isso):
---      select vault.create_secret('https://SEU-PROJETO.supabase.co', 'gaveta_url');
---      select vault.create_secret('UM-TEXTO-ALEATORIO-LONGO', 'gaveta_avisos_segredo');
---    O mesmo texto aleatório vai no secret AVISOS_SEGREDO da Edge Function.
+--    O endereço do projeto (gaveta_url, público) e o segredo (gaveta_avisos_segredo, parte 2c) vêm do Vault.
 -- ============================================================
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
@@ -164,10 +225,11 @@ select cron.schedule('gaveta-enviar-avisos', '*/5 * * * *', $job$
   select net.http_post(
     url := (select decrypted_secret from vault.decrypted_secrets where name = 'gaveta_url') || '/functions/v1/enviar-avisos',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-avisos-segredo', (select decrypted_secret from vault.decrypted_secrets where name = 'gaveta_avisos_segredo')),
-    body := '{}'::jsonb,
+    body := jsonb_build_object('iniciar', not exists (select 1 from public.app_config where chave = 'vapid_public_key')),
     timeout_milliseconds := 25000
   )
-  where exists (select 1 from public.push_queue where enviado_em is null and send_at <= now());
+  where exists (select 1 from public.push_queue where enviado_em is null and send_at <= now())
+     or not exists (select 1 from public.app_config where chave = 'vapid_public_key');
 $job$);
 
 -- Para conferir:    select * from cron.job_run_details order by start_time desc limit 10;
