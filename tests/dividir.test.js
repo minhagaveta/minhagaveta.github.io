@@ -70,6 +70,45 @@ test('saldo do mês: gastos do extrato, avulsas, quem pagou, acertos e mês fech
   assert.deepEqual(C.calcula(s, '2026-12').anterior, [10000, -10000]); assert.deepEqual(C.calcula(s, '2026-12').transf, [{ de: 'p1', para: 'p0', valor: 10000 }]);
 });
 
+test('mês fechado guarda a regra e os pesos: trocar a regra depois não muda o que já passou', () => {
+  const tx = [{ id: 'n1', date: '2026-11-05', desc: 'Mercado', amount: -100000, cat: 'casa', account: 'A' }, { id: 'd1', date: '2026-12-05', desc: 'Mercado', amount: -100000, cat: 'casa', account: 'A' }];
+  const s = estado({ people: pessoas(200000, 600000), rule: 'igual', accountPayer: { A: 'p0' } }, tx);
+  // Fecha novembro com meio a meio.
+  s.split.closed = [{ ym: '2026-11', at: '2026-12-01', ...C.fotoRegra(s.split) }];
+  assert.deepEqual(s.split.closed[0].pesos, { p0: 1, p1: 1 });
+  assert.deepEqual(C.calcula(s, '2026-11').saldo, [50000, -50000]);
+  // Troca para proporcional à renda: novembro continua meio a meio; dezembro (aberto) usa a regra nova.
+  s.split.rule = 'renda';
+  let nov = C.calcula(s, '2026-11'); assert.deepEqual(nov.saldo, [50000, -50000]); assert.equal(nov.rule, 'igual'); assert.equal(nov.guardada, true); assert.deepEqual(nov.avisos, []);
+  assert.deepEqual(C.percentuais(s.split, '2026-11'), [50, 50]); assert.deepEqual(C.percentuais(s.split, '2026-12'), [25, 75]);
+  const dez = C.calcula(s, '2026-12'); assert.equal(dez.guardada, false); assert.deepEqual(dez.deve, [25000, 75000]);
+  assert.deepEqual(dez.anterior, [50000, -50000]); assert.deepEqual(dez.saldo, [125000, -125000]);
+  // Renda mudou e entrou uma terceira pessoa: o mês fechado não muda e quem entrou não paga o passado.
+  s.split.people[1].income = 100000; s.split.people.push({ id: 'p2', name: 'Pessoa 2', income: 0, pix: '', pixType: '' });
+  nov = C.calcula(s, '2026-11'); assert.deepEqual(nov.saldo, [50000, -50000, 0]);
+  // Sobrevive ao normalizador (idempotente) e descarta peso de pessoa que saiu ou inválido.
+  const n1 = C.normaliza(s).split; assert.deepEqual(C.normaliza({ ...s, split: n1 }).split, n1);
+  assert.deepEqual(n1.closed[0], { ym: '2026-11', at: '2026-12-01', rule: 'igual', pesos: { p0: 1, p1: 1 } });
+  const lixo = C.normaliza({ split: { people: pessoas(0, 0), closed: [{ ym: '2026-10', at: '2026-11-01', rule: 'xx', pesos: { p0: 1 } }, { ym: '2026-11', at: '2026-12-01', rule: 'fixo', pesos: { p0: 4000, p1: -1, zz: 5, p9: 1 } }] } }).split;
+  assert.deepEqual(lixo.closed, [{ ym: '2026-10', at: '2026-11-01' }, { ym: '2026-11', at: '2026-12-01', rule: 'fixo', pesos: { p0: 4000 } }]);
+});
+
+test('mês fechado antes desta versão (sem regra) usa a regra de agora, e congelaFechados guarda a de agora', () => {
+  const tx = [{ id: 'n1', date: '2026-11-05', desc: 'Mercado', amount: -100000, cat: 'casa', account: 'A' }];
+  const s = estado({ people: pessoas(200000, 600000), rule: 'renda', accountPayer: { A: 'p0' }, closed: [{ ym: '2026-11', at: '2026-12-01' }] }, tx);
+  assert.deepEqual(s.split.closed[0], { ym: '2026-11', at: '2026-12-01' });
+  let nov = C.calcula(s, '2026-11'); assert.equal(nov.guardada, false); assert.deepEqual(nov.deve, [25000, 75000]);
+  // Antes de trocar a regra, a tela congela os meses fechados sem regra.
+  s.split.closed = C.congelaFechados(s.split); s.split.rule = 'igual';
+  assert.deepEqual(s.split.closed[0], { ym: '2026-11', at: '2026-12-01', rule: 'renda', pesos: { p0: 200000, p1: 600000 } });
+  nov = C.calcula(s, '2026-11'); assert.equal(nov.guardada, true); assert.deepEqual(nov.deve, [25000, 75000]);
+  // Congelar de novo não muda o que já foi guardado.
+  assert.deepEqual(C.congelaFechados(s.split), s.split.closed);
+  // Pesos guardados todos zerados (pessoas saíram): volta para a regra de agora em vez de travar.
+  s.split.closed = [{ ym: '2026-11', at: '2026-12-01', rule: 'renda', pesos: { p0: 0 } }];
+  assert.equal(C.calcula(s, '2026-11').guardada, false);
+});
+
 test('chave Pix: tipo e formato', () => {
   assert.equal(C.tipoChave('fulano@exemplo.com'), 'email'); assert.equal(C.tipoChave('123E4567-E12B-12D1-A456-426655440000'), 'aleatoria');
   assert.equal(C.tipoChave('529.982.247-25'), 'cpf'); assert.equal(C.tipoChave('11987654321'), 'celular'); assert.equal(C.tipoChave('(11) 98765-4321'), 'celular'); assert.equal(C.tipoChave('12.345.678/0001-95'), 'cnpj');

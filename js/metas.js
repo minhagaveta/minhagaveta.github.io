@@ -150,7 +150,8 @@ function editarMeta(app, m) {
   { ok: m ? 'Salvar' : 'Criar meta', onOk: f => {
     const nome = String(f.get('n') || '').trim().slice(0, 60), alvo = lerValor(f.get('alvo'), 'Valor'), due = /^\d{4}-\d{2}-\d{2}$/.test(f.get('due')) ? f.get('due') : '';
     if (!nome) throw new Error('Dê um nome à meta.'); if (!alvo) throw new Error('Informe quanto quer juntar.');
-    if (m) { Object.assign(m, { name: nome, target: alvo, due, upd: hoje() }); app.salvar(); return toast('Meta atualizada.'); }
+    // Num projeto de vida, digitar outro alvo trava o valor (alvoManual); sem isso, o alvo segue a soma dos itens.
+    if (m) { Object.assign(m, { name: nome, target: alvo, due, upd: hoje() }, m.itens?.length && alvo !== M.alvoItens(m.itens) && { alvoManual: true }); app.salvar(); return toast('Meta atualizada.'); }
     if (g.list.length >= M.MAX_METAS) throw new Error(`O limite é de ${M.MAX_METAS} metas.`);
     const ini = lerValor(f.get('ini'), 'Valor guardado'), nova = { id: crypto.randomUUID(), name: nome, target: alvo, due, created: hoje(), upd: hoje(), deposits: ini ? [{ id: crypto.randomUUID(), date: hoje(), value: ini }] : [] };
     g.list.push(nova); marca(app.state); app.salvar(); toast(`Meta ${nome} criada.`);

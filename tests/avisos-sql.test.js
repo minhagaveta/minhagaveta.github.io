@@ -109,3 +109,20 @@ test('par VAPID: guardado uma vez, a pública vai para app_config, chamadas segu
   psql(db, `set role service_role; select public.avisos_publicar_chave('${c.publica}')`);
   assert.equal(psql(db, `select valor from public.app_config`), c.publica);
 });
+
+// Sem Postgres: os tipos que o aparelho manda são exatamente os que o check do SQL aceita, e os tipos novos do aparelho
+// (desejo, garantia, saúde, INSS, golpe...) viram um desses, para não precisar de SQL novo nem mostrar palavras sensíveis ao servidor.
+test('tipos dos avisos: o aparelho só manda tipos que o check do SQL já aceita', async () => {
+  const N = await import('../js/notificacoes-calc.js');
+  for (const arq of ['notificacoes.sql', 'configurar-avisos.sql']) {
+    const sql = readFileSync(new URL('../supabase/' + arq, import.meta.url), 'utf8'), m = /tipo text not null check \(tipo in \(([^)]*)\)\)/.exec(sql);
+    assert.ok(m, `check de tipo em ${arq}`);
+    const aceitos = m[1].split(',').map(x => x.trim().replace(/^'|'$/g, ''));
+    assert.deepEqual([...aceitos].sort(), [...N.TIPOS].sort(), `TIPOS igual ao check de ${arq}`);
+    for (const [k, v] of Object.entries(N.TIPO_SERVIDOR)) assert.ok(aceitos.includes(v), `${k} → ${v} aceito por ${arq}`);
+  }
+  for (const t of ['desejo', 'garantia', 'saldo', 'esquecido', 'desafio', 'aluguel', 'saude', 'inss', 'golpe', 'casal', 'divida', 'mesada', 'qualquer-coisa', '', undefined, '__proto__', 'constructor'])
+    assert.ok(N.TIPOS.includes(N.tipoServidor(t)), String(t));
+  const servidor = new Set(Object.values(N.TIPO_SERVIDOR));
+  for (const palavra of ['golpe', 'saude', 'inss', 'gravidez', 'divida', 'desejo', 'garantia']) assert.ok(!servidor.has(palavra), `${palavra} não vai para o servidor`);
+});

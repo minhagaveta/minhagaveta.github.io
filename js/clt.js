@@ -25,7 +25,7 @@ const ABAS = [['salario', 'Salário líquido'], ['ferias', 'Férias'], ['decimo'
 const AVISO = 'Simulação com as regras gerais da CLT. Convenção coletiva, acordo da empresa, faltas, afastamentos e outros casos especiais podem mudar os valores. Confira sempre o seu holerite ou o termo de rescisão.';
 
 // Entradas lembradas no cofre (state.clt) e as desta visita (memória da tela, não gravadas).
-const mem = { he50: '', he100: '', jornada: 220, dias: 30, vende: false, adiantar: false, meses: 12, tipo: 'semJusta', admissao: '', saida: '', aviso: 'indenizado', vencidas: 0, dobro: false, fgts: 0, adiant13: 0 };
+const mem = { he50: '', he100: '', jornada: C.divisorJornada(), dias: 30, vende: false, adiantar: false, meses: 12, tipo: 'semJusta', admissao: '', saida: '', aviso: 'indenizado', vencidas: 0, dobro: false, fgts: 0, adiant13: 0 };
 let tSalva;
 const guarda = app => { clearTimeout(tSalva); tSalva = setTimeout(() => { try { app.session.save(); } catch {} }, 1200); };
 const base = app => (app.state.clt ||= C.normaliza({}).clt);
@@ -42,7 +42,8 @@ function tela(app, t) {
   mostra(aba);
   return [cab(t), h('div', { class: 'pilha' },
     h('p', { class: 'mudo' }, 'Para quem trabalha com carteira assinada (CLT). Digite o salário que está na carteira e veja quanto cai na conta, quanto vêm as férias e o 13º e o que entra numa rescisão. Tudo é calculado aqui no aparelho.'),
-    T.outroAno > 0 && h('p', { class: 'nota aviso' }, `As tabelas de ${T.outroAno} ainda não estão no app. As contas usam as de ${T.ano}, então os valores podem mudar um pouco.`),
+    T.outroAno > 0 ? h('p', { class: 'nota aviso' }, `A confirmar: as tabelas de ${T.outroAno} ainda não estão no app. As contas usam as de ${T.ano}, então os valores podem mudar um pouco.`)
+      : T.provisorio && h('p', { class: 'nota aviso clt-provisorio' }, `A confirmar: o salário mínimo de ${T.ano} (${brl(T.salarioMinimo)}) já está no app, mas as faixas do INSS e a tabela do imposto de renda de ${T.ano} ainda não saíram. Até sair, as contas usam as de ${T.ano - 1}, e o resultado pode mudar alguns reais.`),
     lista, corpo, rodape(T))];
 }
 
@@ -56,7 +57,7 @@ function salario(app, T) {
   };
   const vt = caixa('clt-vt', b.vt, 'Desconto de vale-transporte (até 6% do salário)', () => calcula());
   const calcula = () => {
-    const v = { bruto: le(f.bruto.value), pensao: le(f.pensao.value), outros: le(f.outros.value), vtCusto: le(f.vtCusto.value) }, dep = +f.dep.value || 0, he50 = +f.he50.value || 0, he100 = +f.he100.value || 0, jornada = +f.jornada.value || 220;
+    const v = { bruto: le(f.bruto.value), pensao: le(f.pensao.value), outros: le(f.outros.value), vtCusto: le(f.vtCusto.value) }, dep = +f.dep.value || 0, he50 = +f.he50.value || 0, he100 = +f.he100.value || 0, jornada = +f.jornada.value || C.divisorJornada();
     const falta = [[v.bruto != null, 'o salário bruto'], [v.pensao != null, 'a pensão'], [v.outros != null, 'os outros descontos'], [v.vtCusto != null, 'o custo do vale-transporte'], [Number.isInteger(dep) && dep >= 0 && dep <= 20, 'os dependentes (0 a 20)'], [he50 >= 0 && he100 >= 0 && he50 <= 200 && he100 <= 200, 'as horas extras (0 a 200)'], [jornada >= 1 && jornada <= 300, 'a jornada mensal']].filter(([ok]) => !ok).map(([, n]) => n);
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}. Use valores como 3.000,00.`)); return; }
     erro.replaceChildren();
@@ -74,7 +75,7 @@ function salario(app, T) {
       campo('Outros descontos do holerite', f.outros, 'Plano de saúde, odontológico, refeição, empréstimo consignado. Não mudam o imposto do mês.')),
     vt, campo('Custo da passagem no mês (opcional)', f.vtCusto, 'Se a passagem custar menos que 6% do salário, o desconto é só o custo dela.'),
     h('details', { class: 'clt-extra' }, h('summary', null, 'Teve horas extras? (opcional)'), h('div', { class: 'trio' },
-      campo('Horas a 50%', f.he50, 'Dias de semana. A hora vale 1,5 vez a normal.'), campo('Horas a 100%', f.he100, 'Domingos e feriados, em geral.'), campo('Jornada mensal (horas)', f.jornada, '220 para quem trabalha 44 horas por semana.')),
+      campo('Horas a 50%', f.he50, 'Dias de semana. A hora vale 1,5 vez a normal.'), campo('Horas a 100%', f.he100, 'Domingos e feriados, em geral.'), campo('Jornada mensal (horas)', f.jornada, `Hoje o padrão é ${C.divisorJornada()}: 220 até 2026 (44 horas por semana), 210 a partir de 1º/1/2027 (42 horas) e 200 a partir de 16/12/2027 (40 horas), pela EC 141/2026. Se o seu contrato tem outra jornada, use a dele.`)),
       h('p', { class: 'mudo peq' }, 'O valor da hora é o salário dividido pela jornada mensal. O reflexo das horas extras no descanso semanal remunerado (DSR) não entra nesta conta, então o holerite pode vir um pouco maior.')),
     erro), saida];
 }
@@ -260,7 +261,7 @@ function resultadoRescisao(x, T) {
 /* ---------- Fontes ---------- */
 function rodape(T) {
   return h('footer', { class: 'pilha j clt-rodape' }, avisoEstimativa('Simulação, não substitui o cálculo da empresa nem de um contador.'), h('p', { class: 'mudo peq' }, AVISO),
-    h('p', { class: 'mudo peq' }, `Tabelas de ${T.ano}. INSS: ${T.inss.fonte}, de ${dia(T.inss.data)}; teto de ${brl(T.inss.teto)}. Imposto de renda: ${T.irrf.fonte}, página atualizada em ${dia(T.irrf.data)}; dependente ${brl(T.irrf.dependente)}; desconto simplificado ${brl(T.irrf.simplificado)}. Redução: ${T.reducao.fonte}, de ${dia(T.reducao.data)}. Regras de aviso prévio: Lei 12.506/2011; férias, 13º e rescisão: CLT e Lei 4.090/1962; seguro-desemprego: Ministério do Trabalho e Emprego. Tabelas conferidas em 30/12/2026.`));
+    h('p', { class: 'mudo peq' }, `Tabelas de ${T.ano}${T.provisorio ? ' (a confirmar)' : ''}.${T.minimo ? ` Salário mínimo de ${brl(T.salarioMinimo)}: ${T.minimo.fonte}.` : ''} INSS: ${T.inss.fonte}, de ${dia(T.inss.data)}; teto de ${brl(T.inss.teto)}. Imposto de renda: ${T.irrf.fonte}, página atualizada em ${dia(T.irrf.data)}; dependente ${brl(T.irrf.dependente)}; desconto simplificado ${brl(T.irrf.simplificado)}. Redução: ${T.reducao.fonte}, de ${dia(T.reducao.data)}. Regras de aviso prévio: Lei 12.506/2011; férias, 13º e rescisão: CLT e Lei 4.090/1962; seguro-desemprego: Ministério do Trabalho e Emprego. Jornada mensal padrão (divisor da hora): ${C.JORNADA_FONTE.fonte}. Tabelas conferidas em 31/12/2026.`));
 }
 
 export const TELAS = { clt: ['Salário, férias, 13º e rescisão', tela] };

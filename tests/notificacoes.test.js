@@ -222,3 +222,19 @@ test('Edge Function: exige o segredo ou um login, manda, apaga inscrições mort
     assert.equal((await pede({}, null, 'OPTIONS')).headers.get('access-control-allow-origin'), '*');
   } finally { globalThis.Deno = antes.Deno; globalThis.fetch = antes.fetch; }
 });
+
+test('tipo do aparelho vira um tipo genérico do servidor (a fila nunca leva golpe, saúde ou INSS)', async () => {
+  for (const t of N.TIPOS) assert.equal(N.tipoServidor(t), t);
+  assert.equal(N.tipoServidor('desejo'), 'meta'); assert.equal(N.tipoServidor('desafio'), 'meta'); assert.equal(N.tipoServidor('casal'), 'meta');
+  assert.equal(N.tipoServidor('garantia'), 'anual'); assert.equal(N.tipoServidor('aluguel'), 'anual'); assert.equal(N.tipoServidor('saude'), 'anual'); assert.equal(N.tipoServidor('inss'), 'anual');
+  assert.equal(N.tipoServidor('saldo'), 'conta'); assert.equal(N.tipoServidor('divida'), 'conta');
+  assert.equal(N.tipoServidor('golpe'), 'resumo'); assert.equal(N.tipoServidor('esquecido'), 'resumo'); assert.equal(N.tipoServidor('mei'), 'darf');
+  assert.equal(N.tipoServidor('nao-existe'), 'resumo'); assert.equal(N.tipoServidor('toString'), 'resumo'); assert.equal(N.tipoServidor(undefined), 'resumo');
+  assert.ok(Object.isFrozen(N.TIPO_SERVIDOR));
+  const k = await N.novaChave(), ap = crypto.randomUUID(), quando = new Date(Date.now() + 864e5);
+  const linhas = await N.linhasDaFila(k, ap, [{ id: 'golpe:1', tipo: 'golpe', quando, titulo: 'Kit antigolpe', texto: 'x', tela: 'visao', tag: 'golpe-1' }, { id: 'saude:1', tipo: 'saude', quando, titulo: 'Plano de saúde', texto: 'y', tela: 'visao', tag: 'saude-1' }]);
+  assert.deepEqual(linhas.map(l => l.tipo), ['resumo', 'anual']);
+  assert.ok(linhas.every(l => !/golpe|sa[uú]de/i.test(l.tipo + l.payload_cifrado)));
+  // O texto continua com o tipo de verdade, só que cifrado.
+  assert.equal((await N.decifrarAviso(k, linhas[0].payload_cifrado)).tag, 'golpe-1');
+});

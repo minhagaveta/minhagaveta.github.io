@@ -2,7 +2,10 @@
 // Puro (sem DOM), testável no Node. Não importa state.js nem finance.js (state.js importa este arquivo):
 // o plano do mês chega por injeção (`planoDe`, que é plano.planoDoMes já com o estado certo).
 import { totalSnap } from './patrimonio-calc.js';
-import { ocorrencias } from './anuais-calc.js';
+import { ocorrencias, MODELOS, modelo, sugestao, achadosNosLancamentos, resumo as resumoAnuais, ipva, calendario, mesesEntre } from './anuais-calc.js';
+import { todasCompras, situacao } from './cartoes-calc.js';
+import { statusMeta, ultimaAtualizacao } from './metas-calc.js';
+import { TABELAS, tabela, decimo, ferias } from './clt-calc.js';
 
 const RECEITA = '_receita', TRANSF = '_transf', INVEST = '_invest'; // iguais aos de state.js
 export const MAX_VISTOS = 36, MAX_PLANOS = 12, MAX_APLICADAS = 60;
@@ -16,7 +19,37 @@ const D = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
 const V = v => Number.isSafeInteger(v) && v >= 0 && v < 1e12 ? v : 0;
 const O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const CH = /^[a-z0-9_][a-z0-9_-]{0,59}$/;
-export const fechVazio = () => ({ vistos: [], planos: {}, aplicadas: [] });
+const VS = v => Number.isSafeInteger(v) && Math.abs(v) < 1e12 ? v : 0;
+const N = (v, a, b, pad) => Number.isInteger(v) && v >= a && v <= b ? v : pad;
+const S = (v, n = 60) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+const MESES_OK = v => [...new Set(Array.isArray(v) ? v.filter(m => Number.isInteger(m) && m >= 1 && m <= 12) : [])].sort((a, b) => a - b);
+const valores = (o, max = 60) => Object.fromEntries(Object.entries(O(o)).filter(([c, v]) => CH.test(c) && Number.isSafeInteger(v) && v >= 0 && v < 1e12).slice(0, max));
+const placaOk = v => !!v && (v.uf === 'MG' || v.uf === 'SP') && Number.isInteger(v.final) && v.final >= 0 && v.final <= 9;
+/** Rascunho do roteiro do ano seguinte (`fech.prox`) e o registro do que foi aplicado, para desfazer. */
+function normalizaProx(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const ano = N(p.ano, 2000, 2100, 0); if (!ano) return null;
+  const ip = O(p.ipva), ap = O(p.aplicado);
+  return {
+    ano, passo: N(p.passo, 1, PASSOS.length, 1), renda: V(p.renda), reajuste: ['igual', 'minimo', 'pct'].includes(p.reajuste) ? p.reajuste : 'igual', pct: N(p.pct, -5000, 10000, 0),
+    mes13: [0, 11, 12].includes(p.mes13) ? p.mes13 : 0, mesFerias: N(p.mesFerias, 0, 12, 0), tetos: valores(p.tetos), usarEnvelopes: p.usarEnvelopes === true,
+    metas: L(p.metas).map(m => ({ id: S(m.id, 20), name: S(m.name) || 'Meta', target: V(m.target), due: YM(m.due) ? m.due : '' })).filter(m => /^ano\d{4}-m[1-3]$/.test(m.id) && m.target > 0 && m.due).slice(0, MAX_METAS_ANO),
+    despesas: L(p.despesas).map(x => ({ id: S(x.id), modelo: modelo(x.modelo) ? x.modelo : '', name: S(x.name) || 'Despesa', value: V(x.value), months: MESES_OK(x.months), parc: N(x.parc, 1, 12, 1), dia: N(x.dia, 0, 31, 0),
+      cat: typeof x.cat === 'string' && CH.test(x.cat) && !x.cat.startsWith('_') ? x.cat : '', on: x.on !== false, novo: x.novo === true, achada: x.achada === true })).filter(x => x.id && x.months.length).slice(0, 40),
+    ipva: { uf: ['MG', 'SP', 'outro'].includes(ip.uf) ? ip.uf : '', final: N(ip.final, 0, 9, -1), parc: N(ip.parc, 1, 12, 1) },
+    aplicado: D(ap.at) ? {
+      at: D(ap.at),
+      plan: { method: typeof O(ap.plan).method === 'string' && MET.test(O(ap.plan).method) ? O(ap.plan).method : '', income: V(O(ap.plan).income), save: V(O(ap.plan).save),
+        amounts: Object.fromEntries(Object.entries(O(O(ap.plan).amounts)).filter(([m]) => m === 'basezero' || m === 'envelopes').map(([m, x]) => [m, valores(x)])) },
+      metas: { criadas: (Array.isArray(O(ap.metas).criadas) ? ap.metas.criadas : []).filter(x => typeof x === 'string' && /^ano\d{4}-m[1-3]$/.test(x)).slice(0, MAX_METAS_ANO),
+        antes: L(O(ap.metas).antes).map(m => ({ id: S(m.id), name: S(m.name) || 'Meta', target: V(m.target), due: D(m.due) })).filter(m => m.id && m.target > 0).slice(0, MAX_METAS_ANO) },
+      anuais: { criadas: (Array.isArray(O(ap.anuais).criadas) ? ap.anuais.criadas : []).filter(x => typeof x === 'string' && x.length <= 60).slice(0, 40),
+        antes: L(O(ap.anuais).antes).map(x => ({ id: S(x.id), name: S(x.name) || 'Despesa', value: V(x.value), months: MESES_OK(x.months), parc: N(x.parc, 1, 12, 1), dia: N(x.dia, 0, 31, 0), ...(placaOk(x.placa) && { placa: { uf: x.placa.uf, final: x.placa.final } }) })).filter(x => x.id && x.value > 0 && x.months.length).slice(0, 40) },
+    } : null,
+  };
+}
+export const fechVazio = () => ({ vistos: [], planos: {}, aplicadas: [], anos: {}, prox: null });
 
 /**
  * Chave `fech`: vistos (meses cujo fechamento a pessoa abriu), planos (foto do plano no dia em que o mês foi fechado,
@@ -31,6 +64,11 @@ export function normaliza(o) {
       amounts: Object.fromEntries(Object.entries(am).filter(([m]) => m === 'basezero' || m === 'envelopes').map(([m, x]) => [m, Object.fromEntries(Object.entries(O(x)).filter(([c, v]) => CH.test(c) && V(v) > 0).slice(0, 60))])) }];
   }).filter(([, p]) => p.method));
   out.aplicadas = [...new Set(Array.isArray(f.aplicadas) ? f.aplicadas.filter(x => typeof x === 'string' && /^\d{4}-\d{2}\|[a-z]{3,12}:[a-z0-9_-]{1,60}$/i.test(x)) : [])].slice(-MAX_APLICADAS);
+  out.anos = Object.fromEntries(Object.entries(O(f.anos)).filter(([k]) => /^20\d{2}$/.test(k)).sort(([a], [b]) => a.localeCompare(b)).slice(-10).map(([k, a]) => {
+    a = O(a); const ft = O(a.foto);
+    return [k, { visto: D(a.visto), foto: { entrou: V(ft.entrou), saiu: V(ft.saiu), sobra: VS(ft.sobra), guardou: VS(ft.guardou), meses: N(ft.meses, 0, 12, 0) } }];
+  }));
+  out.prox = normalizaProx(f.prox);
   return { fech: out };
 }
 
@@ -289,4 +327,340 @@ export function textoCompartilhar(f) {
   if (sm.taxa != null && sm.taxa > 0) l.push(`Taxa de poupança: ${num(sm.taxa)}%`);
   if (f.g?.liquido > 0) l.push(`Guardado na reserva e nas metas: ${reais0(f.g.liquido)}`);
   return l.join('\n');
+}
+
+/* =====================================================================================================
+ * Ano: retrospectiva do ano e roteiro para montar o ano seguinte (renda, 13º e férias, despesas do ano,
+ * metas, tetos por categoria e "cabe?"). Tudo fica em `fech.prox` (rascunho) até a pessoa tocar em Aplicar.
+ * ===================================================================================================== */
+export const PASSOS = ['Renda', '13º e férias', 'Despesas do ano', 'Metas', 'Tetos por categoria', 'Cabe?'];
+export const MAX_METAS_ANO = 3;
+/** Valores legais usados aqui. Trocar quando sair o valor oficial. `confirmar` marca o que ainda não foi publicado. */
+export const REGRAS_ANO = {
+  minimo: { 2026: 162100, 2027: 174300, fonte: 'Decreto 13.219, de 23/12/2026 (salário mínimo de R$ 1.743 a partir de 1º/1/2027)', data: '2026-12-23',
+    link: 'https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13219.htm' },
+  faixaMinimo: 0.05, // o reajuste do mínimo só é sugerido para renda a até 5% do mínimo
+};
+/** Salário mínimo do ano: o da tabela da CLT, se já estiver lá, senão o de REGRAS_ANO. */
+export const minimoDe = ano => TABELAS[ano]?.salarioMinimo || REGRAS_ANO.minimo[ano] || 0;
+/** O que costuma vencer no começo do ano. `confirmar`: data ou valor ainda não publicados para o ano. */
+export const CALENDARIO = {
+  2027: [
+    { id: 'ipva', titulo: 'IPVA', quando: 'Em SP, à vista com 3% de desconto de 11/1 a 22/1; em MG, de 15/2 a 19/2, pelo final da placa. Nos outros estados, veja o site da Fazenda.', confirmar: false,
+      fonte: 'Fazenda de MG (15/12/2026) e Governo de SP (09/11/2026)', link: 'https://www.fazenda.mg.gov.br/noticias/2026/2026.12.15_IPVA_2027/' },
+    { id: 'iptu', titulo: 'IPTU', quando: 'Janeiro ou fevereiro, conforme a prefeitura. Muitas dão desconto à vista: em Juiz de Fora, 10% até 05/02/2027. Confira a data e o desconto da sua cidade.', confirmar: true,
+      fonte: 'Tribuna de Minas (24/12/2026), exemplo de Juiz de Fora', link: 'https://tribunademinas.com.br/noticias/cidade/24-12-2026/iptu-2027-em-juiz-de-fora-tera-desconto-de-10-para-pagamento-a-vista.html' },
+    { id: 'informes', titulo: 'Informes de rendimento', quando: 'Empregador, bancos e corretoras costumam enviar até o fim de fevereiro. Guarde todos para a declaração do IR.', confirmar: true },
+    { id: 'irpf', titulo: 'Declaração do IR', quando: 'Em 2026 o prazo foi de 23/3 a 29/5. A Receita anuncia as datas de 2027 em março.', confirmar: true,
+      fonte: 'Receita Federal (17/03/2026), regras de 2026', link: 'https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/marco/receita-federal-anuncia-regras-para-declaracao-do-imposto-de-renda-da-pessoa-fisica-2026' },
+    { id: 'abono', titulo: 'Abono salarial (PIS/Pasep)', quando: 'Para quem trabalhou com carteira em 2025 e ganhou em média até R$ 2.874 por mês: pago de 15/2 a 16/8, conforme o mês de nascimento. Dá para sacar até 30/12/2027.', confirmar: false,
+      fonte: 'Ministério do Trabalho (09/12/2026)', link: 'https://www.gov.br/trabalho-e-emprego/pt-br/noticias-e-conteudo/2026/dezembro/abono-salarial-2027-comeca-a-ser-pago-em-15-de-fevereiro-a-25-4-milhoes-de-trabalhadores' },
+  ],
+};
+
+const ultimoDiaMes = ym => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+const dm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const pctTxt = n => `${num(n)}%`;
+const nomesCentros = state => Object.fromEntries((state.centers || []).map(c => [c.id, c.name]));
+
+/* ---------- Qual ano ---------- */
+/** Ano mostrado por padrão: em janeiro, o ano que acabou; nos outros meses, o ano corrente (até agora). */
+export const anoPadrao = (hoje = hojeLocal()) => +hoje.slice(0, 4) - (hoje.slice(5, 7) === '01' ? 1 : 0);
+/** De 26/12 a 31/1: hora de fechar o ano e planejar o seguinte. */
+export function janelaDoAno(hoje = hojeLocal()) {
+  const md = hoje.slice(5); if (!(md >= '12-26' || md.startsWith('01-'))) return null;
+  const ano = anoPadrao(hoje); return { ano, planeja: ano + 1 };
+}
+/** Anos com lançamentos até hoje, do mais novo para o mais antigo. */
+export const anosComDados = (state, hoje = hojeLocal()) => [...new Set(mesesComDados(state).filter(m => m <= hoje.slice(0, 7)).map(m => +m.slice(0, 4)))].sort((a, b) => b - a);
+
+/* ---------- Retrospectiva ---------- */
+/**
+ * O ano em poucos números: entrou, saiu, sobrou, quanto guardou, onde mais gastou, maiores mudanças em relação ao ano anterior,
+ * patrimônio na primeira e na última foto do ano, dívidas a menos e parcelas que acabaram. Só meses com lançamentos, até hoje.
+ */
+export function resumoAno(state, ano, { hoje = hojeLocal() } = {}) {
+  const lim = hoje.slice(0, 7), ms = mesesComDados(state).filter(m => m.startsWith(ano + '-') && m <= lim), nomes = nomesCentros(state);
+  const meses = ms.map(ym => { const r = resumoMes(state, ym); return { ym, income: r.income, spend: r.spend, surplus: r.surplus, taxa: r.taxa, invested: r.invested, byCenter: r.byCenter }; });
+  const R = { ano, n: ms.length, de: ms[0] || '', ate: ms.at(-1) || '', vazio: !ms.length, meses, incompleto: !!ms.length && ms[0] > `${ano}-01`, parcial: lim <= `${ano}-12` };
+  R.titulo = R.incompleto ? `Seu ${ano} desde ${nomeMes(R.de)}` : `Seu ${ano}`;
+  if (R.vazio) return { ...R, entrou: 0, saiu: 0, sobra: 0, taxa: null, guardou: 0, reservas: 0, investiu: 0, centros: [], mudancas: [], pat: null, dividasMenos: 0, parcelas: { n: 0, porMes: 0 }, metas: 0, proventos: 0, frases: [`Não há lançamentos em ${ano}.`] };
+  const soma = k => meses.reduce((s, m) => s + m[k], 0);
+  R.entrou = soma('income'); R.saiu = soma('spend'); R.sobra = R.entrou - R.saiu; R.taxa = R.entrou > 0 ? R.sobra / R.entrou * 100 : null;
+  R.investiu = soma('invested'); R.reservas = ms.reduce((s, m) => s + guardados(state, m).liquido, 0); R.guardou = R.reservas + R.investiu;
+  const tot = {}; for (const m of meses) for (const [c, v] of Object.entries(m.byCenter)) tot[c] = (tot[c] || 0) + v;
+  R.centros = Object.entries(tot).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([c, v]) => ({ c, nome: nomes[c] || 'Outros', total: v, porMes: Math.round(v / ms.length), pct: R.saiu > 0 ? v / R.saiu * 100 : 0 }));
+  // Maiores mudanças: média por mês de cada centro neste ano contra o ano anterior (só se o anterior tiver lançamentos).
+  const msAnt = mesesComDados(state).filter(m => m.startsWith(ano - 1 + '-')), totAnt = {};
+  for (const m of msAnt) for (const [c, v] of Object.entries(resumoMes(state, m).byCenter)) totAnt[c] = (totAnt[c] || 0) + v;
+  R.temAnterior = msAnt.length > 0;
+  R.mudancas = !R.temAnterior ? [] : [...new Set([...Object.keys(tot), ...Object.keys(totAnt)])].map(c => {
+    const agora = Math.round((tot[c] || 0) / ms.length), antes = Math.round((totAnt[c] || 0) / msAnt.length);
+    return { c, nome: nomes[c] || 'Outros', antes, agora, dif: agora - antes };
+  }).filter(x => Math.abs(x.dif) >= Math.max(5000, x.antes * 0.15)).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 3);
+  // Patrimônio pelas fotos mensais do ano.
+  const sn = (state.snapshots || []).filter(x => x.ym.startsWith(ano + '-')).sort((a, b) => a.ym.localeCompare(b.ym));
+  if (sn.length) {
+    const f = s => ({ ym: s.ym, total: totalSnap(s), dividas: s.dividas || 0 }), ini = f(sn[0]), fim = f(sn.at(-1));
+    R.pat = { ini, fim, uma: sn.length === 1, dif: sn.length > 1 ? fim.total - ini.total : null, fimDez: fim.ym === `${ano}-12` };
+    R.dividasMenos = sn.length > 1 ? Math.max(0, ini.dividas - fim.dividas) : 0;
+  } else { R.pat = null; R.dividasMenos = 0; }
+  // Compras parceladas cuja última parcela caiu neste ano (até hoje): quanto deixou de sair por mês.
+  let compras = []; try { compras = todasCompras(state); } catch { compras = []; }
+  const acabaram = compras.map(c => situacao(c, lim)).filter(c => c.ultima.startsWith(ano + '-') && c.ultima <= lim);
+  R.parcelas = { n: acabaram.length, porMes: acabaram.reduce((s, c) => s + c.value, 0) };
+  R.metas = (state.goals?.list || []).filter(m => { try { return statusMeta(m, hoje).concluida && ultimaAtualizacao(m).startsWith(ano + '-'); } catch { return false; } }).length;
+  R.proventos = ms.reduce((s, m) => s + proventosDoMes(state, m).total, 0);
+  const desde = R.incompleto ? ` (desde ${nomeMes(R.de)})` : R.parcial ? ' (até agora)' : '';
+  const fr = [`Em ${ano}${desde} entraram ${reais0(R.entrou)} e saíram ${reais0(R.saiu)} em gastos.`];
+  fr.push(R.entrou <= 0 ? 'Sem receitas lançadas, não dá para calcular a taxa de poupança.' : R.sobra >= 0 ? `Sobraram ${reais0(R.sobra)}: ${pctTxt(R.taxa)} do que entrou.` : `Os gastos passaram das receitas em ${reais0(-R.sobra)}.`);
+  if (R.mudancas.length) { const x = R.mudancas[0]; fr.push(`A maior mudança em relação a ${ano - 1}: ${x.nome}, ${reais0(Math.abs(x.dif))} ${x.dif > 0 ? 'a mais' : 'a menos'} por mês.`); }
+  else if (R.centros.length) fr.push(`Onde mais foi dinheiro: ${lista(R.centros.slice(0, 3).map(x => `${x.nome} (${pctTxt(x.pct)})`))}.`);
+  R.frases = fr;
+  return R;
+}
+/** Guarda os totais do ano (para comparar com o ano seguinte) e a data em que a pessoa abriu. */
+export function marcaAnoVisto(state, R, hoje = hojeLocal()) {
+  if (R.vazio) return false;
+  const f = state.fech, k = String(R.ano), foto = { entrou: R.entrou, saiu: R.saiu, sobra: R.sobra, guardou: R.guardou, meses: R.n }, a = f.anos?.[k];
+  if (a && a.visto && JSON.stringify(a.foto) === JSON.stringify(foto)) return false;
+  f.anos = Object.fromEntries([...Object.entries(f.anos || {}).filter(([x]) => x !== k), [k, { visto: a?.visto || hoje, foto }]].sort(([x], [y]) => x.localeCompare(y)).slice(-10));
+  return true;
+}
+/** Texto para compartilhar o ano: só os totais. */
+export function textoCompartilharAno(R) {
+  const l = [`Meu ${R.ano}${R.incompleto ? ` (desde ${nomeMes(R.de)})` : ''} na Gaveta:`, `Entrou: ${reais0(R.entrou)}`, `Saiu: ${reais0(R.saiu)}`, R.sobra >= 0 ? `Sobrou: ${reais0(R.sobra)}` : `Faltou: ${reais0(-R.sobra)}`];
+  if (R.taxa != null && R.taxa > 0) l.push(`Taxa de poupança: ${pctTxt(R.taxa)}`);
+  if (R.guardou > 0) l.push(`Guardado e aplicado: ${reais0(R.guardou)}`);
+  return l.join('\n');
+}
+
+/* ---------- Roteiro do ano seguinte: peças ---------- */
+/** Renda típica: mediana das receitas dos últimos 12 meses fechados que tiveram receita. */
+export function rendaTipica(state, hoje = hojeLocal()) {
+  const ms = mesesComDados(state).filter(m => m < hoje.slice(0, 7)).slice(-12);
+  return desce10(mediana(ms.map(m => resumoMes(state, m).income).filter(v => v > 0)));
+}
+/** A renda está perto do salário mínimo do ano (a até 5%)? Só então o reajuste do mínimo é sugerido. */
+export const pertoDoMinimo = (v, ano) => { const m = minimoDe(ano); return v > 0 && m > 0 && Math.abs(v - m) <= m * REGRAS_ANO.faixaMinimo; };
+/** Renda do ano seguinte: igual, com o reajuste do mínimo (de `ano`-1 para `ano`) ou com um percentual (em centésimos: 500 = 5%). */
+export function rendaAno(base, reajuste, pct, ano) {
+  if (!(base > 0)) return 0;
+  const de = minimoDe(ano - 1), para = minimoDe(ano);
+  if (reajuste === 'minimo' && de > 0 && para > 0) return base === de ? para : Math.round(base * para / de);
+  if (reajuste === 'pct') return Math.max(0, Math.round(base * (1 + pct / 10000)));
+  return base;
+}
+/**
+ * 13º e terço de férias previstos no ano: [{ ym, tipo, valor, estimado }]. Com o salário da CLT lembrado (`state.clt`), pelas regras de clt-calc;
+ * sem ele, pela renda do plano (13º ≈ uma renda, terço ≈ um terço). O salário das férias é adiantado, então só o terço é dinheiro a mais.
+ */
+export function extrasDoAno(state, prox, renda) {
+  const ano = prox.ano, clt = state.clt || {}, sal = clt.salario || 0, T = tabela(ano), out = [];
+  if (prox.mes13) {
+    const d = sal ? decimo({ salario: sal, media: clt.media || 0, dependentes: clt.dependentes || 0 }, T) : null, total = d ? d.liquido : renda;
+    if (total > 0) {
+      if (prox.mes13 === 11) { const p1 = d ? d.primeira : Math.round(total / 2); out.push({ ym: `${ano}-11`, tipo: '13', nome: '1ª parcela do 13º', valor: p1, estimado: !d }, { ym: `${ano}-12`, tipo: '13', nome: '2ª parcela do 13º', valor: total - p1, estimado: !d }); }
+      else out.push({ ym: `${ano}-12`, tipo: '13', nome: '13º salário', valor: total, estimado: !d });
+    }
+  }
+  if (prox.mesFerias) {
+    const v = sal ? ferias({ salario: sal, media: clt.media || 0 }, T).terco : Math.round(renda / 3);
+    if (v > 0) out.push({ ym: `${ano}-${String(prox.mesFerias).padStart(2, '0')}`, tipo: 'ferias', nome: 'Terço de férias', valor: v, estimado: !sal });
+  }
+  return { itens: out, total: out.reduce((s, x) => s + x.valor, 0), clt: !!sal, outroAno: T.outroAno };
+}
+/** Lançamentos que já pertencem a uma despesa do ano: os pagos pela caixinha e os achados pelas palavras da despesa. Ficam fora dos tetos. */
+export function idsDasDespesas(state, despesas = [], hoje = hojeLocal()) {
+  const ids = new Set();
+  for (const x of state.anuais?.list || []) for (const d of x.deps || []) if (d.tx) ids.add(d.tx);
+  const todas = [...(state.anuais?.list || []).map(x => ({ name: x.name, modelo: x.modelo })), ...despesas.filter(x => x.on !== false)];
+  for (const x of todas) { let r = null; try { r = sugestao(state.tx, x.name, modelo(x.modelo), hoje); } catch { r = null; } for (const i of r?.ids || []) ids.add(i); }
+  return ids;
+}
+/** Valor típico de cada centro (mediana dos últimos 12 meses fechados, arredondada para cima em R$ 10), sem os lançamentos de `excluir`. */
+export function tetosTipicos(state, { excluir = new Set(), hoje = hojeLocal(), n = 12 } = {}) {
+  const ms = mesesComDados(state).filter(m => m < hoje.slice(0, 7)).slice(-n), por = ms.map(() => ({}));
+  for (const t of state.tx || []) {
+    const i = ms.indexOf(t.date.slice(0, 7)); if (i < 0 || excluir.has(t.id) || t.cat === RECEITA || t.cat === TRANSF || t.cat === INVEST) continue;
+    por[i][t.cat] = (por[i][t.cat] || 0) - t.amount;
+  }
+  const centros = new Set(por.flatMap(o => Object.keys(o))), valores = {};
+  for (const c of centros) { const v = mediana(por.map(o => o[c] || 0)); if (v > 0) valores[c] = sobe10(v); }
+  return { meses: ms.length, de: ms[0] || '', ate: ms.at(-1) || '', valores };
+}
+/** IPVA da despesa pelo estado e final da placa, quando a tabela tem o ano. */
+const ipvaDe = prox => (prox.ipva?.uf === 'MG' || prox.ipva?.uf === 'SP') && prox.ipva.final >= 0 ? ipva(prox.ipva.uf, prox.ipva.final, { ano: prox.ano, parc: prox.ipva.parc }) : null;
+/** Despesas do rascunho com as datas do IPVA já aplicadas. */
+export function despesasEfetivas(prox) {
+  const ip = ipvaDe(prox);
+  return (prox.despesas || []).filter(x => x.on !== false).map(x => x.modelo === 'ipva' && ip ? { ...x, months: ip.months, dia: ip.dia, parc: ip.parc, ipva: ip } : x);
+}
+/** Lista de despesas do ano como ficaria depois de aplicar (as que o roteiro não toca continuam iguais). */
+function listaFinal(state, prox) {
+  const ef = despesasEfetivas(prox), por = new Map(ef.map(x => [x.id, x]));
+  const atuais = (state.anuais?.list || []).map(x => por.has(x.id) ? { ...x, ...campos(por.get(x.id)) } : x);
+  return [...atuais, ...ef.filter(x => !atuais.some(a => a.id === x.id)).map(x => ({ ...campos(x), id: x.id, deps: [], pagos: [], contas: [] }))];
+}
+const campos = x => ({ name: x.name, value: x.value, months: [...x.months], parc: x.parc, dia: x.dia, ...(x.cat && { cat: x.cat }) });
+/** Primeiro mês do plano: janeiro do ano planejado, ou o mês atual se o ano já começou. */
+export const inicioDoAno = (ano, hoje = hojeLocal()) => { const j = `${ano}-01`, m = hoje.slice(0, 7); return m > j ? m : j; };
+const mesesAte = (ini, due) => Math.max(1, mesesEntre(ini, due) + 1);
+/** Metas do roteiro e metas com data que você já tem: quanto guardar por mês para cada uma chegar a tempo. */
+export function metasDoAno(state, prox, hoje = hojeLocal()) {
+  const ini = inicioDoAno(prox.ano, hoje), lista = state.goals?.list || [], doRoteiro = new Set((prox.metas || []).map(m => m.id));
+  const tem = id => { const m = lista.find(x => x.id === id); return m ? Math.max(0, m.deposits.reduce((s, d) => s + d.value, 0)) : 0; };
+  const novas = (prox.metas || []).map(m => { const t = tem(m.id), falta = Math.max(0, m.target - t), meses = mesesAte(ini, m.due); return { ...m, nova: true, tem: t, falta, meses, porMes: Math.ceil(falta / meses) }; });
+  const outras = lista.filter(m => !doRoteiro.has(m.id) && !/^ano\d{4}-m[1-3]$/.test(m.id) && m.due && m.due.slice(0, 7) >= ini).map(m => {
+    let st = null; try { st = statusMeta(m, hoje); } catch { st = null; } if (!st || st.concluida) return null;
+    const meses = mesesAte(ini, m.due.slice(0, 7)); return { id: m.id, name: m.name, target: m.target, due: m.due.slice(0, 7), nova: false, tem: st.tem, falta: st.falta, meses, porMes: Math.ceil(st.falta / meses) };
+  }).filter(Boolean);
+  const itens = [...novas, ...outras];
+  return { itens, novas, outras, porMes: itens.reduce((s, m) => s + m.porMes, 0) };
+}
+/** Como os tetos entram no plano, pelo método em uso (`metodo`, `personalizado` vêm de plano.js). */
+export function modoTetos(metodo, personalizado, usarEnvelopes) {
+  if ((metodo === 'envelopes' || metodo === 'basezero') && !personalizado) return { modo: metodo, aplica: true };
+  if (!metodo) return usarEnvelopes ? { modo: 'novo', aplica: true } : { modo: 'referencia', aplica: false, texto: 'Sem um método no Plano do mês, os tetos ficam só como referência.' };
+  if (personalizado) return { modo: 'referencia', aplica: false, texto: 'O seu plano tem grupos personalizados: os tetos ficam como referência e você ajusta os grupos no Plano do mês.' };
+  return { modo: 'referencia', aplica: false, texto: metodo === 'kakebo' ? 'No kakebo não há limite por categoria: os tetos ficam como referência. O app aplica a renda e a meta de poupança.' : 'Neste método os limites são percentuais da renda: os tetos ficam como referência. O app aplica só a renda.' };
+}
+
+/** Rascunho inicial do roteiro: renda típica, 13º se houver salário da CLT, despesas do ano já cadastradas e as achadas nos lançamentos. */
+export function rascunhoAno(state, ano, { hoje = hojeLocal(), metodo = state.plan?.method || '' } = {}) {
+  const lista = state.anuais?.list || [], ipv = lista.find(x => x.modelo === 'ipva');
+  const despesas = lista.map(x => ({ id: x.id, modelo: x.modelo || '', name: x.name, value: x.value, months: [...x.months], parc: x.parc, dia: x.dia, cat: x.cat || '', on: true, novo: false }));
+  let achados = []; try { achados = achadosNosLancamentos(state, hoje); } catch { achados = []; }
+  for (const { m, s } of achados) despesas.push({ id: `ano${ano}-${m.id}`, modelo: m.id, name: m.nome, value: s.value, months: [...s.meses], parc: Math.min(12, s.parc), dia: 0, cat: (state.centers || []).some(c => c.id === s.cat) ? s.cat : m.cat, on: true, novo: true, achada: true });
+  return normalizaProx({ ano, passo: 1, renda: rendaTipica(state, hoje) || state.plan?.income || 0, reajuste: 'igual', pct: 0, mes13: state.clt?.salario > 0 ? 11 : 0, mesFerias: 0,
+    tetos: {}, usarEnvelopes: !metodo, metas: [], despesas, ipva: ipv?.placa ? { uf: ipv.placa.uf, final: ipv.placa.final, parc: ipv.parc } : { uf: '', final: -1, parc: 1 } });
+}
+/** Despesa nova pelo modelo (para incluir no passo 3 uma que não foi achada, como o IPVA). */
+export function despesaDoModelo(state, ano, id, hoje = hojeLocal()) {
+  const m = modelo(id); if (!m) return null; let s = null; try { s = sugestao(state.tx, m.nome, m, hoje); } catch { s = null; }
+  return { id: `ano${ano}-${m.id}`, modelo: m.id, name: m.nome, value: s?.value || 0, months: s ? [...s.meses] : [...(m.meses.length ? m.meses : [1])], parc: s ? Math.min(12, s.parc) : m.parc, dia: 0, cat: (state.centers || []).some(c => c.id === m.cat) ? m.cat : '', on: true, novo: true };
+}
+
+/* ---------- Roteiro: tudo junto ---------- */
+/**
+ * Contas do roteiro para o ano `prox.ano`. `metodo` e `personalizado` dizem como os tetos entram no plano.
+ * cabe.folga = renda − tetos − caixinhas das despesas do ano − metas por mês. Os lançamentos das despesas do ano saem dos tetos,
+ * para o IPVA (por exemplo) não contar duas vezes: uma na caixinha e outra no teto de Impostos.
+ */
+export function planoAno(state, prox, { hoje = hojeLocal(), metodo = state.plan?.method || '', personalizado = false } = {}) {
+  const ano = prox.ano, ini = inicioDoAno(ano, hoje), tipica = rendaTipica(state, hoje), valor = rendaAno(prox.renda, prox.reajuste, prox.pct, ano);
+  const renda = { tipica, informada: state.plan?.income || 0, base: prox.renda, valor, perto: pertoDoMinimo(prox.renda, ano - 1), minimo: { de: minimoDe(ano - 1), para: minimoDe(ano), ...REGRAS_ANO.minimo, confirmar: !minimoDe(ano) } };
+  const extras = extrasDoAno(state, prox, valor);
+  const ef = despesasEfetivas(prox), lf = listaFinal(state, prox), R = resumoAnuais(lf, ini, !!state.anuais?.incluiMes), cal = calendario(lf, `${ano}-01`);
+  const excluir = idsDasDespesas(state, ef, hoje), T = tetosTipicos(state, { excluir, hoje }), sugeridos = T.valores, valores = { ...sugeridos };
+  for (const [c, v] of Object.entries(prox.tetos || {})) if (v > 0) valores[c] = v; else delete valores[c];
+  const nomes = nomesCentros(state), linhasTetos = Object.entries(valores).filter(([c]) => !c.startsWith('_')).map(([c, v]) => ({ c, nome: nomes[c] || 'Outros', valor: v, sugerido: sugeridos[c] || 0, mudou: (sugeridos[c] || 0) !== v })).sort((a, b) => b.valor - a.valor);
+  const somaTetos = linhasTetos.reduce((s, l) => s + l.valor, 0), metas = metasDoAno(state, prox, hoje), mt = modoTetos(metodo, personalizado, prox.usarEnvelopes);
+  const folga = valor - somaTetos - R.porMes - metas.porMes;
+  let adiar = null;
+  if (folga < 0 && metas.novas.length) {
+    const m = [...metas.novas].sort((a, b) => b.porMes - a.porMes)[0], cabeMes = m.porMes + folga;
+    if (cabeMes > 0 && m.falta > 0) { const meses = Math.ceil(m.falta / cabeMes); adiar = { id: m.id, name: m.name, para: somaMes(ini, meses - 1), porMes: Math.ceil(m.falta / meses) }; }
+  }
+  return { ano, ini, renda, extras, despesas: { itens: ef, porMes: R.porMes, agora: R.agora, anual: lf.reduce((s, x) => s + x.value * x.months.length, 0), cal, ipva: ipvaDe(prox) },
+    tetos: { linhas: linhasTetos, soma: somaTetos, meses: T.meses, de: T.de, ate: T.ate, excluidos: [...excluir].filter(id => (state.tx || []).some(t => t.id === id && t.date.slice(0, 7) >= T.de && t.date.slice(0, 7) <= T.ate)).length, ...mt },
+    metas, cabe: { renda: valor, tetos: somaTetos, caixinhas: R.porMes, metas: metas.porMes, folga, ok: folga >= 0, falta: Math.max(0, -folga), adiar, ano: folga * 12 + extras.total } };
+}
+
+/* ---------- Aplicar a 2027 (com prévia) e desfazer ---------- */
+const copia = o => JSON.parse(JSON.stringify(o));
+/**
+ * O que muda ao aplicar: { plano: { income?, save?, method?, amounts? }, metas: [...], anuais: [...], textos: [frases da prévia], aviso }.
+ * Nada é alterado aqui: aplicarAno usa este resultado.
+ */
+export function mudancasAno(state, prox, ctx = {}) {
+  const P = planoAno(state, prox, ctx), plan = state.plan || {}, out = { P, plano: {}, metas: [], anuais: [], textos: [], aviso: P.tetos.texto || '' }, nomes = nomesCentros(state);
+  const metodo = ctx.metodo ?? plan.method ?? '', k = P.tetos.modo === 'novo' ? 'envelopes' : P.tetos.aplica ? metodo : '';
+  if (P.renda.valor > 0 && P.renda.valor !== (plan.income || 0)) { out.plano.income = [plan.income || 0, P.renda.valor]; out.textos.push(`Renda do plano: de ${reais0(plan.income || 0)} para ${reais0(P.renda.valor)} por mês.`); }
+  if (P.tetos.modo === 'novo') { out.plano.method = ['', 'envelopes']; out.textos.push('Plano do mês: passa a usar o método Envelopes, com os tetos como limites.'); }
+  if (metodo === 'kakebo' && P.metas.porMes > 0 && P.metas.porMes !== (plan.save || 0)) { out.plano.save = [plan.save || 0, P.metas.porMes]; out.textos.push(`Meta de poupança do kakebo: de ${reais0(plan.save || 0)} para ${reais0(P.metas.porMes)} por mês (as metas do ano).`); }
+  if (k === 'envelopes' || k === 'basezero') {
+    const atual = plan.amounts?.[k] || {}, novo = { ...atual };
+    for (const l of P.tetos.linhas) novo[l.c] = l.valor;
+    for (const [c, v] of Object.entries(prox.tetos || {})) if (!(v > 0)) delete novo[c];
+    if (k === 'basezero' && P.metas.porMes > 0) novo[POUPAR] = P.metas.porMes;
+    const difs = [...new Set([...Object.keys(atual), ...Object.keys(novo)])].filter(c => (atual[c] || 0) !== (novo[c] || 0));
+    if (difs.length) {
+      out.plano.amounts = { metodo: k, de: { ...atual }, para: novo };
+      const nome = c => c === POUPAR ? 'Poupar e investir' : nomes[c] || 'Outros', palavra = k === 'envelopes' ? 'Envelope' : 'Valor planejado';
+      for (const c of difs.slice(0, 6)) out.textos.push(`${palavra} de ${nome(c)}: de ${reais0(atual[c] || 0)} para ${reais0(novo[c] || 0)}.`);
+      if (difs.length > 6) out.textos.push(`E mais ${difs.length - 6} ${k === 'envelopes' ? 'envelopes' : 'valores'} ajustados pelo valor típico.`);
+    }
+  }
+  for (const m of P.metas.novas) {
+    const due = `${m.due}-${String(ultimoDiaMes(m.due)).padStart(2, '0')}`, existe = (state.goals?.list || []).find(x => x.id === m.id);
+    if (existe && existe.name === m.name && existe.target === m.target && existe.due === due) continue;
+    out.metas.push({ id: m.id, name: m.name, target: m.target, due, novo: !existe });
+    out.textos.push(`${existe ? 'Meta atualizada' : 'Nova meta'}: ${m.name}, ${reais0(m.target)} até ${nomeMes(m.due, true)} (${reais0(m.porMes)} por mês).`);
+  }
+  for (const x of P.despesas.itens) {
+    const existe = (state.anuais?.list || []).find(a => a.id === x.id), dados = { ...campos(x), modelo: x.modelo, ...(x.ipva && { placa: { uf: x.ipva.uf, final: x.ipva.final } }) };
+    if (!(x.value > 0)) continue;
+    if (existe) {
+      const igual = existe.value === x.value && existe.parc === x.parc && existe.dia === x.dia && existe.months.join() === x.months.join() && existe.name === x.name;
+      if (igual && (!dados.placa || (existe.placa?.uf === dados.placa.uf && existe.placa?.final === dados.placa.final))) continue;
+      out.anuais.push({ id: x.id, novo: false, dados }); out.textos.push(`Despesa do ano atualizada: ${x.name}, ${reais0(x.value)}${x.parc > 1 ? ` em ${x.parc} parcelas` : ''} a partir de ${nomeMes(`${prox.ano}-${String(x.months[0]).padStart(2, '0')}`)}.`);
+    } else { out.anuais.push({ id: x.id, novo: true, dados }); out.textos.push(`Nova despesa do ano: ${x.name}, ${reais0(x.value)}${x.parc > 1 ? ` em ${x.parc} parcelas` : ''} a partir de ${nomeMes(`${prox.ano}-${String(x.months[0]).padStart(2, '0')}`)}.`); }
+  }
+  return out;
+}
+/**
+ * Aplica o roteiro ao plano, às metas e às despesas do ano, e guarda em `prox.aplicado` o que havia antes.
+ * Aplicar de novo primeiro desfaz o anterior, então o resultado é o mesmo (ids estáveis: nada duplica).
+ */
+export function aplicarAno(state, ctx = {}, hoje = hojeLocal()) {
+  const prox = state.fech.prox; if (!prox) throw new Error('Não há planejamento para aplicar.');
+  if (prox.aplicado) desfazerAno(state);
+  const M = mudancasAno(state, prox, ctx), plan = state.plan, amounts = plan.amounts || (plan.amounts = {});
+  const reg = { at: hoje, plan: { method: plan.method || '', income: plan.income || 0, save: plan.save || 0, amounts: copia(Object.fromEntries(Object.entries(amounts).filter(([m]) => m === 'basezero' || m === 'envelopes'))) }, metas: { criadas: [], antes: [] }, anuais: { criadas: [], antes: [] } };
+  if (M.plano.income) plan.income = M.plano.income[1];
+  if (M.plano.method) plan.method = M.plano.method[1];
+  if (M.plano.save) plan.save = M.plano.save[1];
+  if (M.plano.amounts) amounts[M.plano.amounts.metodo] = Object.fromEntries(Object.entries(M.plano.amounts.para).filter(([, v]) => v > 0));
+  const goals = state.goals ||= { list: [] }; goals.list ||= [];
+  for (const m of M.metas) {
+    const x = goals.list.find(g => g.id === m.id);
+    if (x) { reg.metas.antes.push({ id: x.id, name: x.name, target: x.target, due: x.due }); Object.assign(x, { name: m.name, target: m.target, due: m.due, upd: hoje }); }
+    else if (goals.list.length < 30) { goals.list.push({ id: m.id, name: m.name, target: m.target, due: m.due, created: hoje, upd: hoje, deposits: [] }); reg.metas.criadas.push(m.id); }
+  }
+  const an = state.anuais ||= { list: [], incluiMes: false };
+  for (const d of M.anuais) {
+    const x = an.list.find(a => a.id === d.id);
+    if (x) { const { cat, modelo: _m, ...dados } = d.dados; reg.anuais.antes.push({ id: x.id, name: x.name, value: x.value, months: [...x.months], parc: x.parc, dia: x.dia, ...(x.placa && { placa: { ...x.placa } }) }); Object.assign(x, dados); }
+    else if (an.list.length < 60) { an.list.push({ id: d.id, ...d.dados, cat: d.dados.cat || '', created: hoje, deps: [], pagos: [], contas: [] }); reg.anuais.criadas.push(d.id); }
+  }
+  prox.aplicado = reg;
+  return M;
+}
+/** Volta o plano, as metas e as despesas do ano ao que eram. Meta ou caixinha criada pelo roteiro que já recebeu dinheiro fica. */
+export function desfazerAno(state) {
+  const prox = state.fech?.prox, r = prox?.aplicado; if (!r) return { ficaram: [] };
+  const plan = state.plan, ficaram = [];
+  plan.method = r.plan.method; plan.income = r.plan.income; plan.save = r.plan.save;
+  plan.amounts ||= {};
+  for (const m of ['envelopes', 'basezero']) { if (r.plan.amounts[m]) plan.amounts[m] = copia(r.plan.amounts[m]); else delete plan.amounts[m]; }
+  const gl = state.goals?.list || [];
+  for (const id of r.metas.criadas) { const x = gl.find(g => g.id === id); if (x && x.deposits?.length) ficaram.push(x.name); else if (x) gl.splice(gl.indexOf(x), 1); }
+  for (const a of r.metas.antes) { const x = gl.find(g => g.id === a.id); if (x) Object.assign(x, { name: a.name, target: a.target, due: a.due }); }
+  const al = state.anuais?.list || [];
+  for (const id of r.anuais.criadas) { const x = al.find(g => g.id === id); if (x && x.deps?.length) ficaram.push(x.name); else if (x) al.splice(al.indexOf(x), 1); }
+  for (const a of r.anuais.antes) { const x = al.find(g => g.id === a.id); if (!x) continue; Object.assign(x, { name: a.name, value: a.value, months: [...a.months], parc: a.parc, dia: a.dia }); if (a.placa) x.placa = { ...a.placa }; else delete x.placa; }
+  prox.aplicado = null;
+  return { ficaram };
+}
+
+/* ---------- Lembretes do começo do ano ---------- */
+/** O que fazer em janeiro e fevereiro: IPVA (com a data pelo final da placa, se informado), IPTU, IR, abono e as despesas do ano desses meses. */
+export function lembretesDoAno(state, prox, ano = prox?.ano) {
+  const base = (CALENDARIO[ano] || []).map(x => ({ ...x })), ip = prox ? ipvaDe({ ...prox, ano }) : null;
+  const iv = base.find(x => x.id === 'ipva');
+  if (iv && ip) Object.assign(iv, { quando: ip.parc > 1 ? `Em ${ip.parc} parcelas: ${ip.datas.map(dm).join(', ')} (${ip.uf}, final ${ip.final}).` : `À vista com ${ip.desconto}% de desconto até ${dm(ip.avista)} (${ip.uf}, final ${ip.final}).`, fonte: ip.fonte, link: ip.link });
+  const lf = prox ? listaFinal(state, prox) : state.anuais?.list || [], cal = calendario(lf, `${ano}-01`), cedo = cal.meses.slice(0, 2).flatMap(m => m.itens.filter(i => !/ipva|iptu/i.test(i.name)).map(i => ({ ...i, ym: m.ym })));
+  if (cedo.length) base.push({ id: 'anuais', titulo: 'Despesas do ano em janeiro e fevereiro', quando: `${lista([...new Set(cedo.map(i => i.name))])}: ${reais0(cedo.reduce((s, i) => s + i.value, 0))} no total.`, confirmar: false });
+  return base;
 }

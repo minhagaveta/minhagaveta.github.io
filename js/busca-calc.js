@@ -5,7 +5,7 @@ import { semAcento, palavras, raiz, ehParada, notas, pedeRecomendacao } from './
 /** Outras palavras que levam a cada tela. Chave: id da tela, ou 'tela:aba' / 'tela:ferramenta' para uma parte dela. */
 export const SINONIMOS = {
   visao: 'inicio painel resumo home saldo sobrou',
-  fechamento: 'fechar mes balanco resumo mensal estourou estouro',
+  fechamento: 'fechar mes balanco resumo mensal estourou estouro ano anual retrospectiva planejar 2027 planejamento ano seguinte proximo ano virada',
   patrimonio: 'riqueza bens patrimonio liquido quanto tenho total',
   relatorio: 'pdf imprimir resumo relatorio',
   plano: 'orcamento kakebo 50 30 20 envelopes potes base zero metodo planejamento planejar caixinha',
@@ -22,7 +22,7 @@ export const SINONIMOS = {
   cotacoes: 'preco acao dolar euro bitcoin cripto bolsa ibovespa cotacao',
   proventos: 'dividendo jcp rendimento renda passiva',
   impostos: 'imposto ir darf leao irpf receita ganho capital acao venda',
-  rendafixa: 'cdb lci lca tesouro poupanca selic cdi juros taxa',
+  rendafixa: 'cdb lci lca lcd lig cri cra debenture tesouro poupanca selic cdi juros taxa lei 15588 fgc',
   perfil: 'suitability questionario risco investidor',
   tutorial: 'ajuda tutorial duvida chat trilha pergunta aprender',
   glossario: 'dicionario significado palavra termo',
@@ -46,7 +46,8 @@ export const SINONIMOS = {
   'imovel:alugar': 'aluguel alugar comprar casa',
   'imovel:consorcio': 'consorcio carta',
   'imovel:carro': 'uber 99 aplicativo carro corrida',
-  clt: 'salario holerite contracheque trabalho',
+  clt: 'salario holerite contracheque trabalho salario minimo 1743',
+  esquecido: 'dinheiro esquecido valores receber svr banco central pis pasep pis antigo cotas abono abono salarial fgts inativo conta inativa restituicao restituicao nao resgatada lote nota fiscal paulista gaucha mineira cashback pontos milhas vale cartao presente consorcio dividendos esquecidos acoes esquecidas',
   'clt:salario': 'liquido inss imposto ir holerite',
   'clt:ferias': 'ferias decimo 13 terceiro',
   'clt:rescisao': 'demissao demitido fgts seguro desemprego aviso previo',
@@ -145,7 +146,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'fechamento', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

@@ -124,3 +124,26 @@ test('conta a vencer no formato de state.bills', () => {
   assert.deepEqual({ ...b, id: '' }, { id: '', name: 'IPVA (1/3)', amount: 60000, kind: 'unica', day: 1, date: '2027-01-20', cat: 'impostos', paid: [] });
   const n = normalizeState({ bills: [b] }).bills[0]; assert.equal(n.name, 'IPVA (1/3)'); assert.equal(n.date, '2027-01-20'); assert.equal(n.kind, 'unica');
 });
+
+test('IPVA 2027 pelo final da placa: MG e SP, finais 1 a 0', () => {
+  const mg = { 1: '02-15', 2: '02-15', 3: '02-16', 4: '02-16', 5: '02-17', 6: '02-17', 7: '02-18', 8: '02-18', 9: '02-19', 0: '02-19' };
+  const sp = { 1: '01-11', 2: '01-12', 3: '01-13', 4: '01-14', 5: '01-15', 6: '01-18', 7: '01-19', 8: '01-20', 9: '01-21', 0: '01-22' };
+  for (let f = 0; f <= 9; f++) {
+    const a = A.ipva('MG', f), b = A.ipva('SP', f);
+    assert.equal(a.avista, '2027-' + mg[f]); assert.deepEqual(a.months, [2]); assert.equal(a.parc, 1); assert.equal(a.desconto, 3);
+    assert.equal(b.avista, '2027-' + sp[f]); assert.deepEqual(b.months, [1]); assert.equal(b.dia, +sp[f].slice(3));
+  }
+  assert.deepEqual(A.ipva('MG', 7, { parc: 3 }).datas, ['2027-02-18', '2027-03-18', '2027-04-19']);
+  assert.deepEqual(A.ipva('MG', 0, { parc: 3 }).datas, ['2027-02-19', '2027-03-19', '2027-04-20']);
+  assert.deepEqual(A.ipva('SP', 6, { parc: 5 }).datas, ['2027-01-18', '2027-02-18', '2027-03-18', '2027-04-18', '2027-05-18']);
+  assert.equal(A.ipva('MG', 1, { parc: 5 }).parc, 3); // MG só tem 3 parcelas
+  assert.equal(A.ipva('RJ', 1), null); assert.equal(A.ipva('MG', 1, { ano: 2028 }), null); assert.equal(A.ipva('SP', 10), null);
+  assert.match(A.ipva('MG', 1).link, /^https:\/\/www\.fazenda\.mg\.gov\.br\//);
+});
+
+test('normaliza guarda só estado e final da placa; sugestão devolve os ids achados', () => {
+  const l = A.normaliza({ anuais: { list: [{ name: 'IPVA', value: 1, months: [2], placa: { uf: 'MG', final: 7, placa: 'ABC1D23' } }, { name: 'X', value: 1, months: [2], placa: { uf: 'RJ', final: 1 } }] } }).anuais.list;
+  assert.deepEqual(l[0].placa, { uf: 'MG', final: 7 }); assert.equal(l[1].placa, undefined);
+  const tx = [{ id: 'a', date: '2026-02-10', desc: 'IPVA 1/3', amount: -60000, cat: 'impostos' }, { id: 'b', date: '2026-03-10', desc: 'IPVA 2/3', amount: -60000, cat: 'impostos' }];
+  assert.deepEqual(A.sugestao(tx, 'IPVA', A.modelo('ipva'), '2026-12-28').ids, ['a', 'b']);
+});

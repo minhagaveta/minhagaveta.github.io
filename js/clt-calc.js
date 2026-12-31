@@ -23,11 +23,34 @@ export const TABELAS = {
     },
   },
 };
+/**
+ * 2027: o salário mínimo já saiu (Decreto 13.219, de 23/12/2026). As faixas do INSS (portaria de janeiro, depois do INPC) e a tabela do IRRF ainda não:
+ * repetem as de 2026 com `provisorio: true`, e a tela mostra "a confirmar". Quando sair a portaria, troque só `inss` (e `irrf`, se mudar) e tire o `provisorio`.
+ */
+TABELAS[2027] = {
+  ano: 2027, salarioMinimo: 174300, provisorio: true,
+  minimo: { fonte: 'Decreto 13.219, de 23 de dezembro de 2026', data: '2026-12-23', link: 'https://portaldalegislacao.presidencia.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13219.htm' },
+  inss: { ...TABELAS[2026].inss, provisorio: true, fonte: 'A confirmar: a portaria de 2027 ainda não saiu, então valem as faixas de 2026 (Portaria Interministerial MPS/MF nº 13, de 9 de janeiro de 2026)' },
+  irrf: { ...TABELAS[2026].irrf, provisorio: true, fonte: 'A confirmar: sem tabela nova publicada para 2027, vale a de 2026 (Receita Federal, Lei 15.191/2025)' },
+  reducao: TABELAS[2026].reducao,
+};
+/**
+ * Divisor da jornada mensal (horas por mês) para o valor da hora. A EC 141/2026, regulamentada pelo Decreto 13.173/2026, reduz a jornada máxima:
+ * 220 horas até 31/12/2026 (44 h por semana), 210 a partir de 1º/1/2027 (42 h) e 200 a partir de 16/12/2027 (40 h). O Decreto 13.219/2026 usa esses divisores no valor horário do mínimo.
+ */
+export const JORNADAS = [['2027-12-16', 200], ['2027-01-01', 210], ['0000-01-01', 220]];
+export const JORNADA_FONTE = { fonte: 'EC 141/2026, Decreto 13.173/2026 e Decreto 13.219/2026 (art. 1º, §2º)', link: 'https://planalto.gov.br/ccivil_03/_ato2023-2026/2026/decreto/d13173.htm', data: '2026-12-31' };
+/** Divisor padrão da jornada na data 'AAAA-MM-DD' (hoje, se faltar). */
+export const divisorJornada = (data = hojeISO()) => JORNADAS.find(([d]) => data >= d)[1];
+const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const ANOS = Object.keys(TABELAS).map(Number).sort((a, b) => a - b);
-/** Tabela do ano pedido; se ainda não houver, a mais recente (com `outroAno` marcado para avisar na tela). */
+/**
+ * Tabela do ano pedido; se ainda não houver, a mais recente (com `outroAno` marcado para avisar na tela).
+ * `provisorio`: o ano existe, mas parte dos valores repete o ano anterior até sair a norma (mostrar "a confirmar").
+ */
 export function tabela(ano = new Date().getFullYear()) {
   const a = ANOS.filter(x => x <= ano).at(-1) ?? ANOS[0];
-  return { ...TABELAS[a], outroAno: a !== ano ? ano : 0 };
+  return { ...TABELAS[a], outroAno: a !== ano ? ano : 0, provisorio: !!TABELAS[a].provisorio || a !== ano };
 }
 
 const r = Math.round, pos = v => Math.max(0, v);
@@ -73,9 +96,10 @@ export function irrf({ renda, inss: prev = 0, dependentes = 0, pensao = 0, simpl
 /* ---------- Salário líquido ---------- */
 /**
  * bruto: salário de carteira. he50 / he100: horas extras no mês (valor da hora = salário ÷ jornada mensal).
+ * jornada: horas por mês; sem ela, o divisor padrão na `data` (220 até 2026, 210 em 2027 e 200 a partir de 16/12/2027).
  * vt: desconta vale-transporte (6% do salário-base, ou o custo do VT se for menor). outros: plano de saúde e afins (não abatem do IR mensal).
  */
-export function salarioLiquido({ bruto = 0, dependentes = 0, pensao = 0, outros = 0, vt = false, vtCusto = 0, he50 = 0, he100 = 0, jornada = 220 }, T = tabela()) {
+export function salarioLiquido({ bruto = 0, dependentes = 0, pensao = 0, outros = 0, vt = false, vtCusto = 0, he50 = 0, he100 = 0, data, jornada = divisorJornada(data) }, T = tabela()) {
   const hora = jornada > 0 ? bruto / jornada : 0, extras = r(hora * 1.5 * he50) + r(hora * 2 * he100), total = bruto + extras;
   const I = inss(total, T), ir = irrf({ renda: total, inss: I.valor, dependentes, pensao }, T);
   const seis = r(bruto * 0.06), vale = vt ? (vtCusto > 0 ? Math.min(seis, vtCusto) : seis) : 0;

@@ -1,0 +1,27 @@
+/* Estilos de: esquecido (Dinheiro esquecido) */
+.esq-alerta{margin:0}
+.esq-lista{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.esq-item{border:1px solid var(--linha);border-radius:8px;padding:10px 14px;background:var(--folha)}
+.esq-item.feito{background:var(--claro)}
+.esq-item>details>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;padding:4px 0;font-weight:600}
+.esq-nome{font-size:16px;flex:1 1 200px}
+.esq-corpo{margin-top:6px}
+.esq-corpo p{margin:0}
+.esq-botoes{flex-wrap:wrap;gap:6px;margin-top:8px}
+.esq-botoes .bt{min-height:40px}
+.esq-links{flex-wrap:wrap;gap:8px}
+.esq-site{text-decoration:none}
+.esq-agora{background:var(--okf);color:var(--ok)}
+.esq-confirmar{border:1px dashed currentColor;background:transparent}
+.esq-cal{list-style:none;margin:6px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 16px}
+.esq-cal li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--linha)}
+.esq-cal li.meu{font-weight:700}
+.esq-check{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--linha);border-radius:6px;background:var(--folha);cursor:pointer}
+.esq-check input{margin-top:3px;flex:none}
+.esq-dica{display:block;font-weight:400;margin-top:2px}
+.esq-lanc{display:grid;gap:8px;border:0;padding:0;margin:0}
+.esq-lanc legend{font-weight:600;margin-bottom:6px}
+.esq-anos{flex-wrap:wrap;gap:6px}
+.esq-passou{opacity:.7}
+.esq-golpe{margin:0;padding-left:18px}
+@media (max-width:480px){.esq-botoes .bt{flex:1 1 calc(50% - 6px)}}

@@ -5,7 +5,9 @@ const RECEITA = '_receita', TRANSF = '_transf', INVEST = '_invest'; // iguais ao
 export const ESSENCIAIS = ['moradia', 'alimentacao', 'transporte', 'saude', 'educacao', 'impostos'];
 export const RV = ['acoes', 'fii', 'etf', 'exterior'];
 export const FONTES = ['investimentos', 'cofrinho', 'ambos'];
-export const MAX_METAS = 30, MAX_DEP = 400;
+export const MAX_METAS = 30, MAX_DEP = 400, MAX_ITENS = 40;
+/** Projetos de vida (r08): modelos e níveis aceitos. O modelo só preenche a meta; a lista de itens fica nela. */
+export const MODELOS = ['bebe', 'casamento', 'juntos', 'sozinho', 'reforma', 'intercambio', 'carro'], NIVEIS = ['eco', 'medio', 'alto'];
 export const MEDALHAS = [
   ['reserva-1', 'Primeiro mês de reserva', 'A reserva já cobre um mês de gastos essenciais.'],
   ['reserva-metade', 'Metade da reserva', 'Você chegou à metade da meta da reserva de emergência.'],
@@ -22,15 +24,35 @@ const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []
 const O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const id = v => S(v, 60) || crypto.randomUUID();
 const depositos = v => L(v).map(d => ({ id: id(d.id), date: D(d.date), value: VS(d.value) })).filter(d => d.date && d.value).sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_DEP);
+const N = (v, max = 100000) => Number.isInteger(v) && v >= 0 && v <= max ? v : 0;
+/** Cotação: número positivo ou texto como "5,43". */
+const cotacao = v => { const n = typeof v === 'string' ? Number(v.trim().replace(/\./g, '').replace(',', '.')) : v; return typeof n === 'number' && Number.isFinite(n) && n > 0 && n < 1e6 ? Math.round(n * 1e4) / 1e4 : 0; };
+const parametros = p => { const x = O(p); return { convidados: N(x.convidados), m2: N(x.m2), semanas: N(x.semanas, 520), pessoas: N(x.pessoas, 50), preco: V(x.preco), aluguelM2: V(x.aluguelM2), moeda: typeof x.moeda === 'string' && /^[A-Z]{3}$/.test(x.moeda.trim().toUpperCase()) ? x.moeda.trim().toUpperCase() : '', cotacao: cotacao(x.cotacao) }; };
+/** Itens de um projeto de vida: únicos (entram no alvo) ou mensais (custo depois). `tx` só com lançamentos que ainda existem. */
+const itensProjeto = (v, txOk) => { const vistos = new Set(); return L(v).map(i => ({ id: id(i.id), nome: S(i.nome, 60), tipo: i.tipo === 'mensal' ? 'mensal' : 'unico', prev: V(i.prev), pago: V(i.pago), feito: i.feito === true,
+  tx: [...new Set(Array.isArray(i.tx) ? i.tx.filter(txOk) : [])].slice(0, 20) })).filter(i => i.nome && !vistos.has(i.id) && vistos.add(i.id)).slice(0, MAX_ITENS); };
+/** Alvo de um projeto: soma do previsto dos itens únicos. */
+export const alvoItens = itens => (itens || []).filter(i => i.tipo !== 'mensal').reduce((a, i) => a + i.prev, 0);
+/** Uma meta da lista. Meta antiga (sem modelo nem itens) sai como sempre foi; projeto de vida ganha modelo, nível, parâmetros, itens, ref e alvoManual. */
+function meta(m, txOk) {
+  const out = { id: id(m.id), name: S(m.name) || 'Meta', target: V(m.target), due: D(m.due), created: D(m.created), upd: D(m.upd), deposits: depositos(m.deposits) };
+  const modelo = MODELOS.includes(m.modelo) ? m.modelo : '', itens = itensProjeto(m.itens, txOk);
+  if (!modelo && !itens.length) return out;
+  Object.assign(out, { modelo, nivel: NIVEIS.includes(m.nivel) ? m.nivel : 'medio', par: parametros(m.par), itens, ref: D(m.ref), alvoManual: m.alvoManual === true });
+  if (!out.alvoManual && itens.length) out.target = alvoItens(itens);
+  return out;
+}
 export const goalsVazio = () => ({ reserve: { months: 0, centers: null, manual: 0, source: '', due: '', upd: '', deposits: [] }, list: [], rv: { target: 0, due: '' }, passive: { target: 0 }, medals: {}, checkin: true, smt: '' });
 
 /** Valida as chaves deste módulo no estado. Recebe o objeto bruto e devolve só as chaves dele. */
 export function normaliza(o) {
   const g = O(O(o).goals), r = O(g.reserve), out = goalsVazio();
+  const txs = Array.isArray(O(o).tx) ? new Set(o.tx.map(t => t?.id).filter(Boolean)) : null, txOk = t => typeof t === 'string' && t && t.length <= 60 && (!txs || txs.has(t));
   out.reserve = { months: Number.isInteger(r.months) && r.months >= 3 && r.months <= 12 ? r.months : 0,
     centers: Array.isArray(r.centers) ? [...new Set(r.centers.map(c => S(c, 60)).filter(c => c && !c.startsWith('_')))].slice(0, 40) : null,
     manual: V(r.manual), source: FONTES.includes(r.source) ? r.source : '', due: D(r.due), upd: D(r.upd), deposits: depositos(r.deposits) };
-  out.list = L(g.list).map(m => ({ id: id(m.id), name: S(m.name) || 'Meta', target: V(m.target), due: D(m.due), created: D(m.created), upd: D(m.upd), deposits: depositos(m.deposits) })).filter(m => m.target > 0).slice(0, MAX_METAS);
+  // Projeto de vida com itens fica mesmo com alvo 0 (itens ainda sem valor); meta comum sem alvo sai.
+  out.list = L(g.list).map(m => meta(m, txOk)).filter(m => m.target > 0 || m.itens?.length || m.modelo).slice(0, MAX_METAS);
   out.rv = { target: V(O(g.rv).target), due: D(O(g.rv).due) };
   out.passive = { target: V(O(g.passive).target) };
   out.medals = Object.fromEntries(Object.entries(O(g.medals)).filter(([k, v]) => MEDALHAS.some(m => m[0] === k) && D(v)));
@@ -97,14 +119,14 @@ export const ultimaAtualizacao = m => [m.created, m.upd, m.deposits.at(-1)?.date
 
 /** Situação de um cofrinho: quanto tem, quanto falta, ritmo e se está atrás do ritmo planejado. */
 export function statusMeta(m, hoje = hojeLocal()) {
-  const tem = saldo(m.deposits), falta = Math.max(0, m.target - tem), concluida = tem >= m.target, rt = concluida ? null : ritmo(falta, hoje, m.due);
+  const tem = saldo(m.deposits), falta = Math.max(0, m.target - tem), concluida = m.target > 0 && tem >= m.target, rt = concluida ? null : ritmo(falta, hoje, m.due);
   let esperado = 0, atrasado = 0;
   if (!concluida && m.due && m.created && m.created < m.due) {
     const f = Math.min(1, Math.max(0, dias(m.created, hoje) / dias(m.created, m.due)));
     esperado = Math.round(m.target * f); const dif = esperado - tem;
     if (dif >= 1000 && dif > m.target * 0.05) atrasado = dif;
   }
-  return { tem, falta, concluida, pct: Math.min(100, tem / m.target * 100), ritmo: rt, esperado, atrasado };
+  return { tem, falta, concluida, pct: m.target > 0 ? Math.min(100, tem / m.target * 100) : 0, ritmo: rt, esperado, atrasado };
 }
 
 /** Check-in semanal: a meta parada há mais tempo (mais de 7 dias), se houver. A reserva entra quando usa o cofrinho. */

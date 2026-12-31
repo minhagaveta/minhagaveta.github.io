@@ -4,7 +4,7 @@ import { SINONIMOS, chaveItem, montarCatalogo, buscarItens, ehNovo } from './bus
 import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
-import { uid } from './state.js';
+import { uid, dividasAbertas, dividasQuitadas, MAX_DIVIDAS } from './state.js';
 import * as P from './plano.js';
 import { termo } from './glossario.js';
 const GID = { kakebo: 'kakebo', r503020: 'r503020', basezero: 'base-zero', envelopes: 'envelopes', potes: 'seis-potes', pague: 'pague-se-primeiro' }; // método → verbete do glossário
@@ -499,21 +499,32 @@ function editarDivida(app, d) {
       const saldo = lerValor(f.get('saldo'), 'Saldo'), min = lerValor(f.get('min'), 'Parcela mínima'), juros = parseMoney(String(f.get('juros') || '0').replace('%', ''));
       if (!saldo) throw new Error('Informe o saldo devedor.'); if (!min) throw new Error('Informe a parcela mínima.'); if (juros == null || juros < 0 || juros > 10000) throw new Error('Informe os juros ao mês, como 2,99.');
       const n = { id: d?.id || uid(), name: f.get('n').trim().slice(0, 60) || 'Dívida', balance: saldo, rate: juros, min };
-      if (d) Object.assign(d, n); else if (T.debts.length >= 30) throw new Error('O limite é de 30 dívidas.'); else T.debts.push(n);
+      if (d) { Object.assign(d, n); delete d.quitada; delete d.antes; } else if (dividasAbertas(T.debts).length >= MAX_DIVIDAS) throw new Error(`O limite é de ${MAX_DIVIDAS} dívidas em aberto.`); else T.debts.push(n);
       app.salvar(); toast(d ? 'Dívida atualizada.' : 'Dívida incluída.');
     } });
 }
 function dividas(app) {
-  const T = app.state.tools, ds = T.debts;
+  const T = app.state.tools, ds = dividasAbertas(T.debts), qs = dividasQuitadas(T.debts);
+  const hojeL = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const quitei = async d => {
+    if (!await confirmar(`Quitei ${d.name}`, 'A dívida sai da simulação e fica guardada em Dívidas quitadas, com a data de hoje. Dá para desfazer depois.', 'Marcar como quitada', false)) return;
+    Object.assign(d, { antes: d.balance, balance: 0, quitada: hojeL() }); app.salvar(); toast(`Parabéns: ${d.name} quitada.`);
+  };
+  const desfazer = d => { if (!d.antes) return editarDivida(app, d); Object.assign(d, { balance: d.antes }); delete d.quitada; delete d.antes; app.salvar(); toast(`${d.name} voltou para as dívidas em aberto.`); };
+  const quitadas = qs.length > 0 && h('details', null, h('summary', null, `Dívidas quitadas (${qs.length})`), h('ul', { class: 'pilha j' }, [...qs].reverse().map(d => h('li', { class: 'linha item-lista' },
+    h('div', { style: { flex: '1 1 200px' } }, h('strong', null, d.name), h('p', { class: 'mudo peq' }, `Quitada em ${d.quitada.split('-').reverse().join('/')}${d.antes ? ` · saldo antes: ${brl(d.antes)}` : ''}`)),
+    h('button', { class: 'bt txt', 'aria-label': `Desfazer quitação de ${d.name}`, onclick: () => desfazer(d) }, 'Desfazer'),
+    h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${d.name}`, onclick: async () => { if (await confirmar(`Excluir ${d.name}`, 'A dívida quitada sai do histórico. Seus lançamentos não mudam.', 'Excluir')) { T.debts = T.debts.filter(x => x !== d); app.salvar(); } } }, 'Excluir')))));
   const extraIn = dinheiro('extra', T.extra, { id: 'extra', 'aria-label': 'Valor extra por mês' });
   const salvaExtra = () => { try { T.extra = lerValor(extraIn.value, 'Valor extra'); app.salvar(); } catch (x) { toast(x.message, true); } };
   extraIn.addEventListener('change', salvaExtra);
   const lista = ds.length ? h('ul', { class: 'pilha j' }, ds.map(d => h('li', { class: 'linha item-lista' },
     h('div', { style: { flex: '1 1 200px' } }, h('strong', null, d.name), h('p', { class: 'mudo peq' }, `${brl(d.balance)} · ${dec(d.rate / 100, 2)}% ao mês · mínima ${brl(d.min)}`), P.minimoInsuficiente(d) && h('p', { class: 'peq erro-txt' }, 'A parcela mínima não cobre os juros: pagando só ela, a dívida cresce.')),
+    h('button', { class: 'bt txt', 'aria-label': `Quitei ${d.name}`, onclick: () => quitei(d) }, 'Quitei'),
     h('button', { class: 'bt txt', 'aria-label': `Editar ${d.name}`, onclick: () => editarDivida(app, d) }, 'Editar'),
-    h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${d.name}`, onclick: async () => { if (await confirmar(`Excluir ${d.name}`, 'A dívida sai da simulação. Seus lançamentos não mudam.', 'Excluir')) { T.debts = ds.filter(x => x !== d); app.salvar(); } } }, 'Excluir')))) : h('p', { class: 'mudo' }, 'Nenhuma dívida cadastrada.');
+    h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${d.name}`, onclick: async () => { if (await confirmar(`Excluir ${d.name}`, 'A dívida sai da simulação. Seus lançamentos não mudam.', 'Excluir')) { T.debts = T.debts.filter(x => x !== d); app.salvar(); } } }, 'Excluir')))) : h('p', { class: 'mudo' }, qs.length ? 'Nenhuma dívida em aberto.' : 'Nenhuma dívida cadastrada.');
   const out = [cab('Bola de neve ou avalanche', voltarFerr(app), h('button', { class: 'bt', onclick: () => comoFunciona(app, 'dividas') }, 'Como funciona')),
-    h('div', { class: 'duas' }, folha('Suas dívidas', lista, h('div', null, h('button', { class: 'bt pri', onclick: () => editarDivida(app) }, 'Incluir dívida'))),
+    h('div', { class: 'duas' }, folha('Suas dívidas', lista, quitadas, h('div', null, h('button', { class: 'bt pri', onclick: () => editarDivida(app) }, 'Incluir dívida'))),
       folha('Quanto dá para pagar a mais', h('p', { class: 'mudo' }, 'Além das parcelas mínimas, quanto você consegue pôr por mês na quitação?'), campo('Valor extra por mês', extraIn), h('div', null, h('button', { class: 'bt', onclick: salvaExtra }, 'Recalcular'))))];
   if (ds.length) {
     const bn = P.simulaDividas(ds, T.extra, 'bola'), av = P.simulaDividas(ds, T.extra, 'avalanche');

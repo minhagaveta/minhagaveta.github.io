@@ -21,7 +21,6 @@ const ABAS = [['comparar', 'Comparar'], ['mercado', 'Sobe e desce do preço'], [
 const prem = { cdi: null, selic: null }; let resCDI = null, tSalva;
 const guarda = app => { clearTimeout(tSalva); tSalva = setTimeout(() => { try { app.session.save(); } catch {} }, 1200); };
 const rfDe = app => (app.state.rf ||= C.normaliza({}).rf);
-const emissao27 = rf => rf.emissao ? rf.emissao === '2027' : hoje() >= '2027-01-01';
 
 function tela(app, t) {
   const aba = ABAS.some(([k]) => k === app.params.aba) ? app.params.aba : 'comparar';
@@ -63,17 +62,20 @@ function comparar(app) {
     pre: entrada('rf-pre', centesimos(rf.pre), 'Tesouro Prefixado: taxa ao ano'), cdbPre: entrada('rf-cdbpre', centesimos(rf.cdbPre), 'CDB prefixado: taxa ao ano'),
     cdi: entrada('rf-p-cdi', dec(prem.cdi ?? cdiH, 2), 'CDI usado na simulação, % ao ano'), selic: entrada('rf-p-selic', dec(prem.selic ?? selicH, 2), 'Selic usada na simulação, % ao ano'),
   };
-  const emis = h('div', { class: 'opcoes', role: 'radiogroup', 'aria-label': 'Quando a LCI ou LCA foi emitida' }, [['ate2026', 'Emitida até 31/12/2026: isenta de IR'], ['2027', 'Emitida a partir de 1/1/2027: IR de 5% na fonte']].map(([v, n]) =>
-    h('label', null, h('input', { type: 'radio', name: 'rf-emissao', value: v, checked: (v === '2027') === emissao27(rf), onchange: () => { rf.emissao = v; guarda(app); calcula(); } }), n)));
+  const emis = h('input', { id: 'rf-emitida', type: 'date', min: '2000-01-01', max: '2099-12-31', value: rf.emitida, 'aria-label': 'Data de emissão da LCI ou LCA' });
+  const emisInfo = h('p', { class: 'mudo peq', 'aria-live': 'polite' });
+  const mostraIR = () => emisInfo.replaceChildren(`Com ${rf.emitida ? `emissão em ${dia(rf.emitida)}` : `aplicação hoje (${dia(hoje())})`}: ${C.textoIR('lci', rf.emitida, hoje())}.`);
+  emis.addEventListener('change', () => { rf.emitida = /^\d{4}-\d{2}-\d{2}$/.test(emis.value) ? emis.value : ''; guarda(app); calcula(); });
+  const emisHoje = h('button', { type: 'button', class: 'bt txt', onclick: () => { emis.value = ''; rf.emitida = ''; guarda(app); calcula(); } }, 'Vou aplicar agora (usar a data de hoje)');
   const prazos = h('div', { class: 'linha rf-prazos' }, [[30, '1 mês'], [180, '6 meses'], [365, '1 ano'], [730, '2 anos'], [1825, '5 anos']].map(([d, n]) => h('button', { type: 'button', class: 'bt', onclick: () => { f.dias.value = d; calcula(); } }, n)));
   const calcula = () => {
     const valor = le(f.valor.value), dias = parseInt(f.dias.value, 10), cdb = le(f.cdb.value), lci = le(f.lci.value), pre = le(f.pre.value), cdbPre = le(f.cdbPre.value), cdi = le(f.cdi.value), selic = le(f.selic.value);
     const falta = [[valor > 0, 'o valor aplicado'], [dias >= 1 && dias <= 36500, 'o prazo em dias (de 1 a 36.500)'], [cdb != null && cdb <= 30000, 'a % do CDI do CDB'], [lci != null && lci <= 30000, 'a % do CDI da LCI ou LCA'], [pre != null && pre <= 10000, 'a taxa do Tesouro Prefixado'], [cdbPre != null && cdbPre <= 10000, 'a taxa do CDB prefixado'], [cdi != null && cdi <= 10000, 'o CDI'], [selic != null && selic <= 10000, 'a Selic']].filter(([ok]) => !ok).map(([, n]) => n);
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}. Use números como 10.000,00 ou 110,5.`)); return; }
-    erro.replaceChildren();
+    erro.replaceChildren(); mostraIR();
     Object.assign(rf, { valor, dias, cdb, lci, pre, cdbPre }); guarda(app);
     prem.cdi = Math.abs(cdi / 100 - cdiH) > 1e-9 ? cdi / 100 : null; prem.selic = Math.abs(selic / 100 - selicH) > 1e-9 ? selic / 100 : null;
-    saida.replaceChildren(...resultado(C.comparar({ valor, dias, cdb: cdb / 100, lci: lci / 100, lci27: emissao27(rf), pre: pre / 100, cdbPre: cdbPre / 100 }, { cdi: cdi / 100, selic: selic / 100 }), valor, dias, lci / 100).filter(Boolean));
+    saida.replaceChildren(...resultado(C.comparar({ valor, dias, cdb: cdb / 100, lci: lci / 100, emitida: rf.emitida, aplicacao: hoje(), pre: pre / 100, cdbPre: cdbPre / 100 }, { cdi: cdi / 100, selic: selic / 100 }), valor, dias, lci / 100).filter(Boolean));
   };
   for (const el of Object.values(f)) el.addEventListener('input', calcula);
   const hojeBt = h('button', { type: 'button', class: 'bt txt', onclick: () => { prem.cdi = prem.selic = null; f.cdi.value = dec(cdiH, 2); f.selic.value = dec(selicH, 2); calcula(); } }, 'Usar as taxas de hoje');
@@ -81,7 +83,8 @@ function comparar(app) {
   return [folha('Qual rende mais no fim?', h('p', { class: 'mudo' }, 'Coloque o mesmo valor e o mesmo prazo para todos. O app desconta imposto e taxas e mostra quanto sobra no bolso em cada um. Troque as taxas pelas que o seu banco oferece.'),
       h('div', { class: 'grade' }, campo('Valor aplicado (R$)', f.valor), campo('Prazo em dias corridos', f.dias, 'Quanto tempo até resgatar. 1 ano = 365 dias.')), prazos,
       h('div', { class: 'grade' }, campo('CDB: % do CDI', f.cdb, 'Ex.: 100 ou 110'), campo('LCI ou LCA: % do CDI', f.lci, 'Ex.: 90'), campo('Tesouro Prefixado: % ao ano', f.pre), campo('CDB prefixado: % ao ano', f.cdbPre)),
-      h('p', { class: 'peq' }, 'A LCI ou LCA que você está olhando foi emitida quando?'), emis,
+      campo('LCI ou LCA: data de emissão (opcional)', emis, 'Está no extrato ou na nota da aplicação. Em branco, o app usa a data de hoje, como numa aplicação nova. Emitidas até 31/12/2026 são isentas; a partir de 1º/1/2027, 5% de IR (Lei 15.588/2026).'),
+      h('div', { class: 'linha' }, emisHoje), emisInfo,
       h('details', { class: 'rf-premissas' }, h('summary', null, 'Premissas da simulação (CDI e Selic)'), h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, 'Começam com as taxas de hoje. Mude para testar outros cenários: o app supõe a mesma taxa durante todo o prazo.'), h('div', { class: 'grade' }, campo('CDI, % ao ano', f.cdi), campo('Selic, % ao ano', f.selic)), hojeBt)),
       erro),
     folha('Resultado', saida), explicaComparar()];
@@ -90,22 +93,22 @@ function resultado(itens, valor, dias, lci) {
   const top = itens[0], linhas = itens.map((i, n) => h('article', { class: 'item-lista rf-item' + (n === 0 ? ' rf-primeiro' : '') },
     h('div', { class: 'linha' }, h('h3', null, i.termo ? termo(i.termo, i.nome) : i.nome), n === 0 && h('span', { class: 'etiqueta neutra' }, 'Maior valor nesta simulação')),
     h('p', null, 'Você termina com ', h('strong', null, brl(i.liquido)), `. Rendimento líquido de ${brl(i.rendLiq)} (${p2(i.rendLiq / valor * 100)} no período).`),
-    h('p', { class: 'mudo peq' }, `Equivale a um CDB de ${dec(i.equivCDB, 1)}% do CDI. Bruto: ${brl(i.bruto)}` + (i.ir ? `; IR de ${dec(i.aliqIr * 100, 1)}%: ${brl(i.ir)}` : '; sem IR') + (i.iof ? `; IOF: ${brl(i.iof)}` : '') + (i.custodia ? `; custódia: ${brl(i.custodia)}` : '') + '.'),
+    h('p', { class: 'mudo peq' }, `Equivale a um CDB de ${dec(i.equivCDB, 1)}% do CDI. Bruto: ${brl(i.bruto)}` + (i.ir ? `; IR de ${dec(i.aliqIr * 100, 1)}%${i.textoIR ? ' (Lei 15.588)' : ''}: ${brl(i.ir)}` : i.textoIR ? `; ${i.textoIR}` : '; sem IR') + (i.iof ? `; IOF: ${brl(i.iof)}` : '') + (i.custodia ? `; custódia: ${brl(i.custodia)}` : '') + '.'),
     h('p', { class: 'mudo peq' }, i.nota)));
   return [h('p', null, `Em ${plural(dias, 'dia', 'dias')}, com ${brl(valor)}, o maior valor líquido desta simulação é o de ${top.nome}: ${brl(top.liquido)}.`),
     barras(itens.map(i => ({ nome: i.nome.replace(/ (de|a) [\d.,]+% (do CDI|ao ano)$/, ''), valor: Math.max(0, i.rendLiq), texto: brl(i.rendLiq), dica: `${i.nome}: rendimento líquido de ${brl(i.rendLiq)}` }))),
     dias < 30 && h('p', { class: 'nota aviso' }, 'Prazo menor que 30 dias: além do IR, há IOF sobre o rendimento, e a poupança ainda não fez aniversário. Por isso os valores são baixos.'),
-    lci > 0 && dias < 270 && h('p', { class: 'nota aviso' }, 'LCI e LCA têm prazo mínimo para resgate (carência), em geral de 9 meses ou mais. Confira se esse prazo é possível no título que você está olhando.'),
+    lci > 0 && dias < 365 && h('p', { class: 'nota aviso' }, 'LCI e LCA têm prazo mínimo para resgate (carência), de 6 meses ou mais conforme o título. Confira se esse prazo é possível no título que você está olhando.'),
     h('div', { class: 'pilha j' }, linhas), tabela(['Investimento', 'Valor final', 'Rendimento líquido', 'Equivale a CDB (% do CDI)'], itens.map(i => [i.nome, brl(i.liquido), brl(i.rendLiq), dec(i.equivCDB, 1) + '%'])),
     h('p', { class: 'mudo peq' }, 'É uma simulação com as taxas constantes durante todo o prazo. Na vida real o CDI e a Selic mudam, e o resultado muda junto. Não entram outras taxas que algum banco ou fundo cobre.')];
 }
 const explicaComparar = () => folha('Como a conta é feita', h('ol', { class: 'passos-num' },
   h('li', null, 'O rendimento bruto sai da taxa: os pós-fixados seguem o ', termo('cdi', 'CDI'), ' ou a ', termo('selic', 'Selic'), '; os prefixados têm a taxa combinada na compra. A conta usa 252 dias úteis por ano.'),
   h('li', null, 'Se o resgate for antes de 30 dias, sai o ', termo('iof', 'IOF'), ', que começa em 96% do rendimento no 1º dia e chega a zero no 30º.'),
-  h('li', null, 'No Tesouro Direto sai a taxa de custódia da B3, de 0,2% ao ano. No ', termo('tesouro-selic', 'Tesouro Selic'), ' ela só vale para o que passar de R$ 10 mil.'),
-  h('li', null, 'Por fim sai o ', termo('ir-regressivo', 'Imposto de Renda regressivo'), ': 22,5% até 180 dias, 20% até 360, 17,5% até 720 e 15% acima disso. ', termo('lci-lca', 'LCI e LCA'), ' emitidas até 2026 e a ', termo('poupanca', 'poupança'), ' não pagam IR.'),
+  h('li', null, 'No Tesouro Direto sai a taxa de custódia da B3, de 0,2% ao ano. No ', termo('tesouro-selic', 'Tesouro Selic'), ' ela só vale para o que passar de R$ 10 mil. Pela regra do Tesouro, a custódia não diminui a base do imposto.'),
+  h('li', null, 'Por fim sai o ', termo('ir-regressivo', 'Imposto de Renda regressivo'), ': 22,5% até 180 dias, 20% até 360, 17,5% até 720 e 15% acima disso. ', termo('lci-lca', 'LCI e LCA'), ' emitidas até 31/12/2026, a ', termo('lcd', 'LCD'), ' e a ', termo('poupanca', 'poupança'), ' não pagam IR. LCI, LCA, ', termo('cri-cra', 'CRI e CRA'), ' emitidos a partir de 1º/1/2027 pagam 5% na fonte (Lei 15.588/2026).'),
   h('li', null, '"Equivale a um CDB de X% do CDI" quer dizer: um ', termo('cdb', 'CDB'), ' precisaria pagar essa porcentagem do CDI para deixar o mesmo valor no bolso, no mesmo prazo.')),
-  h('p', { class: 'mudo peq' }, 'Além do rendimento, compare a ', termo('liquidez', 'liquidez'), ' (quando você pode resgatar), o ', termo('vencimento', 'vencimento'), ' e a proteção do ', termo('fgc', 'FGC'), ', que cobre CDB, LCI e LCA até R$ 250 mil por instituição. O Tesouro Direto é garantido pelo governo federal.'));
+  h('p', { class: 'mudo peq' }, 'Além do rendimento, compare a ', termo('liquidez', 'liquidez'), ' (quando você pode resgatar), o ', termo('vencimento', 'vencimento'), ' e a proteção do ', termo('fgc', 'FGC'), ', que cobre poupança, CDB, LCI, LCA e LCD até R$ 250 mil por instituição. CRI, CRA e LIG não têm FGC. O Tesouro Direto é garantido pelo governo federal.'));
 
 /* ---------- Marcação a mercado ---------- */
 function mercado(app) {

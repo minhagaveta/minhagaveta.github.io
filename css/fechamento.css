@@ -26,3 +26,55 @@
 .fech-cartao{border-left:4px solid var(--latao)}
 .fech-cartao p{margin:0}
 @media print{.fech-topo,.fech-sug,.fech-cartao{border-left:0;border-top:1px solid var(--linha)}.fech-sugs .sug{break-inside:avoid}#fech-nota{border:1px solid var(--linha)}}
+/* Fechamento do ano e planejamento do ano seguinte */
+.fech-vista{margin:-4px 0 14px}
+.fech-numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0}
+.fech-numeros>div{padding:10px 12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha2)}
+.fech-numeros dt{font-size:13px;color:var(--tinta2)}
+.fech-numeros dd{margin:2px 0 0;font-size:clamp(17px,2.2vw,21px);font-weight:650;white-space:nowrap;overflow-wrap:anywhere}
+.fech-meses summary{cursor:pointer;font-weight:600}
+.fech-meses table{width:100%;border-collapse:collapse;margin-top:6px}
+.fech-meses th,.fech-meses td{padding:6px 8px;border-bottom:1px solid var(--linha);text-align:left}
+.fech-meses .num{text-align:right}.fech-meses .neg{color:var(--errot)}
+.fech-roteiro{border-top:4px solid var(--ouro)}
+.fech-passos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.fech-passos button{width:100%;display:grid;justify-items:center;gap:3px;padding:6px 2px;border:0;background:none;cursor:pointer;color:var(--tinta2);font:inherit;font-size:12px;line-height:1.2;text-align:center}
+.fech-passos b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--linha);font-size:13px}
+.fech-passos .feito b{border-color:var(--ok);color:var(--ok)}
+.fech-passos .atual button{color:var(--tinta);font-weight:650}.fech-passos .atual b{border-color:var(--ouro);background:var(--ouro);color:var(--folha)}
+.fech-passo{padding-top:6px;border-top:1px solid var(--linha)}
+.fech-passo h3{font-size:17px;margin:0}.fech-passo h3:focus{outline:none}
+.fech-passo fieldset{border:0;padding:0;margin:0}.fech-passo legend{font-weight:600;margin-bottom:4px}
+.fech-opcao{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
+.fech-opcao input{margin-top:3px;flex:none}
+.fech-pct{display:inline-flex;align-items:center;gap:4px;margin-left:8px}.fech-pct input{width:84px}
+.fech-resultado{font-size:16px;margin:0}
+.fech-despesas,.fech-tetos,.fech-lembretes{list-style:none;margin:0;padding:0}
+.fech-despesas li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--linha)}
+.fech-despesas li.fora{opacity:.6}
+.fech-despesas small{grid-column:1}
+.fech-marca{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fech-valor{grid-row:1/3;grid-column:2;display:grid;gap:2px;justify-items:end}
+.fech-valor input,.fech-tetos input{width:120px;text-align:right}
+.fech-ipva{padding:12px;border:1px solid var(--linha);border-radius:8px}
+.fech-incluir{min-width:200px}
+.fech-meta{padding:12px;border:1px solid var(--linha);border-radius:8px;display:grid;gap:8px}
+.fech-tetos li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--linha)}
+.fech-tetos li>span{display:grid}
+.fech-cabe{margin:0;display:grid;gap:0;max-width:480px}
+.fech-cabe>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--linha)}
+.fech-cabe dd{margin:0}
+.fech-cabe .total{border-bottom:0;font-weight:700;font-size:18px;padding:10px 12px;border-radius:8px;margin-top:6px}
+.fech-cabe .total.ok{background:var(--okf);color:var(--ok)}.fech-cabe .total.falta{background:var(--errof);color:var(--errot)}
+.fech-ok{background:var(--okf)}
+.fech-esquecido{padding:12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha2);align-items:center}
+.fech-esquecido p{margin:2px 0 0}
+.fech-lembretes li{padding:10px 0;border-bottom:1px solid var(--linha);display:grid;gap:4px}
+.fech-lembretes li:last-child{border-bottom:0}.fech-lembretes p{margin:0}
+.fech-fonte{margin:0}.fech-fonte a{color:inherit}
+@media (max-width:560px){
+  .fech-passos{gap:2px}.fech-passos span{display:none}
+  .fech-despesas li{grid-template-columns:1fr}.fech-valor{grid-row:auto;grid-column:1;justify-items:start}
+  .fech-navega .bt{flex:1}
+}
+@media print{.fech-roteiro{display:none}}

@@ -89,6 +89,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await p.locator('li.anuais-item', { hasText: 'Férias e viagem' }).count() === 0, 'despesa excluída');
   await p.locator('#toast button', { hasText: 'Desfazer' }).click(); await espera();
   ok(await p.locator('li.anuais-item', { hasText: 'Férias e viagem' }).count() === 1, 'exclusão desfeita');
+  // IPVA pelo final da placa (MG, final 7): fevereiro, dia 18, 3 parcelas
+  await ipva.getByRole('button', { name: 'Editar IPVA' }).click();
+  await dlg().getByLabel('Estado').selectOption('MG'); await dlg().getByLabel('Final da placa').selectOption('7'); await espera();
+  ok(await dlg().getByText(/Vencimentos: 18\/02\/2027, 18\/03\/2027, 19\/04\/2027/).count() === 1, 'datas do IPVA pela placa');
+  ok(await dlg().getByLabel('Dia do vencimento (opcional)').inputValue() === '18' && await dlg().getByRole('checkbox', { name: 'Fev' }).isChecked(), 'mês e dia preenchidos pela placa');
+  await dlg().getByRole('button', { name: 'Salvar' }).click(); await espera();
+  ok(await ipva.getByText(/em fevereiro, em 3 parcelas/).count() === 1, 'IPVA salvo com o mês da placa');
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

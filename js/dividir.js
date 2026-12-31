@@ -39,6 +39,7 @@ function editarPessoa(app, p) {
       if (sp.people.some(x => x !== p && x.name.toLowerCase() === nome.toLowerCase())) throw new Error('Já existe uma pessoa com esse nome. Use um apelido diferente.');
       const income = lerValor(f.get('renda'), 'Renda'), k = C.normalizaChave(f.get('pix'), f.get('tipo') || undefined);
       const n = { id: p?.id || novoId(), name: nome, income, pix: k.chave, pixType: k.tipo };
+      sp.closed = C.congelaFechados(sp);
       if (p) Object.assign(p, n); else if (sp.people.length >= C.MAX_PESSOAS) throw new Error(`O limite é de ${C.MAX_PESSOAS} pessoas.`); else sp.people.push(n);
       app.salvar(); toast(p ? 'Pessoa atualizada.' : `${nome} entrou na divisão.`);
     } });
@@ -70,19 +71,20 @@ function definirPercentuais(app) {
     { ok: 'Salvar', onOk: () => {
       const v = ins.map(([p, el]) => { const n = parseMoney(el.value.replace('%', '') || '0'); if (n == null || n < 0 || n > 10000) throw new Error(`${p.name}: informe um percentual entre 0 e 100.`); return [p.id, n]; });
       const t = v.reduce((a, [, n]) => a + n, 0); if (t !== 10000) throw new Error(`Os percentuais precisam somar 100%. Agora somam ${pct(t / 100)}.`);
-      sp.fixed = Object.fromEntries(v); sp.rule = 'fixo'; app.salvar(); toast('Percentuais salvos.');
+      sp.closed = C.congelaFechados(sp); sp.fixed = Object.fromEntries(v); sp.rule = 'fixo'; app.salvar(); toast('Percentuais salvos.');
     } });
 }
 function regra(app, r) {
-  const sp = dados(app.state), pcs = C.percentuais(sp);
+  const sp = dados(app.state), pcs = C.percentuais(sp, r.ym);
   const opcoes = h('fieldset', null, h('legend', { class: 'vh' }, 'Como dividir'), h('div', { class: 'opcoes' }, Object.entries(REGRAS).map(([k, [n, d]]) => h('label', { class: 'dv-regra' },
-    h('input', { type: 'radio', name: 'regra', value: k, checked: sp.rule === k, onchange: () => { sp.rule = k; app.salvar(); if (k === 'fixo' && !Object.keys(sp.fixed).length) definirPercentuais(app); } }),
+    h('input', { type: 'radio', name: 'regra', value: k, checked: sp.rule === k, onchange: () => { sp.closed = C.congelaFechados(sp); sp.rule = k; app.salvar(); if (k === 'fixo' && !Object.keys(sp.fixed).length) definirPercentuais(app); } }),
     h('span', { class: 'pilha j' }, h('strong', null, k === 'renda' ? termo('divisao-proporcional', n) : n), h('span', { class: 'mudo peq' }, d))))));
   const partes = h('ul', { class: 'pilha j' }, sp.people.map((p, i) => h('li', { class: 'linha item-lista' },
     h('strong', { style: { flex: '1 1 140px' } }, p.name), h('span', { class: 'num' }, `${pct(pcs[i])} de cada gasto`),
     h('span', { class: 'mudo peq', style: { flexBasis: '100%' } }, p.income ? `A parte de ${mesNome(r.ym).toLowerCase()} (${brl(r.deve[i])}) compromete ${pct(r.deve[i] / p.income * 100)} da renda.` : 'Sem renda informada: o app não calcula quanto da renda fica comprometido.'))));
   return folha('Como dividir', h('p', { class: 'mudo' }, 'Escolha a regra que vale para os gastos do mês. Dá para trocar quando quiser: o app refaz as contas na hora.'), opcoes,
     sp.rule === 'fixo' && h('div', null, h('button', { class: 'bt', onclick: () => definirPercentuais(app) }, 'Definir percentuais')),
+    r.guardada && h('p', { class: 'nota peq' }, `${mesNome(r.ym)} está fechado e usa a regra que valia quando foi fechado: ${REGRAS[r.rule][0].toLowerCase()}. Trocar a regra ou as rendas agora muda só os meses abertos.`),
     r.avisos.map(a => h('p', { class: 'nota aviso' }, a)), partes);
 }
 
@@ -221,7 +223,7 @@ function historico(app, r) {
   const acertos = [...sp.settlements].sort((a, b) => b.date.localeCompare(a.date) || b.ym.localeCompare(a.ym)).slice(0, 40), memo = new Map();
   const fechar = async () => {
     if (!await confirmar(`Fechar ${mesNome(ym).toLowerCase()}`, `O que ficou por acertar passa como saldo anterior para ${mesNome(prox).toLowerCase()}, e os gastos de lá começam do zero. Dá para reabrir depois.`, 'Fechar e começar novo período', false)) return;
-    sp.closed = [...sp.closed.filter(c => c.ym !== ym), { ym, at: hoje() }].sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60); app.params.ym = prox; app.salvar(); toast(`Período novo: ${mesNome(prox)}.`);
+    sp.closed = [...C.congelaFechados(sp).filter(c => c.ym !== ym), { ym, at: hoje(), ...C.fotoRegra(sp) }].sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60); app.params.ym = prox; app.salvar(); toast(`Período novo: ${mesNome(prox)}.`);
   };
   const reabrir = c => { sp.closed = sp.closed.filter(x => x !== c); app.salvar(); toast(`${mesNome(c.ym)} foi reaberto. O saldo dele não passa mais para o mês seguinte.`); };
   return folha('Acertos e períodos',

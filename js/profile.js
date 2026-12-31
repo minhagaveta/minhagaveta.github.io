@@ -32,7 +32,8 @@ export const reserveTarget = a => a && a.renda <= 1 ? [6, 12] : [3, 6];
 
 export const RISK = { posfixado: 0.75, prefixado: 1.5, ipca: 2, fundos: 2.5, fii: 3, etf: 3.5, acoes: 4, exterior: 4, cripto: 5, outros: 3 };
 export const FGC_LIMIT = 25000000;
-const fgcCovered = a => /^\s*(cdb|rdb|lci|lca|lc)\b/i.test(a.name);
+/** Coberto pelo FGC (Res. BCB 441/2024): conta, poupança, CDB, RDB, LC, LH, LCI, LCA e LCD. LIG, Tesouro, CRI, CRA, debêntures e fundos não. Decide pelo começo do nome. */
+export const fgcCovered = a => /^(cdb|rdb|lci|lca|lcd|lc|lh|poupanca)\b/.test(plain(a?.name));
 
 export function portfolio(assets) {
   const total = assets.reduce((s, a) => s + a.value, 0), byClass = {}, issuers = new Map();

@@ -45,7 +45,7 @@ async function rodada(br0, simula) {
   assert.equal(await main.locator('.rf-item').count(), 6, 'seis produtos');
   const txt = await main.innerText(); assert.ok(!/falsefalse|undefined|NaN/.test(txt), 'sem lixo na tela'); assert.ok(/Equivale a um CDB de 100% do CDI/.test(txt), 'CDB de 100% equivale a 100%');
   await main.getByRole('button', { name: '1 mês' }).click(); assert.equal(await p.locator('#rf-dias').inputValue(), '30'); await p.locator('#rf-dias').fill('20'); await main.getByText(/Prazo menor que 30 dias/).waitFor();
-  await p.locator('#rf-dias').fill('365'); await main.getByText('Emitida a partir de 1/1/2027: IR de 5% na fonte').click(); await main.getByText(/IR de 5% na fonte\. Coberta/).waitFor();
+  await p.locator('#rf-dias').fill('365'); await p.locator('#rf-emitida').fill('2027-01-01'); await main.getByText(/5% de IR na fonte \(Lei 15\.588\/2026\)\. Coberta/).waitFor(); await main.getByText(/emissão em 01\/01\/2027: 5% de IR \(Lei 15\.588\)/).waitFor(); await p.locator('#rf-emitida').fill('2026-12-31'); await main.getByText(/isenta de IR \(aplicado até 31\/12\/2026\)\. Coberta/).waitFor(); await main.getByRole('button', { name: /Vou aplicar agora/ }).click(); assert.equal(await p.locator('#rf-emitida').inputValue(), ''); await main.getByText(/aplicação hoje/).waitFor();
   await p.locator('#rf-cdb').fill('abc'); await main.getByText(/Confira a % do CDI do CDB/).waitFor(); await p.locator('#rf-cdb').fill('110');
   await foto('comparar');
   // Marcação a mercado

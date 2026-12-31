@@ -68,13 +68,13 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
 
   // 3. Faixa "Explore a Gaveta" na Visão geral.
   const faixa = p.locator('main .explorar a.explorar-item');
-  ok(await faixa.count() === 6, 'faixa com Patrimônio, Relatório e as quatro áreas');
+  ok(await faixa.count() === 7, 'faixa com Patrimônio, Fechamento, Relatório e as quatro áreas');
   await faixa.filter({ hasText: 'Relatório' }).click(); await espera(); ok(await h1() === 'Relatório', 'faixa abre o Relatório');
   ok(await p.locator('main .migalha').getAttribute('href') === '#visao', 'migalha do Relatório volta ao Início');
   await p.locator('main .migalha').click(); await espera(); ok(await h1() === 'Visão geral', 'migalha volta para a Visão geral');
 
   // 4. Cada área abre a sua tela de entrada; os cartões levam às telas; voltar volta à hub.
-  const areas = [['hub-dinheiro', 'Dinheiro'], ['hub-planejar', 'Planejar'], ['hub-investir', 'Investir'], ['hub-aprender', 'Aprender'], ['hub-conta', 'Conta e segurança']];
+  const areas = [['hub-dinheiro', 'Dinheiro'], ['hub-planejar', 'Planejar'], ['hub-investir', 'Investir'], ['hub-renda', 'Renda e IR'], ['hub-conta', 'Ajuda e conta']];
   const abreArea = async ([id, nome]) => {
     if (!cel) await p.locator('#menu a.area', { hasText: nome }).click();
     else if (['Dinheiro', 'Planejar', 'Investir'].includes(nome)) await p.locator('nav.base a', { hasText: nome }).click();
@@ -87,7 +87,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
     await abreArea(a); ok(await h1() === a[1], `${a[1]}: tela de entrada pelo ${cel ? 'celular' : 'menu'}`);
     ok(await p.locator(cel ? 'nav.base a[aria-current=page], .bt-perfil[aria-current=page]' : '#menu a.area[aria-current=page]').count() === 1, `${a[1]}: área marcada`);
     ok(await p.locator('main .segmentos').count() === 0, `${a[1]}: sem abas de texto no topo`);
-    const n = await p.locator('main a.hub-cartao').count(); ok(n >= 3, `${a[1]}: ${n} cartões`);
+    const n = await p.locator('main a.hub-cartao').count(); ok(n >= (a[0] === 'hub-renda' ? 2 : 3), `${a[1]}: ${n} cartões`);
     ok(await p.locator('main a.hub-cartao svg.ilu').count() === n, `${a[1]}: cada cartão com a sua ilustração`);
     await shot(a[0]);
     for (let i = 0; i < n; i++) {
@@ -113,7 +113,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
   ok(/Reserva cobre \d/.test(await vivo('hub-planejar', 'metas')), 'Reserva e caixinhas: ' + await vivo('hub-planejar', 'metas'));
   ok(/R\$\s[\d.]+ na carteira/.test(await vivo('hub-investir', 'carteira')), 'Carteira: ' + await vivo('hub-investir', 'carteira'));
   ok(/Perfil|perguntas/.test(await vivo('hub-investir', 'perfil')), 'Perfil: ' + await vivo('hub-investir', 'perfil'));
-  ok(/\d+ termos explicados/.test(await vivo('hub-aprender', 'glossario')), 'Glossário: ' + await vivo('hub-aprender', 'glossario'));
+  ok(/\d+ termos explicados/.test(await vivo('hub-conta', 'glossario')), 'Glossário: ' + await vivo('hub-conta', 'glossario'));
   ok(/Desligada|Ligada/.test(await vivo('hub-conta', 'trava')), 'Trava: ' + await vivo('hub-conta', 'trava'));
 
   // 6. Telas irmãs (computador): seletor compacto ao lado da migalha.

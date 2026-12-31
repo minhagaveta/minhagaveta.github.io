@@ -161,6 +161,31 @@ test('plano e ferramentas sobrevivem à normalização (cópia restaurada ou cof
   const ruim = normalizeState({ plan: { method: 'x', income: -5, maps: { kakebo: { inexistente: 'cultura', lazer: 'hack' } } }, tools: { debts: [{ balance: 'a' }], desafio: { done: [0, 53, 3, 3] } } });
   assert.equal(ruim.plan.method, ''); assert.equal(ruim.plan.income, 0); assert.deepEqual(ruim.plan.maps.kakebo, {}); assert.deepEqual(ruim.tools.debts, []); assert.deepEqual(ruim.tools.desafio.done, [3]);
 });
+test('dívida com saldo 0 fica como quitada (com data), fora das abertas e da simulação', async () => {
+  const { dividasAbertas, dividasQuitadas, MAX_DIVIDAS } = await import('../js/state.js');
+  const n = normalizeState({ tools: { debts: [
+    { id: 'a', name: 'Cartão', balance: 100000, rate: 1200, min: 10000 },
+    { id: 'b', name: 'Loja', balance: 0, rate: 600, min: 9000, quitada: '2026-12-20', antes: 90000 },
+    { id: 'c', name: 'Amigo', balance: 0, rate: 0, min: 1000 },
+    { id: 'd', name: 'Reaberta', balance: 5000, rate: 0, min: 1000, quitada: '2026-11-01', antes: 7000 },
+    { id: 'e', balance: 0 }, { id: 'f', name: 'Lixo', balance: 'a' },
+  ] } }).tools.debts;
+  assert.deepEqual(n.slice(0, 2).map(d => d.id), ['a', 'd'], 'abertas primeiro'); assert.equal(n.length, 4);
+  const por = Object.fromEntries(n.map(d => [d.id, d]));
+  assert.deepEqual(por.b, { id: 'b', name: 'Loja', balance: 0, rate: 600, min: 9000, quitada: '2026-12-20', antes: 90000 });
+  assert.match(por.c.quitada, /^\d{4}-\d{2}-\d{2}$/); assert.equal('antes' in por.c, false);
+  assert.equal('quitada' in por.d, false, 'saldo de volta acima de 0 reabre a dívida');
+  assert.equal(por.e, undefined); assert.equal(por.f, undefined);
+  assert.deepEqual(dividasAbertas(n).map(d => d.id).sort(), ['a', 'd']); assert.deepEqual(dividasQuitadas(n).map(d => d.id).sort(), ['b', 'c']);
+  // Idempotente: a data dada na primeira normalização fica.
+  const s2 = normalizeState({ tools: { debts: n } }); assert.deepEqual(s2.tools.debts, n);
+  // Simulação e patrimônio não contam a quitada.
+  const sim = PL.simulaDividas(n, 0, 'avalanche'); assert.deepEqual(sim.ordem.map(o => o.id).sort(), ['a', 'd']);
+  assert.equal(n.reduce((t, d) => t + d.balance, 0), 105000);
+  // Limite: 30 abertas e as 30 quitadas mais recentes.
+  const muitas = normalizeState({ tools: { debts: [...Array(35)].map((_, i) => ({ id: 'o' + i, name: 'O' + i, balance: 100, min: 10 })).concat([...Array(35)].map((_, i) => ({ id: 'q' + i, name: 'Q' + i, balance: 0, min: 10, quitada: `2026-01-${String(i % 28 + 1).padStart(2, '0')}` }))) } }).tools.debts;
+  assert.equal(dividasAbertas(muitas).length, MAX_DIVIDAS); assert.equal(dividasQuitadas(muitas).length, MAX_DIVIDAS);
+});
 test('kakebo: grupos e semanas somam o gasto do mês; meta reduz o disponível', async () => {
   const s = await comDados(), ym = F.months(s).at(-1); s.plan.method = 'kakebo'; s.plan.save = 50000;
   const r = PL.planoDoMes(s, ym), sm = F.summary(s, ym);

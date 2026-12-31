@@ -2,6 +2,7 @@
 // Fontes conferidas: Receita Federal (gov.br, páginas de Renda Variável e Bolsa de Valores), Lei 11.033/2004 (arts. 2º e 3º), Lei 15.270/2025 e B3 (Bora Investir).
 import { parseMoney, parseDate, parseCSV, decodeText, plain } from './parsers.js';
 import { readXlsx } from './xlsx.js';
+import { feriadoFixo } from './datas-calc.js';
 
 export const CLASSES = { acao: 'Ação', unit: 'Unit', etf: 'ETF', bdr: 'BDR', fii: 'Fundo imobiliário (FII)' };
 export const GRUPOS = { comum: 'Operações comuns', day: 'Day trade', fii: 'Fundos imobiliários' };
@@ -57,9 +58,8 @@ export function normaliza(o) {
 
 /* ---------- Datas ---------- */
 export const somaMes = (ym, n) => { const [y, m] = ym.split('-').map(Number), t = y * 12 + m - 1 + n; return `${Math.floor(t / 12)}-${String(t % 12 + 1).padStart(2, '0')}`; };
-const FIXOS = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '12-25'];
-/** Feriado nacional de data fixa (20 de novembro é nacional desde 2024). Feriados móveis, como Carnaval e Sexta-feira Santa, não entram. */
-export const feriadoFixo = iso => FIXOS.includes(iso.slice(5)) || (iso.slice(5) === '11-20' && +iso.slice(0, 4) >= 2024);
+/** Feriado nacional de data fixa (20 de novembro é nacional desde 2024), vindo de datas-calc.js. Feriados móveis, como Carnaval e Sexta-feira Santa, não entram no prazo do DARF. */
+export { feriadoFixo };
 /** Vencimento do DARF de um mês: último dia útil do mês seguinte (sem fim de semana nem feriado nacional fixo). */
 export function vencimento(ym) {
   const [y, m] = somaMes(ym, 1).split('-').map(Number), d = new Date(Date.UTC(y, m, 0));

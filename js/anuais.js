@@ -148,8 +148,24 @@ function editar(app, x, mod) {
       sug.parc > 1 ? ` Como vieram em meses seguidos, parecem ${sug.parc} parcelas.` : sug.meses.length > 1 ? ` A média de cada vez foi ${brl(sug.value)}.` : ''),
     h('p', { class: 'mudo peq' }, `Procurei descrições com: ${sug.palavras.join(', ')}. Exemplo: ${sug.exemplos.map(e => `${dia(e.date)} ${e.desc} (${brl(e.value)})`).join('; ')}. Confira, porque os valores podem ter mudado este ano.`),
     h('button', { type: 'button', class: 'bt', onclick: () => { valor.value = reais(sug.value); parc.value = String(Math.min(12, sug.parc)); for (const c of caixas.querySelectorAll('input')) c.checked = sug.meses.includes(+c.value); if (s.centers.some(c => c.id === sug.cat)) centro.value = sug.cat; toast('Valores do ano passado preenchidos. Confira antes de salvar.'); } }, 'Usar esses valores'));
+  // IPVA: estado e final da placa preenchem o mês, o dia e as parcelas pelas datas oficiais (MG e SP).
+  const ehIpva = (m?.id || x?.modelo) === 'ipva', anoIpva = Object.keys(A.IPVA).map(Number).filter(a => a >= +hoje().slice(0, 4)).sort()[0];
+  const ufSel = ehIpva && anoIpva && h('select', { name: 'uf', value: base.placa?.uf || '' }, h('option', { value: '' }, 'Escolha…'), A.UFS_IPVA.map(u => h('option', { value: u }, u === 'MG' ? 'Minas Gerais' : 'São Paulo')));
+  const finSel = ufSel && h('select', { name: 'fin', value: base.placa ? String(base.placa.final) : '' }, h('option', { value: '' }, 'Escolha…'), [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(f => h('option', { value: String(f) }, String(f))));
+  const ipvaTxt = ufSel && h('p', { class: 'mudo peq', 'aria-live': 'polite' });
+  const preencheIpva = () => {
+    const ip = A.ipva(ufSel.value, finSel.value === '' ? -1 : +finSel.value, { ano: anoIpva, parc: +parc.value }); if (!ip) { ipvaTxt.textContent = ''; return; }
+    for (const c of caixas.querySelectorAll('input')) c.checked = ip.months.includes(+c.value);
+    form().querySelector('[name=d]').value = String(ip.dia); if (+parc.value !== ip.parc) parc.value = String(ip.parc);
+    ipvaTxt.textContent = `${ip.parc > 1 ? `Vencimentos: ${ip.datas.map(dia).join(', ')}.` : `À vista até ${dia(ip.avista)}, com ${ip.desconto}% de desconto.`} Fonte: ${ip.fonte} (${dia(ip.data)}).`;
+  };
+  const form = () => caixas.closest('form');
+  if (ufSel && base.placa) { const ip = A.ipva(base.placa.uf, base.placa.final, { ano: anoIpva, parc: base.parc }); if (ip) ipvaTxt.textContent = `${ip.parc > 1 ? `Vencimentos: ${ip.datas.map(dia).join(', ')}.` : `À vista até ${dia(ip.avista)}.`} Fonte: ${ip.fonte}.`; }
+  if (ufSel) { ufSel.addEventListener('change', preencheIpva); finSel.addEventListener('change', preencheIpva); parc.addEventListener('change', () => { if (ufSel.value && finSel.value !== '') preencheIpva(); }); }
   return janela(x ? `Editar ${x.name}` : m ? m.nome : 'Nova despesa do ano', h('div', { class: 'pilha' },
     m?.dica && h('p', { class: 'mudo' }, m.dica), usar,
+    ufSel && h('fieldset', null, h('legend', null, `Datas de ${anoIpva} pelo final da placa (opcional)`), h('div', { class: 'grade' }, campo('Estado', ufSel), campo('Final da placa', finSel)), ipvaTxt,
+      h('p', { class: 'mudo peq' }, 'Só o estado e o último número: o app não pede a placa inteira. Em outros estados, marque o mês abaixo.')),
     campo('Nome', nome),
     campo(base.months.length > 1 || m?.id === 'aniversarios' ? 'Valor de cada vez' : 'Valor estimado', valor, 'Se não sabe o valor exato, use o do ano passado com uma folga.'),
     h('fieldset', null, h('legend', null, 'Em que mês vence'), h('p', { class: 'mudo peq' }, 'Marque mais de um mês se a despesa se repete no ano, como presentes de aniversário. O valor vale para cada mês marcado.'), caixas),
@@ -160,6 +176,7 @@ function editar(app, x, mod) {
     if (!n) throw new Error('Dê um nome à despesa.'); if (!v) throw new Error('Informe o valor estimado.'); if (!ms.length) throw new Error('Marque pelo menos um mês.');
     if (!(Number.isInteger(d) && d >= 0 && d <= 31)) throw new Error('O dia vai de 1 a 31, ou deixe em branco.');
     const dados = { name: n, value: v, months: [...new Set(ms)].sort((a, b) => a - b), parc: Number.isInteger(p) && p >= 1 && p <= 12 ? p : 1, dia: d, cat: s.centers.some(k => k.id === c) ? c : '' };
+    if (ufSel) { const uf = f.get('uf'), fin = f.get('fin'); if (A.UFS_IPVA.includes(uf) && fin !== '' && fin != null) dados.placa = { uf, final: +fin }; else if (x) delete x.placa; }
     if (x) { Object.assign(x, dados); app.salvar(); return toast(`${n} atualizada.`); }
     if (a.list.length >= A.MAX_ITENS) throw new Error(`O limite é de ${A.MAX_ITENS} despesas.`);
     a.list.push({ id: crypto.randomUUID(), ...dados, modelo: m?.id || '', created: hoje(), deps: [], pagos: [], contas: [] });

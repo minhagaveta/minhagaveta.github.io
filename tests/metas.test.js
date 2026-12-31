@@ -99,3 +99,33 @@ test('poupe mais amanhã: só com receita 5% acima da típica', () => {
   assert.deepEqual(p.opcoes, [{ pp: 1, mais: 5000, novo: 55000 }, { pp: 2, mais: 10000, novo: 60000 }]);
   assert.equal(M.poupeMais(s, '2027-01-10'), null); // dezembro sem receitas
 });
+
+test('normaliza: projetos de vida mantêm modelo, nível, parâmetros, itens, ref e alvoManual', () => {
+  // Meta antiga sai idêntica (sem chaves novas).
+  const antiga = { id: 'a', name: 'Viagem', target: 100000, due: '2027-06-01', created: '2026-12-01', upd: '', deposits: [] };
+  assert.deepEqual(M.normaliza({ goals: { list: [antiga] } }).goals.list[0], antiga);
+  const bebe = { id: 'b', name: 'Bebê', target: 0, due: '2027-08-01', created: '2026-12-31', deposits: [], modelo: 'bebe', nivel: 'xx', ref: '2026-12-31',
+    par: { convidados: -3, m2: 12.5, semanas: 40, pessoas: 3, preco: 150000, aluguelM2: -1, moeda: 'usd', cotacao: '5,43', lixo: 1 },
+    itens: [{ id: 'i1', nome: 'Enxoval', tipo: 'unico', prev: 0 }, { id: 'i2', nome: 'Fraldas', tipo: 'mensal', prev: 0 }, { id: 'i3', nome: 'Berço', tipo: 'bobo', prev: 0, tx: ['t1', 't9', 5] }, { id: 'i1', nome: 'Repetido' }, { nome: '' }] };
+  const s = { tx: [{ id: 't1' }], goals: { list: [bebe, { name: 'sem alvo' }] } };
+  const [m, ...resto] = M.normaliza(s).goals.list;
+  // Projeto com itens zerados não some; meta comum sem alvo some.
+  assert.equal(resto.length, 0); assert.equal(m.target, 0); assert.equal(m.modelo, 'bebe'); assert.equal(m.nivel, 'medio'); assert.equal(m.ref, '2026-12-31'); assert.equal(m.alvoManual, false);
+  assert.deepEqual(m.par, { convidados: 0, m2: 0, semanas: 40, pessoas: 3, preco: 150000, aluguelM2: 0, moeda: 'USD', cotacao: 5.43 });
+  assert.deepEqual(m.itens.map(i => [i.id, i.tipo, i.tx]), [['i1', 'unico', []], ['i2', 'mensal', []], ['i3', 'unico', ['t1']]]);
+  assert.equal(M.normaliza({ goals: { list: [{ ...bebe, par: { cotacao: 0 } }] } }).goals.list[0].par.cotacao, 0);
+  // Idempotente.
+  const n1 = M.normaliza(s).goals; assert.deepEqual(M.normaliza({ ...s, goals: n1 }).goals, n1);
+  // Alvo = soma dos itens únicos; com alvoManual, os itens não mudam o alvo.
+  const itens = [{ id: 'x', nome: 'Festa', prev: 2000000 }, { id: 'y', nome: 'Aluguel', tipo: 'mensal', prev: 150000 }, { id: 'z', nome: 'Vestido', prev: 300000, pago: 300000, feito: true }];
+  assert.equal(M.normaliza({ goals: { list: [{ name: 'Casar', modelo: 'casamento', target: 1, itens }] } }).goals.list[0].target, 2300000);
+  assert.equal(M.normaliza({ goals: { list: [{ name: 'Casar', modelo: 'casamento', target: 1800000, alvoManual: true, itens }] } }).goals.list[0].target, 1800000);
+  assert.equal(M.alvoItens(itens), 2300000);
+  // Modelo inválido sem itens vira meta comum; limite de 40 itens.
+  assert.equal('modelo' in M.normaliza({ goals: { list: [{ name: 'X', target: 10, modelo: 'nave' }] } }).goals.list[0], false);
+  assert.equal(M.normaliza({ goals: { list: [{ name: 'R', modelo: 'reforma', itens: [...Array(50)].map((_, i) => ({ id: 'k' + i, nome: 'I' + i, prev: 1 })) }] } }).goals.list[0].itens.length, M.MAX_ITENS);
+  // Meta com alvo 0 não conta como concluída nem dá medalha.
+  const st = M.statusMeta(m, '2027-01-10'); assert.equal(st.concluida, false); assert.equal(st.pct, 0);
+  // Pelo estado inteiro também.
+  assert.equal(normalizeState({ tx: [{ id: 't1', date: '2026-12-01', amount: -100, cat: 'outros' }], goals: { list: [bebe] } }).goals.list[0].itens[2].tx[0], 't1');
+});

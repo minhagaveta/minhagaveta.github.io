@@ -32,6 +32,10 @@ test('regras e números conferidos', () => {
   assert.match(v('isencao-20mil').simples, /mercado à vista/); assert.match(v('isencao-20mil').simples, /day trade/);
   assert.match(v('fii').simples, /20% de IR/); assert.match(v('lci').simples, /5% de IR/); assert.match(v('lci').simples, /1º\/1\/2027/); assert.match(v('lca').simples, /1º\/1\/2027/);
   assert.match(v('come-cotas').simples, /maio e novembro|maio/);
+  // Lei 15.588/2026: 5% para LCI, LCA, CRI, CRA e LIG emitidas a partir de 2027; LCD segue isenta; FGC cobre LCD, não CRI/CRA/LIG.
+  for (const id of ['lci', 'lca', 'cri-cra', 'lig']) { assert.match(v(id).simples, /Lei 15\.588/, id); assert.match(v(id).simples, /5% de IR/, id); assert.match(v(id).simples, /31\/12\/2026/, id); }
+  assert.match(v('lcd').simples, /isento de IR/); assert.match(v('lcd').simples, /FGC/); assert.equal(v('cri').id, 'cri-cra'); assert.equal(v('letra-credito-desenvolvimento').id, 'lcd');
+  assert.match(v('fgc').simples, /LCD/); assert.match(v('fgc').simples, /Não cobre[^.]*CRI, CRA, LIG/);
   assert.match(v('desafio-52').exemplo, /1\.378/);
   assert.equal(1.1 ** 30 > 17.44 && 1.1 ** 30 < 17.45, true); // juros compostos do exemplo
 });

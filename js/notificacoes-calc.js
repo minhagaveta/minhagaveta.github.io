@@ -5,7 +5,24 @@ import { ocorrencias, dataVenc } from './anuais-calc.js';
 import { apura } from './ir-calc.js';
 import { statusMeta } from './metas-calc.js';
 
+// TIPOS: os únicos que o servidor aceita (check de push_queue.tipo em supabase/notificacoes.sql e configurar-avisos.sql).
 export const TIPOS = ['conta', 'fatura', 'anual', 'darf', 'meta', 'resumo', 'renovar', 'teste'];
+/**
+ * Tipo do aparelho (o que fica nas preferências cifradas) → tipo genérico do servidor.
+ * Assim os avisos novos não pedem SQL novo e o servidor nunca vê palavras como golpe, saúde, INSS, gravidez ou dívida.
+ * Regra: data marcada de uma conta ou cobrança → conta; prazo ou reajuste que volta todo ano → anual; imposto → darf;
+ * guardar, desejo, desafio ou combinado → meta; dica, resumo, conferência ou alerta geral → resumo.
+ */
+export const TIPO_SERVIDOR = Object.freeze({
+  ...Object.fromEntries(TIPOS.map(t => [t, t])),
+  saldo: 'conta', divida: 'conta', cobranca: 'conta', assinatura: 'conta', parcela: 'conta',
+  garantia: 'anual', aluguel: 'anual', saude: 'anual', reajuste: 'anual', contrato: 'anual', inss: 'anual', abono: 'anual',
+  imposto: 'darf', irpf: 'darf', carneleao: 'darf', mei: 'darf', das: 'darf',
+  desejo: 'meta', desafio: 'meta', casal: 'meta', mesada: 'meta', projeto: 'meta', reserva: 'meta',
+  esquecido: 'resumo', golpe: 'resumo', fechamento: 'resumo', ano: 'resumo', holerite: 'resumo', fgts: 'resumo', alerta: 'resumo', dica: 'resumo',
+});
+/** Tipo que vai para a fila do servidor. Tipo desconhecido vira 'resumo' (genérico), nunca o nome do aparelho. */
+export const tipoServidor = tipo => Object.hasOwn(TIPO_SERVIDOR, tipo) ? TIPO_SERVIDOR[tipo] : 'resumo';
 export const MAX_AVISOS = 150, JANELA_DIAS = 30, DIAS_RENOVAR = 27;
 export const prefsVazias = () => ({ conta: { d3: false, d1: true, d0: true }, fatura: true, anual: true, darf: true, meta: false, resumo: true, hora: 9, diaMeta: 1, discreto: false, aoAbrir: true });
 
@@ -157,7 +174,7 @@ export async function decifrarAviso(chave, carga) {
 }
 /** Linhas para a fila do servidor: { send_at, tipo, payload_cifrado }. */
 export async function linhasDaFila(chave, aparelho, avisos) {
-  return Promise.all(avisos.map(async a => ({ send_at: a.quando.toISOString(), tipo: a.tipo, payload_cifrado: await cifrarAviso(chave, aparelho, a) })));
+  return Promise.all(avisos.map(async a => ({ send_at: a.quando.toISOString(), tipo: tipoServidor(a.tipo), payload_cifrado: await cifrarAviso(chave, aparelho, a) })));
 }
 /** Resumo (SHA-256) da lista, para só regravar a fila quando algo mudou. Fica só na memória do aparelho. */
 export async function resumo(avisos, extra = '') {

@@ -1,5 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as C from '../js/rendafixa-calc.js';
+import { portfolio, fgcCovered, FGC_LIMIT } from '../js/profile.js';
 
 const perto = (a, b, tol = 1e-6, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg || ''} ${a} != ${b}`);
 
@@ -29,7 +30,53 @@ test('IOF no 10º dia leva 66% do rendimento antes do IR', () => {
 test('custódia: Tesouro Selic isento até R$ 10 mil, prefixado paga sobre tudo', () => {
   const s = C.liquido({ valor: 500000, dias: 365, fator: 1.1, custodia: { taxa: 0.2, isento: C.ISENCAO_SELIC } }); assert.equal(s.custodia, 0);
   const p = C.liquido({ valor: 500000, dias: 365, fator: 1.1, custodia: { taxa: 0.2, isento: 0 } }); assert.equal(p.custodia, Math.round(0.002 * 525000));
-  assert.equal(p.ir, Math.round((50000 - 1050) * 0.175)); // custódia sai da base do IR
+  assert.equal(C.CUSTODIA_ABATE_IR, false); assert.equal(p.ir, Math.round(50000 * 0.175)); // a custódia NÃO sai da base do IR (Tesouro Direto)
+  assert.equal(p.liquido, Math.round(550000 - 1050 - 50000 * 0.175));
+});
+
+test('Tesouro Selic, R$ 50 mil por 1 ano: custódia sobre o que passa de R$ 10 mil e IR sem abater a custódia', () => {
+  const s = C.liquido({ valor: 5000000, dias: 365, fator: C.fatorPre(13.65, 252), custodia: { taxa: C.CUSTODIA, isento: C.ISENCAO_SELIC } });
+  assert.equal(s.bruto, 5682500); assert.equal(s.custodia, 8683); assert.equal(s.ir, 119437); assert.equal(s.liquido, 5554380); // 86,83; 1.194,37(5); 55.543,80
+  const l = C.comparar({ valor: 5000000, dias: 365, cdb: 100, lci: 90, pre: 13, cdbPre: 13.5, aplicacao: '2027-01-02' }, { cdi: 13.65, selic: 13.75 }).find(i => i.id === 'selic');
+  assert.equal(l.liquido, 5554380); assert.match(l.nota, /não diminui o IR/);
+  assert.equal(C.liquido({ valor: 900000, dias: 365, fator: 1.1, custodia: { taxa: 0.2, isento: C.ISENCAO_SELIC } }).custodia, 0);
+});
+
+test('CDB por 15 e 30 dias: IOF e IR de 22,5%', () => {
+  const r = C.liquido({ valor: 1000000, dias: 15, fator: C.fatorCDI(100, 13.65, C.diasUteis(15)) });
+  assert.equal(r.rendBruto, 5090); assert.equal(r.iof, 2545); assert.equal(r.ir, 573); assert.equal(r.liquido, 1001973);
+  assert.equal(C.liquido({ valor: 1000000, dias: 30, fator: 1.01 }).iof, 0);
+});
+
+test('Lei 15.588: LCI, LCA, CRI, CRA e LIG emitidas a partir de 1º/1/2027 pagam 5%; as de até 31/12/2026 seguem isentas', () => {
+  const L = C.LEI_15588; assert.equal(L.aliq, 0.05); assert.equal(L.desde, '2027-01-01'); assert.match(L.link, /^https:\/\/www\.planalto\.gov\.br\/.*l15588\.htm$/);
+  for (const t of ['lci', 'lca', 'cri', 'cra', 'lig']) {
+    assert.equal(C.impostoDoTitulo(t, '2026-12-31'), 'isento', t); assert.equal(C.impostoDoTitulo(t, '2027-01-01'), 0.05, t);
+    assert.equal(C.impostoDoTitulo(t, '', '2027-03-10'), 0.05, `${t}: sem emissão, vale a data da aplicação`); assert.equal(C.impostoDoTitulo(t, '2026-06-01', '2027-03-10'), 'isento', `${t}: emitida em 2026 e comprada depois`);
+    assert.equal(C.impostoDoTitulo(t, '', '2026-12-31'), 'isento', t);
+  }
+  for (const t of ['lcd', 'debentureIncentivada', 'poupanca']) assert.equal(C.impostoDoTitulo(t, '2027-05-01'), 'isento', t);
+  for (const t of ['cdb', 'tesouro', 'debenture', 'xyz']) assert.equal(C.impostoDoTitulo(t, '2027-05-01'), 'regressivo', t);
+  assert.equal(C.textoIR('lci', '2026-12-31'), 'isento (aplicado até 31/12/2026)'); assert.equal(C.textoIR('cra', '2027-01-01'), '5% de IR (Lei 15.588)'); assert.equal(C.textoIR('lcd', '2027-01-01'), 'isento de IR');
+  assert.equal(C.LCI_IR_2027, 0.05);
+});
+
+test('comparador com os números da ficha: CDB 100% e LCI 90% emitida em 2026 ou em 2027', () => {
+  const e = { valor: 1000000, dias: 365, cdb: 100, lci: 90, pre: 13, cdbPre: 13.5 }, t = { cdi: 13.65, selic: 13.75 };
+  const cdb = C.comparar({ ...e, aplicacao: '2027-01-04' }, t).find(i => i.id === 'cdb'); assert.equal(cdb.bruto, 1136500); assert.equal(cdb.ir, 23888); assert.equal(cdb.liquido, 1112613);
+  const l26 = C.comparar({ ...e, emitida: '2026-12-31', aplicacao: '2027-01-04' }, t).find(i => i.id === 'lci');
+  assert.equal(l26.ir, 0); assert.equal(l26.liquido, 1122054); perto(l26.equivCDB, 107.83, 0.01); assert.equal(l26.textoIR, 'isento (aplicado até 31/12/2026)');
+  const l27 = C.comparar({ ...e, emitida: '2027-01-01' }, t).find(i => i.id === 'lci');
+  assert.equal(l27.ir, 6103); assert.equal(l27.liquido, 1115951); perto(l27.equivCDB, 102.78, 0.01); assert.equal(l27.textoIR, '5% de IR (Lei 15.588)'); assert.match(l27.nota, /Lei 15\.588/);
+  assert.equal(C.comparar({ ...e, aplicacao: '2027-01-04' }, t).find(i => i.id === 'lci').ir, 6103, 'sem emissão: a aplicação de hoje (2027) decide');
+  assert.equal(C.comparar({ ...e, aplicacao: '2026-12-31' }, t).find(i => i.id === 'lci').ir, 0);
+});
+
+test('FGC: reconhece CDB, LCI, LCA, LCD, LC, LH e poupança; não cobre LIG, CRI, CRA, debênture e Tesouro', () => {
+  for (const n of ['CDB Banco X', 'LCI 90% CDI', 'LCA Agro', 'LCD BNDES 2029', 'lcd', 'LC Financeira', 'LH Caixa', 'RDB', 'Poupança Caixa', 'poupanca', 'POUPANÇA']) assert.ok(fgcCovered({ name: n }), n);
+  for (const n of ['LIG Itaú', 'CRI Shopping', 'CRA Raízen', 'Debênture PETR', 'Tesouro Selic 2029', 'LCDX', 'Lca2']) assert.ok(!fgcCovered({ name: n }), n);
+  const p = portfolio([{ name: 'LCD Banco X', issuer: 'Banco X', value: 20000000, cls: 'posfixado' }, { name: 'Poupança', issuer: 'Banco X', value: 8000000, cls: 'posfixado' }, { name: 'CRI Y', issuer: 'Banco X', value: 100000, cls: 'posfixado' }]);
+  assert.equal(p.issuers[0].fgc, 28000000); assert.ok(p.issuers[0].fgc > FGC_LIMIT);
 });
 
 test('comparador: LCI isenta x LCI 2027, ordem e equivalência', () => {
@@ -62,9 +109,12 @@ test('vencimentos dos próximos 24 meses em ordem', () => {
 
 test('normaliza: padrões, limites e lixo', () => {
   assert.deepEqual(C.normaliza({}).rf, C.RF_PADRAO); assert.deepEqual(C.normaliza(null).rf, C.RF_PADRAO);
-  const r = C.normaliza({ rf: { valor: -5, dias: 0, cdb: 11000, emissao: '2027', data: '2025-02-30x', aplicado: 1.5, atual: 200000, extra: 1 } }).rf;
-  assert.equal(r.valor, C.RF_PADRAO.valor); assert.equal(r.dias, 365); assert.equal(r.cdb, 11000); assert.equal(r.emissao, '2027'); assert.equal(r.data, ''); assert.equal(r.aplicado, 0); assert.equal(r.atual, 200000); assert.equal('extra' in r, false);
-  assert.equal(C.normaliza({ rf: { emissao: 'x' } }).rf.emissao, ''); assert.deepEqual(Object.keys(C.normaliza({ rf: [] })), ['rf']);
+  const r = C.normaliza({ rf: { valor: -5, dias: 0, cdb: 11000, emitida: '2027-02-10', data: '2025-02-30x', aplicado: 1.5, atual: 200000, extra: 1 } }).rf;
+  assert.equal(r.valor, C.RF_PADRAO.valor); assert.equal(r.dias, 365); assert.equal(r.cdb, 11000); assert.equal(r.emitida, '2027-02-10'); assert.equal(r.data, ''); assert.equal(r.aplicado, 0); assert.equal(r.atual, 200000); assert.equal('extra' in r, false);
+  assert.equal(C.normaliza({ rf: { emitida: '2027-13-01' } }).rf.emitida, ''); assert.equal(C.normaliza({ rf: { emitida: 20270101 } }).rf.emitida, ''); assert.deepEqual(Object.keys(C.normaliza({ rf: [] })), ['rf']);
+  // O campo antigo `emissao` vira data e some.
+  assert.equal(C.normaliza({ rf: { emissao: '2027' } }).rf.emitida, '2027-01-01'); assert.equal(C.normaliza({ rf: { emissao: 'ate2026' } }).rf.emitida, '2026-12-31');
+  assert.equal(C.normaliza({ rf: { emissao: 'x' } }).rf.emitida, ''); assert.equal('emissao' in C.normaliza({ rf: { emissao: '2027' } }).rf, false);
 });
 
 test('taxas: reserva sem rede, busca com fetch, cache de um dia e CDI do período', async () => {

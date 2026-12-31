@@ -8,6 +8,14 @@ const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []
 const O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const novoId = () => crypto.randomUUID();
 
+/** Mês fechado: { ym, at } e, quando o app guardou, a regra e os pesos que valiam nele ({ rule, pesos: { id: peso } }). */
+function fechadoOk(c, tem) {
+  const r = { ym: YM(c.ym), at: D(c.at) };
+  if (!REGRAS.includes(c.rule)) return r;
+  r.rule = c.rule; r.pesos = Object.fromEntries(Object.entries(O(c.pesos)).filter(([k, v]) => tem(k) && Number.isSafeInteger(v) && v >= 0 && v < 1e12).slice(0, MAX_PESSOAS));
+  return r;
+}
+
 /** Chave `split`: pessoas, regra, filtros dos lançamentos, despesas avulsas, acertos e meses fechados. */
 export function normaliza(o) {
   const x = O(o?.split), vistos = new Set();
@@ -28,7 +36,7 @@ export function normaliza(o) {
       .filter(e => e.date && e.desc && e.amount > 0).slice(-300),
     settlements: L(x.settlements).map(a => ({ id: S(a.id, 60) || novoId(), date: D(a.date), ym: YM(a.ym) || D(a.date).slice(0, 7), from: tem(a.from) ? a.from : '', to: tem(a.to) ? a.to : '', amount: V(a.amount) }))
       .filter(a => a.date && a.ym && a.from && a.to && a.from !== a.to && a.amount > 0).slice(-500),
-    closed: L(x.closed).map(c => ({ ym: YM(c.ym), at: D(c.at) })).filter((c, i, a) => c.ym && a.findIndex(y => y.ym === c.ym) === i).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60),
+    closed: L(x.closed).map(c => fechadoOk(c, tem)).filter((c, i, a) => c.ym && a.findIndex(y => y.ym === c.ym) === i).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60),
   } };
 }
 
@@ -59,8 +67,18 @@ export function pesosRegra(sp) {
   }
   return { pesos: ps.map(() => 1), avisos };
 }
-/** Percentual de cada pessoa na regra (0 a 100). */
-export const percentuais = sp => { const { pesos } = pesosRegra(sp), t = pesos.reduce((a, b) => a + b, 0) || 1; return pesos.map(w => w / t * 100); };
+/** Percentual de cada pessoa na regra (0 a 100). Com `ym`, usa a regra guardada no mês fechado. */
+export const percentuais = (sp, ym) => { const { pesos } = ym ? regraDoMes(sp, ym) : pesosRegra(sp), t = pesos.reduce((a, b) => a + b, 0) || 1; return pesos.map(w => w / t * 100); };
+/** Retrato da regra de agora, para guardar no mês que fecha: { rule, pesos: { id: peso } }. */
+export function fotoRegra(sp) { const { pesos } = pesosRegra(sp); return { rule: sp.rule, pesos: Object.fromEntries(sp.people.map((p, i) => [p.id, pesos[i]])) }; }
+/** Regra que vale num mês: a guardada ao fechar ou, em mês aberto (ou fechado antes desta versão), a de agora. */
+export function regraDoMes(sp, ym) {
+  const c = sp.closed.find(x => x.ym === ym);
+  if (c?.rule && c.pesos) { const w = sp.people.map(p => c.pesos[p.id] || 0); if (w.some(v => v > 0)) return { rule: c.rule, pesos: w, avisos: [], guardada: true }; }
+  return { rule: sp.rule, ...pesosRegra(sp), guardada: false };
+}
+/** Meses fechados sem regra guardada recebem a de agora. Chamar ANTES de trocar a regra, os percentuais, as rendas ou as pessoas. */
+export const congelaFechados = sp => sp.closed.map(c => c.rule && c.pesos ? c : { ...c, ...fotoRegra(sp) });
 /** Partes de uma despesa, na ordem das pessoas. */
 export function partesDe(item, sp, pesos = pesosRegra(sp).pesos) {
   const ps = sp.people;
@@ -87,14 +105,14 @@ export function gastosDoMes(state, ym) {
 export function calcula(state, ym, memo = new Map()) {
   if (memo.has(ym)) return memo.get(ym);
   const sp = state.split, ps = sp.people, idx = new Map(ps.map((p, i) => [p.id, i])), z = () => ps.map(() => 0);
-  const { pesos, avisos } = pesosRegra(sp), itens = gastosDoMes(state, ym), pago = z(), deve = z(), acertos = z();
+  const { rule, pesos, avisos, guardada } = regraDoMes(sp, ym), itens = gastosDoMes(state, ym), pago = z(), deve = z(), acertos = z();
   let total = 0;
   for (const it of itens) { if (it.fora || !idx.has(it.payer)) continue; total += it.amount; pago[idx.get(it.payer)] += it.amount; partesDe(it, sp, pesos).forEach((v, i) => { deve[i] += v; }); }
   const feitos = sp.settlements.filter(a => a.ym === ym && idx.has(a.from) && idx.has(a.to));
   for (const a of feitos) { acertos[idx.get(a.from)] += a.amount; acertos[idx.get(a.to)] -= a.amount; }
   const ant = mesAnterior(ym), anterior = memo.size < 100 && sp.closed.some(c => c.ym === ant) ? calcula(state, ant, memo).saldo : z();
   const saldo = ps.map((_, i) => pago[i] - deve[i] + acertos[i] + anterior[i]);
-  const r = { itens, total, pago, deve, acertos, anterior, saldo, feitos, avisos, transf: simplifica(ps.map((p, i) => ({ id: p.id, saldo: saldo[i] }))) };
+  const r = { itens, total, pago, deve, acertos, anterior, saldo, feitos, avisos, rule, pesos, guardada, transf: simplifica(ps.map((p, i) => ({ id: p.id, saldo: saldo[i] }))) };
   memo.set(ym, r); return r;
 }
 /** Quem deve a quem com poucas transferências: o maior devedor paga o maior credor, até zerar. */

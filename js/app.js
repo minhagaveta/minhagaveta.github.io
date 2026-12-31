@@ -36,7 +36,7 @@ function cumprePedido() {
   if (p.mercado) app.ir('mercado', p.mercado); else if (p.texto != null) app.ir('colar', { texto: p.texto }); else if (p.atalho === 'colar') app.ir('colar'); else if (p.atalho === 'saida') novoTx(app, 'out'); else if (p.atalho === 'falar') lancarFalando(app);
 }
 
-/* ---------- Barra de baixo (celular): Início, Dinheiro, o + dourado, Planejar e Investir. Aprender e Conta ficam no ícone do perfil. ---------- */
+/* ---------- Barra de baixo (celular): Início, Dinheiro, o + dourado, Planejar e Investir. Renda e IR e Ajuda e conta ficam no ícone do perfil. ---------- */
 const BASE = ['inicio', 'dinheiro', '+', 'planejar', 'investir'];
 // O menu lateral não abre mais por cima no celular; estas funções só limpam um estado antigo.
 const menuAberto = () => root.classList.contains('aberto');
@@ -55,11 +55,11 @@ function lancar() {
     h('p', { class: 'nota linha peq' }, icone('check'), 'Qualquer caminho confere repetidos e já atualiza plano, caixinhas e relatório.'),
     h('button', { type: 'button', class: 'bt txt fechar-folha', onclick: fecha }, 'Fechar')]);
 }
-/** Perfil (celular): Aprender, Conta, aparência, troca Pessoal/grupo e sair. */
+/** Perfil (celular): Renda e IR, Ajuda e conta, aparência, troca Pessoal/grupo e sair. */
 function perfil() {
   vibra(6); const id = root.dataset.tela;
   const item = (k, n, ic, fecha) => h('a', { href: '#' + k, 'aria-current': k === id && 'page', onclick: () => { app.params = {}; voltando = false; fecha(); if (k === id) tela(); } }, h('span', { class: 'ic-tom', 'data-tom': 'neu' }, icone(ic)), h('span', null, h('b', null, TELAS[k]?.[0] || n)), icone('direita'));
-  folhaBaixo('Aprender e conta', 'perfil-folha', fecha => [
+  folhaBaixo('Renda, ajuda e conta', 'perfil-folha', fecha => [
     h('div', { class: 'perfil-cab' }, h('span', { class: 'perfil-ic', 'aria-hidden': 'true' }, icone('usuario')), h('div', null, h('b', null, s.active ? s.spaceName : 'Finanças pessoais'), h('span', { class: 'mudo peq' }, h('i', { class: 'ponto-status ' + statusClasse(), 'aria-hidden': 'true' }), status)), s.email && h('span', { class: 'vh' }, s.email)),
     s.groups.length > 0 && h('label', { class: 'campo-linha' }, h('span', null, 'Finanças de'), h('select', { value: s.active, onchange: e => { fecha(); trocaEspaco(e.target.value); } }, h('option', { value: '' }, 'Pessoal'), s.groups.map(g => h('option', { value: g.id }, g.name)))),
     ...AREAS.slice(4).map(a => h('div', { class: 'perfil-grupo' }, h('div', { class: 'perfil-grupo-cab' }, h('h3', null, a.nome), h('a', { href: '#' + a.hub, class: 'bt txt', onclick: () => { app.params = {}; voltando = false; fecha(); if (a.hub === id) tela(); } }, 'Ver tudo')),
@@ -119,7 +119,7 @@ function tela() {
   root.replaceChildren(h('div', { class: 'topo' }, h('a', { class: 'logo', href: '#visao', 'aria-label': 'Gaveta: ir para o Início', onclick: vai('visao') }, h('img', { src: 'icon.svg', alt: '' }), h('span', { 'aria-hidden': 'true' }, 'Gaveta')), s.active && h('span', { class: 'espaco-topo' }, s.spaceName), chip,
     h('button', { type: 'button', class: 'bt-busca', 'aria-label': 'Abrir a busca', title: 'Abrir a busca', onclick: buscar }, icone('lupa2')),
     travaLigada() && h('button', { type: 'button', class: 'bt-trancar', 'aria-label': 'Trancar a tela', title: 'Trancar a tela', onclick: () => trancar() }, icone('cadeado')),
-    h('button', { type: 'button', class: 'bt-perfil', 'aria-label': 'Aprender, conta e segurança', 'aria-haspopup': 'dialog', 'aria-current': noPerfil && 'page', onclick: perfil }, icone('usuario'))),
+    h('button', { type: 'button', class: 'bt-perfil', 'aria-label': 'Renda e IR, ajuda e conta', 'aria-haspopup': 'dialog', 'aria-current': noPerfil && 'page', onclick: perfil }, icone('usuario'))),
     h('div', { class: 'veu', onclick: fechaMenu }), h('div', { class: 'casca' }, lado, main), base, botaoDuvidas(id));
   root.dataset.tela = id; root.dataset.area = area.id; document.title = `${titulo} | Gaveta`; scrollTo(0, same ? y : voltando ? rolagem[id] || 0 : 0); voltando = false;
   if (same && focus) document.getElementById(focus)?.focus({ preventScroll: true });

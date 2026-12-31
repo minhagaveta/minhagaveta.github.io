@@ -97,9 +97,9 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
 
   // 7. navegação por áreas: 5 áreas + Conta no menu; cada área abre a sua tela de entrada; dentro da tela, a migalha volta para a área
   const areas = await p.$$eval('#menu a.area', as => as.map(a => a.querySelector('b').textContent));
-  ok(JSON.stringify(areas) === JSON.stringify(['Início', 'Dinheiro', 'Planejar', 'Investir', 'Aprender', 'Conta e segurança']), 'cinco áreas e a conta no menu');
+  ok(JSON.stringify(areas) === JSON.stringify(['Início', 'Dinheiro', 'Planejar', 'Investir', 'Renda e IR', 'Ajuda e conta']), 'cinco áreas e a conta no menu');
   const migalha = () => p.$eval('main .migalha', a => a.getAttribute('href')).catch(() => '');
-  await vai('emprestimos'); ok(await migalha() === '#hub-dinheiro', 'Quem me deve na área Dinheiro');
+  await vai('emprestimos'); ok(await migalha() === '#hub-planejar', 'Quem me deve na área Planejar'); await vai('esquecido'); ok(await migalha() === '#hub-renda', 'Dinheiro esquecido em Renda e IR');
   await vai('viagem'); ok(await migalha() === '#hub-planejar', 'Viagens na área Planejar');
   await vai('trava'); ok(await migalha() === '#hub-conta', 'Trava com digital na área Conta');
   ok(await p.locator('main .segmentos').count() === 0, 'sem abas de texto no topo');
@@ -110,7 +110,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   } else await p.locator('#menu a.area', { hasText: 'Investir' }).click();
   await p.waitForTimeout(400); ok(await p.evaluate(() => location.hash) === '#hub-investir', 'a área abre a tela de entrada');
   await shot('busca-menu');
-  if (cel) { await p.locator('.bt-perfil').click(); await p.waitForTimeout(300); ok(await p.locator('dialog.perfil-folha a[href="#trava"]').isVisible() && await p.locator('dialog.perfil-folha a[href="#glossario"]').isVisible(), 'perfil com Aprender e Conta'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+  if (cel) { await p.locator('.bt-perfil').click(); await p.waitForTimeout(300); ok(await p.locator('dialog.perfil-folha a[href="#trava"]').isVisible() && await p.locator('dialog.perfil-folha a[href="#glossario"]').isVisible(), 'perfil com Ajuda e conta'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
 
   // 8. Ferramentas em seções, com busca
   await vai('ferramentas');

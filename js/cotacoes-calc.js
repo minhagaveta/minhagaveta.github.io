@@ -1,5 +1,7 @@
 // Cotações: leitura das respostas da brapi, AwesomeAPI, PTAX do Banco Central e CoinGecko, conversor de moedas, ritmo da atualização ao vivo, horário do pregão, limite mensal e valor da posição. Puro (sem DOM), testável no Node.
 
+import { feriados, cinzas } from './datas-calc.js';
+
 export const LIVRES = ['PETR4', 'MGLU3', 'VALE3', 'ITUB4']; // a brapi responde estes sem token
 export const IBOV = '^BVSP', MAX_EXTRAS = 30, INTERVALO_MS = 30 * 60000, INTERVALO_FX_MS = 10 * 60000, AVISO_REQ = 800, LIMITE_REQ = 1000;
 export const CLASSES_COT = ['acoes', 'fii', 'etf', 'exterior']; // classes da carteira que têm cotação na bolsa
@@ -276,19 +278,8 @@ export function brasilia(ms) {
   const d = new Date(ms + BR_MS);
   return { data: isoUTC(d), hora: `${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`, min: d.getUTCHours() * 60 + d.getUTCMinutes(), sem: d.getUTCDay() };
 }
-function pascoa(Y) { // algoritmo de Meeus/Jones/Butcher
-  const a = Y % 19, b = Math.floor(Y / 100), c = Y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-  return Date.UTC(Y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
-}
-const mais = (ms, dias) => isoUTC(new Date(ms + dias * 864e5));
-/** Dias sem pregão na B3 num ano (feriados nacionais, Carnaval, Sexta-feira Santa, Corpus Christi, 24 e 31 de dezembro). */
-export function feriadosB3(ano) {
-  const p = pascoa(ano), fixos = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-24', '12-25', '12-31'].map(d => `${ano}-${d}`);
-  return new Set([...fixos, mais(p, -48), mais(p, -47), mais(p, -2), mais(p, 60)]);
-}
-/** Quarta-feira de Cinzas: o pregão só abre às 13h. */
-const cinzas = ano => mais(pascoa(ano), -46);
+/** Dias sem pregão na B3 num ano (feriados nacionais, Carnaval, Sexta-feira Santa, Corpus Christi, 24 e 31 de dezembro), vindos de datas-calc.js. */
+export const feriadosB3 = ano => new Set(feriados(ano, 'b3').keys());
 /** Horário de verão dos EUA (do 2º domingo de março ao 1º domingo de novembro): a B3 fecha uma hora mais cedo. */
 function verEUA(iso) {
   const a = +iso.slice(0, 4), dom = (m, n) => { const d1 = new Date(Date.UTC(a, m, 1)).getUTCDay(); return isoUTC(new Date(Date.UTC(a, m, 1 + ((7 - d1) % 7) + 7 * (n - 1)))); };

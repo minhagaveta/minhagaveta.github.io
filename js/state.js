@@ -21,6 +21,23 @@ const I = v => Number.isSafeInteger(v) ? v : 0;
 const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
 const HORA = v => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), ORIGENS_TX = ['extrato', 'manual', 'voz', 'colar', 'auto'];
 
+const hojeLocal = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+export const MAX_DIVIDAS = 30;
+/** Dívidas em aberto (as quitadas ficam guardadas só para o histórico e as conquistas). */
+export const dividasAbertas = debts => (debts || []).filter(d => d.balance > 0 && !d.quitada);
+export const dividasQuitadas = debts => (debts || []).filter(d => d.quitada);
+/** Dívida com saldo 0 vira quitada com data (a que veio ou hoje), em vez de sumir. Saldo de volta acima de 0 reabre. Até 30 abertas e 30 quitadas. */
+function dividas(lista, V) {
+  const ds = L(lista).map(d => {
+    const n = { id: S(d.id, 60) || uid(), name: S(d.name, 60) || 'Dívida', balance: V(d.balance), rate: Number.isInteger(d.rate) && d.rate >= 0 && d.rate <= 10000 ? d.rate : 0, min: V(d.min) };
+    if (n.balance > 0) return n;
+    if ((d.balance !== 0 || !S(d.name, 60)) && !D(d.quitada)) return null; // saldo inválido (lixo): sai, como antes
+    return { ...n, quitada: D(d.quitada) || hojeLocal(), ...(V(d.antes) > 0 && { antes: V(d.antes) }) };
+  }).filter(Boolean);
+  const abertas = ds.filter(d => !d.quitada).slice(0, MAX_DIVIDAS), quitadas = ds.filter(d => d.quitada).sort((a, b) => a.quitada.localeCompare(b.quitada)).slice(-MAX_DIVIDAS);
+  return [...abertas, ...quitadas];
+}
+
 /** Aceita qualquer objeto (inclusive cópia restaurada) e devolve um estado íntegro. */
 export function normalizeState(o) {
   const s = emptyState(); if (!o || typeof o !== 'object') return s;
@@ -48,7 +65,7 @@ export function normalizeState(o) {
     amounts: Object.fromEntries(Object.entries(obj(P.amounts)).filter(([m]) => m === 'basezero' || m === 'envelopes').map(([m, x]) => [m, Object.fromEntries(Object.entries(obj(x)).filter(([c, v]) => (centros.has(c) || c === '_poupar') && V(v) > 0))])),
     notes: Object.fromEntries(Object.entries(obj(P.notes)).filter(([k, v]) => /^\d{4}-\d{2}$/.test(k) && typeof v === 'string' && v.trim()).sort().slice(-24).map(([k, v]) => [k, v.slice(0, 2000)])) };
   const T = obj(o.tools), DS = obj(T.desafio);
-  s.tools = { debts: L(T.debts).map(d => ({ id: S(d.id, 60) || uid(), name: S(d.name, 60) || 'Dívida', balance: V(d.balance), rate: Number.isInteger(d.rate) && d.rate >= 0 && d.rate <= 10000 ? d.rate : 0, min: V(d.min) })).filter(d => d.balance > 0).slice(0, 30), extra: V(T.extra),
+  s.tools = { debts: dividas(T.debts, V), extra: V(T.extra),
     desafio: { start: D(DS.start), base: V(DS.base) || 100, reverse: DS.reverse === true, done: [...new Set(Array.isArray(DS.done) ? DS.done.filter(n => Number.isInteger(n) && n >= 1 && n <= 52) : [])].sort((a, b) => a - b) } };
   // Contas a vencer: mensais (dia do mês) ou únicas (data). paid guarda os meses pagos (AAAA-MM).
   s.bills = L(o.bills).map(b => ({ id: S(b.id, 60) || uid(), name: S(b.name, 60), amount: V(b.amount), kind: b.kind === 'unica' ? 'unica' : 'mensal', day: Number.isInteger(b.day) && b.day >= 1 && b.day <= 31 ? b.day : 1, date: D(b.date), cat: centros.has(b.cat) ? b.cat : '', paid: [...new Set(Array.isArray(b.paid) ? b.paid.filter(m => /^\d{4}-\d{2}$/.test(m)) : [])].sort().slice(-36) })).filter(b => b.name && (b.kind === 'mensal' || b.date)).slice(0, 100);

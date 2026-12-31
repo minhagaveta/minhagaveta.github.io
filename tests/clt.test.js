@@ -6,7 +6,30 @@ const T = C.tabela(2026);
 test('tabelas de 2026 guardadas com fonte e data', () => {
   assert.equal(T.ano, 2026); assert.equal(T.outroAno, 0); assert.equal(T.inss.teto, 847555); assert.equal(T.irrf.dependente, 18959); assert.equal(T.irrf.simplificado, 60720);
   for (const k of ['inss', 'irrf', 'reducao']) { assert.ok(T[k].fonte.length > 10, k); assert.match(T[k].data, /^\d{4}-\d{2}-\d{2}$/); }
-  assert.equal(C.tabela(2030).ano, 2026); assert.equal(C.tabela(2030).outroAno, 2030);
+  assert.equal(T.provisorio, false); assert.equal(T.salarioMinimo, 162100);
+  assert.equal(C.tabela(2030).ano, 2027); assert.equal(C.tabela(2030).outroAno, 2030); assert.equal(C.tabela(2030).provisorio, true);
+});
+
+test('2027: salário mínimo de R$ 1.743,00; INSS e IRRF repetem 2026 e ficam "a confirmar"', () => {
+  const T7 = C.tabela(2027);
+  assert.equal(T7.ano, 2027); assert.equal(T7.outroAno, 0); assert.equal(T7.provisorio, true); assert.equal(T7.salarioMinimo, 174300);
+  assert.match(T7.minimo.fonte, /Decreto 13\.219/); assert.match(T7.minimo.link, /^https:\/\/portaldalegislacao\.presidencia\.gov\.br\/.*d13219\.htm$/);
+  assert.deepEqual(T7.inss.faixas, T.inss.faixas); assert.equal(T7.inss.teto, T.inss.teto); assert.equal(T7.inss.provisorio, true); assert.match(T7.inss.fonte, /^A confirmar/);
+  assert.deepEqual(T7.irrf.faixas, T.irrf.faixas); assert.equal(T7.irrf.provisorio, true); assert.match(T7.irrf.fonte, /^A confirmar/); assert.equal(T7.reducao, T.reducao);
+  assert.equal(C.TABELAS[2026].inss.provisorio, undefined, 'não mexe na tabela de 2026');
+  assert.equal(C.salarioLiquido({ bruto: 700000 }, T7).liquido, 546375); // mesma conta de 2026 enquanto a portaria não sai
+  assert.equal(C.inss(174300, T7).valor, 13256); // 7,5% de 1.621 + 9% de 122 (provisório)
+});
+
+test('jornada: divisor 220 até 2026, 210 a partir de 1º/1/2027 e 200 a partir de 16/12/2027', () => {
+  assert.equal(C.divisorJornada('2026-12-31'), 220); assert.equal(C.divisorJornada('2027-01-01'), 210); assert.equal(C.divisorJornada('2027-12-15'), 210); assert.equal(C.divisorJornada('2027-12-16'), 200); assert.equal(C.divisorJornada('2030-05-01'), 200);
+  assert.ok([220, 210, 200].includes(C.divisorJornada())); assert.match(C.JORNADA_FONTE.fonte, /EC 141\/2026/);
+  // Hora do salário mínimo de 2027, como no Decreto 13.219: R$ 8,30 (÷ 210) e R$ 8,72 (÷ 200).
+  assert.equal(Math.round(174300 / C.divisorJornada('2027-01-04')), 830); assert.equal(Math.round(174300 / C.divisorJornada('2027-12-20')), 872);
+  const a = C.salarioLiquido({ bruto: 210000, he50: 10, data: '2027-02-01' }); assert.equal(a.hora, 1000); assert.equal(a.extras, 15000); // hora de R$ 10 com divisor 210
+  const b = C.salarioLiquido({ bruto: 200000, he50: 10, data: '2028-01-10' }); assert.equal(b.hora, 1000); assert.equal(b.extras, 15000);
+  const c = C.salarioLiquido({ bruto: 220000, he50: 10, data: '2026-12-01' }); assert.equal(c.hora, 1000);
+  assert.equal(C.salarioLiquido({ bruto: 220000, he50: 10, data: '2027-02-01', jornada: 220 }).hora, 1000, 'jornada informada vale mais que o padrão');
 });
 
 test('INSS progressivo: faixas e teto', () => {

@@ -41,6 +41,8 @@ const id = v => S(v, 60) || crypto.randomUUID();
 const inteiro = (v, a, b, pad) => Number.isInteger(v) && v >= a && v <= b ? v : pad;
 const deps = v => L(v).map(d => ({ id: id(d.id), date: D(d.date), value: VS(d.value), ...(YM(d.ref) && { ref: d.ref }), ...(S(d.tx, 60) && { tx: S(d.tx, 60) }) })).filter(d => d.date && d.value).sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_DEP);
 export const anuaisVazio = () => ({ list: [], incluiMes: false });
+/** Estado e final da placa guardados no IPVA (só isso: nada de placa inteira nem Renavam). */
+const placa = v => { const o = O(v); return UFS_IPVA.includes(o.uf) && Number.isInteger(o.final) && o.final >= 0 && o.final <= 9 ? { uf: o.uf, final: o.final } : null; };
 
 /** Valida as chaves deste módulo no estado. Recebe o objeto bruto e devolve só as chaves dele. */
 export function normaliza(o) {
@@ -50,7 +52,8 @@ export function normaliza(o) {
     parc: inteiro(x.parc, 1, 12, 1), dia: inteiro(x.dia, 0, 31, 0), cat: typeof x.cat === 'string' && /^[a-z0-9][a-z0-9_-]{0,59}$/.test(x.cat) ? x.cat : '',
     modelo: modelo(x.modelo) ? x.modelo : '', created: D(x.created), deps: deps(x.deps),
     pagos: [...new Set(Array.isArray(x.pagos) ? x.pagos.filter(YM) : [])].sort().slice(-36),
-    contas: L(x.contas).map(c => ({ ref: YM(c.ref) ? c.ref : '', id: S(c.id, 60) })).filter(c => c.ref && c.id).slice(-36) }))
+    contas: L(x.contas).map(c => ({ ref: YM(c.ref) ? c.ref : '', id: S(c.id, 60) })).filter(c => c.ref && c.id).slice(-36),
+    ...(placa(x.placa) && { placa: placa(x.placa) }) }))
     .filter(x => x.value > 0 && x.months.length).slice(0, MAX_ITENS);
   out.incluiMes = a.incluiMes === true;
   return { anuais: out };
@@ -132,6 +135,44 @@ export function alertas(list, hoje = hojeLocal(), incluiMes = false) {
     .filter(a => a.dias <= 30 && (a.dias >= 0 || a.p.proxima.ym === ym)).sort((a, b) => a.dias - b.dias);
 }
 
+/* ---------- IPVA pelo final da placa (MG e SP) ---------- */
+// Datas oficiais do ano. Para um ano que ainda não está aqui, a função devolve null e a pessoa escolhe o mês à mão.
+// Trocar todo dezembro, quando os estados publicam o calendário do ano seguinte.
+export const UFS_IPVA = ['MG', 'SP'];
+export const IPVA = {
+  2027: {
+    MG: {
+      // Final da placa -> [cota única ou 1ª parcela, 2ª, 3ª] ('MM-DD').
+      datas: { 1: ['02-15', '03-15', '04-14'], 2: ['02-15', '03-15', '04-14'], 3: ['02-16', '03-16', '04-15'], 4: ['02-16', '03-16', '04-15'], 5: ['02-17', '03-17', '04-16'], 6: ['02-17', '03-17', '04-16'],
+        7: ['02-18', '03-18', '04-19'], 8: ['02-18', '03-18', '04-19'], 9: ['02-19', '03-19', '04-20'], 0: ['02-19', '03-19', '04-20'] },
+      parcelas: [3], desconto: 3,
+      texto: 'À vista (cota única) com 3% de desconto na data da 1ª parcela, ou em 3 parcelas. Quem é bom pagador ganha mais 3% de desconto automático. A taxa de licenciamento (R$ 36,09) vence até 31/3.',
+      fonte: 'Secretaria de Fazenda de Minas Gerais e Agência Minas', data: '2026-12-15',
+      link: 'https://www.fazenda.mg.gov.br/noticias/2026/2026.12.15_IPVA_2027/',
+    },
+    SP: {
+      // Final da placa -> dia de janeiro (à vista com 3% de desconto). Em fevereiro, no mesmo dia, sem desconto. Parcelas mês a mês a partir de janeiro.
+      datas: { 1: ['01-11'], 2: ['01-12'], 3: ['01-13'], 4: ['01-14'], 5: ['01-15'], 6: ['01-18'], 7: ['01-19'], 8: ['01-20'], 9: ['01-21'], 0: ['01-22'] },
+      parcelas: [3, 4, 5], desconto: 3,
+      texto: 'À vista em janeiro com 3% de desconto. Em fevereiro, no mesmo dia, sem desconto. Ou em 3 a 5 parcelas a partir de janeiro, conforme o valor do imposto.',
+      fonte: 'Governo de São Paulo, Decreto 70.960', data: '2026-11-09',
+      link: 'https://www.agenciasp.sp.gov.br/desenvolvimento/ipva-2027-sp-divulga-calendario-com-desconto-de-3-em-janeiro-e-pagamento-em-ate-cinco-parcelas/',
+    },
+  },
+};
+const mesDia = (ano, md) => `${ano}-${md}`;
+/**
+ * Datas do IPVA pelo estado e pelo final da placa. `parc` 1 = à vista (com o desconto). Devolve as datas de cada parcela,
+ * os campos de uma despesa do ano (months, parc, dia) e a fonte; null quando o ano ou o estado não estão na tabela.
+ */
+export function ipva(uf, final, { ano = 2027, parc = 1 } = {}) {
+  const T = IPVA[ano]?.[uf]; if (!T || !Number.isInteger(final) || final < 0 || final > 9) return null;
+  const base = T.datas[final], n = parc > 1 && T.parcelas.includes(parc) ? parc : parc > 1 ? T.parcelas.at(-1) : 1;
+  // MG tem as três datas na tabela; SP repete o dia nos meses seguintes.
+  const datas = n === 1 ? [mesDia(ano, base[0])] : Array.from({ length: n }, (_, i) => base[i] ? mesDia(ano, base[i]) : mesDia(ano, `${String(+base[0].slice(0, 2) + i).padStart(2, '0')}-${base[0].slice(3)}`));
+  return { uf, final, ano, parc: n, datas, avista: mesDia(ano, base[0]), desconto: T.desconto, opcoes: [1, ...T.parcelas], months: [+base[0].slice(0, 2)], dia: +base[0].slice(3), texto: T.texto, fonte: T.fonte, data: T.data, link: T.link };
+}
+
 /* ---------- Sugestão pelos lançamentos ---------- */
 /** Palavras para procurar: as do modelo ou, numa despesa sua, as palavras do nome com 4 letras ou mais. */
 export function palavrasDe(nome, mod) {
@@ -158,7 +199,7 @@ export function sugestao(tx, nome, mod, hoje = hojeLocal()) {
   const meses = seguidos ? [+ms[0].slice(5, 7)] : [...new Set(ms.map(m => +m.slice(5, 7)))].sort((a, b) => a - b);
   const centros = {}; for (const t of achados) centros[t.cat] = (centros[t.cat] || 0) - t.amount;
   return { value: seguidos ? total : Math.round(total / ms.length), meses, parc: seguidos ? ms.length : 1, total, n: achados.length, mesesAchados: ms,
-    palavras: ws, cat: Object.entries(centros).sort((a, b) => b[1] - a[1])[0][0], exemplos: achados.slice(-3).map(t => ({ date: t.date, desc: t.desc, value: -t.amount })) };
+    palavras: ws, ids: achados.map(t => t.id), cat: Object.entries(centros).sort((a, b) => b[1] - a[1])[0][0], exemplos: achados.slice(-3).map(t => ({ date: t.date, desc: t.desc, value: -t.amount })) };
 }
 
 /** Modelos ainda não incluídos que aparecem nos lançamentos do último ano (para sugerir na tela). */
