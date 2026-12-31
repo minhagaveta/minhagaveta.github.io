@@ -109,12 +109,84 @@ test('vencimentos dos próximos 24 meses em ordem', () => {
 
 test('normaliza: padrões, limites e lixo', () => {
   assert.deepEqual(C.normaliza({}).rf, C.RF_PADRAO); assert.deepEqual(C.normaliza(null).rf, C.RF_PADRAO);
-  const r = C.normaliza({ rf: { valor: -5, dias: 0, cdb: 11000, emitida: '2027-02-10', data: '2025-02-30x', aplicado: 1.5, atual: 200000, extra: 1 } }).rf;
-  assert.equal(r.valor, C.RF_PADRAO.valor); assert.equal(r.dias, 365); assert.equal(r.cdb, 11000); assert.equal(r.emitida, '2027-02-10'); assert.equal(r.data, ''); assert.equal(r.aplicado, 0); assert.equal(r.atual, 200000); assert.equal('extra' in r, false);
-  assert.equal(C.normaliza({ rf: { emitida: '2027-13-01' } }).rf.emitida, ''); assert.equal(C.normaliza({ rf: { emitida: 20270101 } }).rf.emitida, ''); assert.deepEqual(Object.keys(C.normaliza({ rf: [] })), ['rf']);
-  // O campo antigo `emissao` vira data e some.
-  assert.equal(C.normaliza({ rf: { emissao: '2027' } }).rf.emitida, '2027-01-01'); assert.equal(C.normaliza({ rf: { emissao: 'ate2026' } }).rf.emitida, '2026-12-31');
-  assert.equal(C.normaliza({ rf: { emissao: 'x' } }).rf.emitida, ''); assert.equal('emissao' in C.normaliza({ rf: { emissao: '2027' } }).rf, false);
+  assert.notEqual(C.normaliza({}).rf.ofertas, C.OFERTAS_PADRAO, 'cópia, não a mesma lista');
+  const r = C.normaliza({ rf: { valor: -5, dias: 0, data: '2025-02-30x', aplicado: 1.5, atual: 200000, extra: 1, ipcaHip: 450 } }).rf;
+  assert.equal(r.valor, C.RF_PADRAO.valor); assert.equal(r.dias, 365); assert.equal(r.data, ''); assert.equal(r.aplicado, 0); assert.equal(r.atual, 200000); assert.equal('extra' in r, false); assert.equal(r.ipcaHip, 450);
+  assert.equal(C.normaliza({ rf: { ipcaHip: -1 } }).rf.ipcaHip, null); assert.deepEqual(Object.keys(C.normaliza({ rf: [] })), ['rf']);
+  for (const k of ['cdb', 'lci', 'pre', 'cdbPre', 'emitida', 'emissao']) assert.equal(k in r, false, k);
+});
+
+test('ofertas: estado novo, limites e migração do formato antigo', () => {
+  // Formato antigo vira CDB, LCI (com a emissão) e Tesouro Selic; com `pre`, também o Tesouro Prefixado.
+  const m = C.normaliza({ rf: { cdb: 11000, lci: 9500, emitida: '2027-02-10', pre: 1250, cdbPre: 1400 } }).rf.ofertas;
+  assert.deepEqual(m.map(o => [o.tipo, o.taxa, o.emitida]), [['cdb', 11000, ''], ['lci', 9500, '2027-02-10'], ['selic', 0, ''], ['pre', 1250, '']]);
+  assert.equal(C.normaliza({ rf: { emissao: '2027' } }).rf.ofertas[1].emitida, '2027-01-01'); assert.equal(C.normaliza({ rf: { emissao: 'ate2026' } }).rf.ofertas[1].emitida, '2026-12-31');
+  assert.equal(C.normaliza({ rf: { emissao: 'x' } }).rf.ofertas[1].emitida, ''); assert.equal(C.normaliza({ rf: { cdb: 11000 } }).rf.ofertas.length, 3);
+  // Lista nova: tipo inválido sai, máximo 4, emissor até 60, emitida só data, taxa fora do teto volta ao padrão, ids repetidos ganham outro.
+  const n = C.normaliza({ rf: { ofertas: [{ id: 'a', tipo: 'cdb', taxa: 11000, emissor: ' Banco X '.padEnd(80, 'y'), emitida: '2027-13-01' }, { id: 'a', tipo: 'cra', taxa: 99999 }, { tipo: 'nave', taxa: 1 }, null, { tipo: 'ipca', taxa: 650 }, { tipo: 'lcd' }, { tipo: 'pre' }] } }).rf.ofertas;
+  assert.equal(n.length, 4); assert.deepEqual(n.map(o => o.tipo), ['cdb', 'cra', 'ipca', 'lcd']); assert.equal(n[0].emissor.length, 60); assert.equal(n[0].emitida, ''); assert.equal(n[1].taxa, C.OFERTAS.cra.padrao); assert.notEqual(n[1].id, 'a'); assert.equal(n[3].taxa, 9000);
+  assert.equal(C.normaliza({ rf: { ofertas: [] } }).rf.ofertas.length, 3, 'lista vazia volta ao padrão');
+  assert.equal(C.normaliza({ rf: { ofertas: [{ tipo: 'cdb', taxa: 0 }] } }).rf.ofertas[0].taxa, 0, 'taxa 0 é aceita');
+  // Idempotente.
+  const x = C.normaliza({ rf: { cdb: 12000, pre: 1100 } }); assert.deepEqual(C.normaliza(x).rf, x.rf);
+});
+
+const T0 = { cdi: 13.65, selic: 13.75, ipca: 4.5 }, of = (tipo, taxa, extra = {}) => ({ tipo, taxa, ...extra });
+test('comparador de ofertas: números da ficha (CDI 13,65%, Selic 13,75%, 365 dias, R$ 10.000)', () => {
+  const r = C.compararOfertas({ valor: 1000000, dias: 365, aplicacao: '2027-01-04', ofertas: [of('cdb', 10000), of('lci', 9000, { emitida: '2026-12-01' }), of('lca', 9000, { emitida: '2027-01-01' })] }, T0);
+  const [lci, lca, cdb] = r.itens;
+  assert.deepEqual(r.itens.map(i => i.tipo), ['lci', 'lca', 'cdb']); assert.equal(r.empate, false);
+  assert.equal(cdb.bruto, 1136500); assert.equal(cdb.ir, 23888); assert.equal(cdb.liquido, 1112613); perto(cdb.equivCDB, 100, 0.01);
+  assert.equal(lci.ir, 0); assert.equal(lci.liquido, 1122054); perto(lci.equivCDB, 107.83, 0.01);
+  assert.equal(lca.ir, 6103); assert.equal(lca.liquido, 1115951); perto(lca.equivCDB, 102.78, 0.01); assert.equal(lca.textoIR, '5% de IR (Lei 15.588)');
+  assert.equal(C.compararOfertas({ valor: 1000000, dias: 365, aplicacao: '2027-01-04', ofertas: [of('lci', 9000, { emitida: '2026-12-31' }), of('cdb', 1)] }, T0).itens[0].ir, 0, 'emitida em 31/12/2026: isenta');
+  // CRI e CRA seguem a Lei 15.588; LCD e debênture incentivada continuam isentas em 2027.
+  const k = C.compararOfertas({ valor: 1000000, dias: 365, aplicacao: '2027-02-01', ofertas: [of('cri', 600), of('cra', 600, { emitida: '2026-06-01' }), of('lcd', 9000), of('debinc', 600)] }, T0).itens;
+  const por = t => k.find(i => i.tipo === t);
+  assert.equal(por('cri').aliqIr, 0.05); assert.equal(por('cra').ir, 0); assert.equal(por('lcd').ir, 0); assert.equal(por('debinc').ir, 0);
+  // Poupança como referência: 0,5% ao mês por 12 meses.
+  assert.equal(r.poupanca.liquido, 1061678); assert.equal(r.poupanca.ir, 0);
+  assert.equal(C.compararOfertas({ valor: 1000000, dias: 29, ofertas: [of('cdb', 10000), of('lci', 9000)] }, T0).poupanca.rendLiq, 0);
+  perto(C.poupancaMensal(8), 0.4551, 1e-4);
+});
+
+test('comparador de ofertas: IOF, Tesouro Selic com custódia, IPCA+ e avisos', () => {
+  const c15 = C.compararOfertas({ valor: 1000000, dias: 15, ofertas: [of('cdb', 10000), of('cdbpre', 1300)] }, T0);
+  const cdb = c15.itens.find(i => i.tipo === 'cdb'); assert.equal(cdb.rendBruto, 5090); assert.equal(cdb.iof, 2545); assert.equal(cdb.ir, 573); assert.equal(cdb.liquido, 1001973); assert.ok(c15.avisos.includes('iof'));
+  assert.equal(C.compararOfertas({ valor: 1000000, dias: 30, ofertas: [of('cdb', 10000), of('lci', 9000)] }, T0).itens.every(i => i.iof === 0), true);
+  const s = C.compararOfertas({ valor: 5000000, dias: 365, ofertas: [of('selic', 0), of('reserva', 0)] }, T0);
+  assert.equal(s.itens[0].custodia, 8683); assert.equal(s.itens[0].ir, 119437); assert.equal(s.itens[0].liquido, 5554380); assert.match(s.itens[0].garantia, /Tesouro Nacional/); assert.deepEqual(s.itens[0].alerta, []);
+  assert.equal(C.compararOfertas({ valor: 900000, dias: 365, ofertas: [of('selic', 0), of('cdb', 1)] }, T0).itens.find(i => i.tipo === 'selic').custodia, 0, 'até R$ 10 mil sem custódia');
+  const ip = C.compararOfertas({ valor: 1000000, dias: 730, ofertas: [of('ipca', 700), of('pre', 1300)] }, T0);
+  const t = ip.itens.find(i => i.tipo === 'ipca'), du = C.diasUteis(730); perto(t.bruto, Math.round(1000000 * C.fatorIPCA(4.5, 7, du)), 1); perto(C.fatorIPCA(4.5, 7, 252), 1.045 * 1.07, 1e-12);
+  assert.ok(t.custodia > 0); assert.deepEqual(ip.avisos.sort(), ['ipca', 'mercado']);
+  // Carência da LCI/LCA e nada de "melhor" ou "vale a pena" nos textos.
+  const lc = C.compararOfertas({ valor: 1000000, dias: 90, ofertas: [of('lca', 9000), of('cdb', 10000)] }, T0);
+  assert.ok(lc.itens.find(i => i.tipo === 'lca').alerta.some(a => /carência/.test(a)));
+  assert.ok(!/melhor|vale a pena|recomend/i.test(JSON.stringify([lc, ip, s]))); assert.equal(C.nomeOferta('cdb', 110), 'CDB de 110% do CDI'); assert.equal(C.nomeOferta('cri', 6.5), 'CRI IPCA + 6,5%'); assert.equal(C.nomeOferta('selic', 0), 'Tesouro Selic');
+});
+
+test('comparador de ofertas: FGC somado à carteira, sem FGC, validação e empate', () => {
+  assert.equal(C.FGC_LIMITE, FGC_LIMIT);
+  const p = portfolio([{ name: 'CDB Banco X', issuer: 'Banco X', value: 20000000, cls: 'posfixado' }]), cart = Object.fromEntries(p.issuers.map(i => [C.chaveEmissor(i.name), i.fgc]));
+  const r = C.compararOfertas({ valor: 8000000, dias: 365, carteira: cart, ofertas: [of('cdb', 11000, { emissor: 'banco  x' }), of('cri', 700, { emissor: 'Banco X' }), of('cdb', 10000, { emissor: 'Banco Y' })] }, T0);
+  const [x] = r.itens.filter(i => i.tipo === 'cdb' && i.emissor === 'banco  x'); assert.match(x.alerta[0], /Somando o que você já tem em banco {2}x, passa de R\$ 250 mil/);
+  assert.match(r.itens.find(i => i.tipo === 'cri').alerta[0], /Sem FGC/); assert.deepEqual(r.itens.find(i => i.emissor === 'Banco Y').alerta, []);
+  assert.match(C.compararOfertas({ valor: 30000000, dias: 365, ofertas: [of('cdb', 10000), of('lci', 9000)] }, T0).itens[0].alerta[0], /passa de R\$ 250 mil/);
+  // Validação.
+  const ok = { valor: 1000000, dias: 365, ofertas: [of('cdb', 10000), of('lci', 9000)] };
+  assert.deepEqual(C.validaOfertas(ok), []);
+  assert.match(C.validaOfertas({ ...ok, ofertas: [of('cdb', 10000)] }).join(), /pelo menos 2/);
+  assert.match(C.validaOfertas({ ...ok, ofertas: [...Array(5)].map(() => of('cdb', 10000)) }).join(), /até 4/);
+  assert.deepEqual(C.validaOfertas({ ...ok, ofertas: [of('cdb', 0), of('lci', 0)] }), [], 'taxa 0 é aceita');
+  assert.match(C.validaOfertas({ ...ok, ofertas: [of('cdb', -1), of('lci', 'abc')] }).join(), /oferta 1.*oferta 2/);
+  assert.match(C.validaOfertas({ ...ok, dias: 0 }).join(), /prazo/); assert.match(C.validaOfertas({ ...ok, valor: 0 }).join(), /valor/);
+  assert.equal(C.compararOfertas({ ...ok, ofertas: [...Array(6)].map(() => of('cdb', 10000)) }, T0).itens.length, 4, 'a 5ª fica de fora');
+  // Empate: ordem estável e marcado.
+  const e = C.compararOfertas({ ...ok, ofertas: [of('cdb', 10000, { id: 'b' }), of('lcd', 9000, { id: 'z' }), of('cdb', 10000, { id: 'a' })] }, T0);
+  assert.equal(e.empate, false); assert.equal(e.itens[0].tipo, 'lcd');
+  const e2 = C.compararOfertas({ ...ok, ofertas: [of('cdb', 10000, { id: 'b' }), of('cdb', 10000, { id: 'a' })] }, T0);
+  assert.equal(e2.empate, true); assert.equal(e2.empatados, 2); assert.deepEqual(e2.itens.map(i => i.id), ['b', 'a']);
 });
 
 test('taxas: reserva sem rede, busca com fetch, cache de um dia e CDI do período', async () => {

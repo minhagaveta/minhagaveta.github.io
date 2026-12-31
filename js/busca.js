@@ -53,15 +53,17 @@ function acoes(app) {
 
 let aberta = null;
 /** Abre a busca. `grupos` são os grupos do menu ([nome, [[tela, nome, ícone]]]). */
+import { blocoPergunte } from './pergunte.js';
 export function abrirBusca(app, grupos, q0 = '') {
   if (aberta) { aberta.campo.focus(); aberta.campo.select(); return; }
   const campo = h('input', { type: 'search', id: 'busca-geral', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'busca-lista', 'aria-autocomplete': 'list', autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', maxlength: 120, value: q0,
     placeholder: 'Telas, lançamentos, valores, dúvidas…', 'aria-describedby': 'busca-dica' });
   const lista = h('div', { id: 'busca-lista', role: 'listbox', 'aria-label': 'Resultados da busca', class: 'busca-lista' }), fala = h('p', { class: 'vh', 'aria-live': 'polite', id: 'busca-fala' });
+  const resp = h('div', { class: 'pg-lugar-busca' });
   const fechar = h('button', { type: 'button', class: 'bt txt busca-fechar', onclick: () => d.close() }, 'Fechar');
   const d = h('dialog', { class: 'busca', 'aria-label': 'Buscar na Gaveta' },
     h('div', { class: 'busca-topo' }, h('label', { for: 'busca-geral', class: 'busca-campo' }, icone('lupa'), h('span', { class: 'vh' }, 'Buscar na Gaveta'), campo), fechar),
-    h('p', { class: 'mudo peq busca-dica', id: 'busca-dica' }, 'Use as setas para escolher e Enter para abrir. A busca acontece neste aparelho.'), lista, fala);
+    h('p', { class: 'mudo peq busca-dica', id: 'busca-dica' }, 'Use as setas para escolher e Enter para abrir. A busca acontece neste aparelho.'), resp, lista, fala);
   let opcoes = [], ativa = -1, quadro = 0, pendente = false;
   const marca = i => {
     ativa = opcoes.length ? (i + opcoes.length) % opcoes.length : -1;
@@ -77,6 +79,8 @@ export function abrirBusca(app, grupos, q0 = '') {
   const grupo = (id, nome, itens) => itens.length ? h('div', { role: 'group', 'aria-labelledby': 'busca-g-' + id, class: 'busca-grupo' }, h('div', { role: 'presentation', id: 'busca-g-' + id, class: 'busca-g' }, nome), itens) : null;
   function desenha() {
     pendente = false; const q = campo.value.trim().slice(0, 120); opcoes = [];
+    let pg = null; try { pg = q ? blocoPergunte(app, q, { aoAbrir: () => d.close(), preencher: t => { campo.value = t; desenha(); campo.focus(); } }) : null; } catch (e) { console.error(e); }
+    resp.replaceChildren(...[pg].filter(Boolean));
     const gs = [], cA = acoes(app);
     if (!q) {
       gs.push(grupo('acoes', 'Ações rápidas', cA.map(a => opcao(a.nome, a.desc, a.fn, null))));

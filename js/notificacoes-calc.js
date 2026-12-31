@@ -128,7 +128,7 @@ export function planejar(state, prefs = state?.notificacoes, agora = new Date(),
       if (new Date(dn(d) * 864e5).getUTCDay() !== p.diaMeta) continue;
       if (!metas.length) return;
       const { m, st } = metas[0], semanas = m.due ? Math.max(1, Math.ceil((dn(m.due) - dn(d)) / 7)) : 0;
-      const texto = p.discreto ? `Que tal guardar um pouco para ${m.name} esta semana?` : `Faltam ${reais(st.falta)} para ${m.name}.${semanas ? ` Guardando ${reais(Math.ceil(st.falta / semanas))} por semana, você chega até ${ddmm(m.due)}.` : ' Um depósito por semana mantém o ritmo.'}`;
+      const texto = p.discreto ? `Que tal guardar um pouco para ${m.modelo ? 'um projeto de vida' : m.name} esta semana?` : `Faltam ${reais(st.falta)} para ${m.name}.${semanas ? ` Guardando ${reais(Math.ceil(st.falta / semanas))} por semana, você chega até ${ddmm(m.due)}.` : ' Um depósito por semana mantém o ritmo.'}`;
       add('meta', d, 'Meta da semana', texto, 'metas', d);
     }
   });

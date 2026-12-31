@@ -47,3 +47,24 @@
 .diferenca dt{font-weight:650}
 .diferenca dd{margin:4px 0 0}
 @media screen and (max-width:860px){.pers-rodape{bottom:calc(72px + env(safe-area-inset-bottom))}}
+/* Projetos de vida (modelos que preenchem um cofrinho) */
+.pj-chips{flex-wrap:wrap;gap:8px}
+.chip.projeto{background:var(--aviso);border:1px solid var(--latao)}
+.pj-previa{padding:12px;border:1px dashed var(--linha);border-radius:8px;background:var(--folha2)}
+.pj-previa h3{font-size:15px}
+.pj-itens{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.pj-itens li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--linha)}
+.pj-itens li:last-child{border-bottom:0}
+.pj-itens small{font-size:12.5px}
+.pj-painel{padding-top:6px;border-top:1px solid var(--linha)}
+.pj-depois{padding:10px 12px;border-left:4px solid var(--latao);background:var(--folha2);border-radius:6px}
+.pj-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pj-item{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.pj-item.feito{background:var(--claro)}
+.pj-nome{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pj-nome small{flex-basis:100%;font-size:12.5px}
+.pj-valores{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.pj-exc{color:var(--erro);font-weight:650}
+.pj-item .bt{min-height:36px}
+.pj-detalhes h4{font-size:14px;margin-top:4px}
+@media(max-width:600px){.pj-itens li{flex-wrap:wrap}.pj-item .linha{gap:6px}}

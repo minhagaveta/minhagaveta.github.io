@@ -175,3 +175,42 @@ export function descreve(r) {
   const fim = r.parc ? `${r.parc} parcelas` : r.endKind === 'data' ? `até ${dataBr(r.end)}` : r.endKind === 'vezes' ? `${r.times} ${r.times === 1 ? 'vez' : 'vezes'}` : 'sem data para acabar';
   return `${quando}, ${fim}. Começa em ${dataBr(r.start)}.`;
 }
+
+/* ---------- Reajuste de contrato (aluguel, plano de saúde) ---------- */
+/** Regras que podem ser ligadas a um contrato: mensais, sem parcelas. */
+export const ligavel = r => !!r && r.freq === 'mensal' && !r.parc;
+/**
+ * Aplica um valor novo numa regra mensal a partir de `data` ('AAAA-MM-DD'), sem mexer no que já foi lançado:
+ * a regra antiga termina na véspera e uma continuação igual, com o valor novo, começa em `data`.
+ * Se a regra antiga já lançou (ou pulou) o mês de `data`, a continuação começa no mês seguinte (a diferença desse mês é retroativo).
+ * `valor` em centavos, positivo: o sinal (entra ou sai) continua o da regra. Devolve o que é preciso para desfazer, ou lança erro.
+ */
+export function reajustaRegra(state, id, data, valor) {
+  const R = state.recur, r = R?.rules.find(x => x.id === id);
+  if (!ligavel(r)) throw new Error('O lançamento automático ligado não foi encontrado ou não é mensal.');
+  if (!D(data) || !(Number.isSafeInteger(valor) && valor > 0)) throw new Error('Confira a data e o valor novo.');
+  const amount = Math.sign(r.amount) * valor;
+  const ultimo = R.done.filter(x => x.r === id).map(x => x.d).sort().at(-1) || '';
+  let desde = data;
+  if (ultimo && ultimo.slice(0, 7) >= data.slice(0, 7)) { const [y, m] = ultimo.slice(0, 7).split('-').map(Number); desde = m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`; }
+  if (r.start >= desde) { const info = { modo: 'valor', id, amount: r.amount, desde }; r.amount = amount; return info; }
+  const antes = { endKind: r.endKind, end: r.end, times: r.times };
+  // Fim da continuação: a mesma data de fim; se acabava depois de N vezes, a data da última vez.
+  let endKind = '', end = '';
+  if (r.endKind === 'data') { endKind = 'data'; end = r.end; } else if (r.endKind === 'vezes') { end = ocorrencias(r, r.start, '2099-12-31').at(-1)?.date || ''; endKind = end ? 'data' : ''; }
+  if (endKind === 'data' && end < desde) throw new Error('O lançamento automático ligado já terminou antes dessa data.');
+  if (R.rules.length >= MAX_REGRAS) throw new Error(`O limite é de ${MAX_REGRAS} lançamentos automáticos.`);
+  const nova = novaRegra({ ...r, id: '', amount, start: desde, endKind, end, times: 0 });
+  if (!nova) throw new Error('Não deu para criar a continuação do lançamento automático.');
+  r.endKind = 'data'; r.end = somaDias(desde, -1); r.times = 0;
+  R.rules.push(nova);
+  return { modo: 'regra', id, nova: nova.id, desde, antes };
+}
+/** Desfaz reajustaRegra: tira a continuação (os lançamentos já feitos ficam) e devolve a regra antiga como era. */
+export function desfazReajusteRegra(state, info) {
+  const R = state.recur, r = info && R?.rules.find(x => x.id === info.id); if (!r) return false;
+  if (info.modo === 'valor') { r.amount = info.amount; return true; }
+  if (info.nova) excluirRegra(state, info.nova);
+  Object.assign(r, info.antes);
+  return true;
+}

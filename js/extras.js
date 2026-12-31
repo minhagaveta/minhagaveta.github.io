@@ -37,8 +37,10 @@ import * as pouso from './pouso.js';
 import * as autonomo from './autonomo.js';
 import * as inss from './inss.js';
 import * as irpf from './irpf.js';
+import * as contratos from './contratos.js';
+import * as mesada from './mesada.js';
 
-const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos, legal, avisosConfig, mercado, esquecido, previsto, cobrancas, nota, antigolpe, compras, desafios, pouso, autonomo, inss, irpf];
+const MODS = [glossario, metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos, legal, avisosConfig, mercado, esquecido, previsto, cobrancas, nota, antigolpe, compras, desafios, pouso, autonomo, inss, irpf, contratos, mesada];
 export const EXTRAS = Object.assign({}, ...MODS.map(m => m.TELAS || {}));
 /** Cartões extras na tela Ferramentas: [tela, nome, descrição]. */
 export const FERR_EXTRAS = MODS.flatMap(m => m.FERR || []);
@@ -47,6 +49,6 @@ const seguro = (fn, vazio) => { try { return fn() ?? vazio; } catch (e) { consol
 export const avisosExtras = app => MODS.flatMap(m => m.avisos ? seguro(() => m.avisos(app), []) : []);
 /** Blocos extras da Visão geral (folhas). */
 export const blocosVisao = app => MODS.map(m => m.blocoVisao ? seguro(() => m.blocoVisao(app), null) : null).filter(Boolean);
-const NOMES = ['glossario', 'metas', 'cartoes', 'rendafixa', 'proventos', 'ir', 'patrimonio', 'dividir', 'recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'duplicados', 'notificacoes', 'trava', 'fechamento', 'ajuda', 'carro', 'viagem', 'emprestimos', 'bancos', 'legal', 'avisos-config', 'mercado', 'esquecido', 'previsto', 'cobrancas', 'nota', 'antigolpe', 'compras', 'desafios', 'pouso', 'autonomo', 'inss', 'irpf'];
+const NOMES = ['glossario', 'metas', 'cartoes', 'rendafixa', 'proventos', 'ir', 'patrimonio', 'dividir', 'recorrentes', 'colar', 'anuais', 'boleto', 'imovel', 'clt', 'cotacoes', 'duplicados', 'notificacoes', 'trava', 'fechamento', 'ajuda', 'carro', 'viagem', 'emprestimos', 'bancos', 'legal', 'avisos-config', 'mercado', 'esquecido', 'previsto', 'cobrancas', 'nota', 'antigolpe', 'compras', 'desafios', 'pouso', 'autonomo', 'inss', 'irpf', 'contratos', 'mesada'];
 /** Os mesmos blocos, com o nome do módulo: a Visão geral põe alguns em lugares próprios (carteira, caixinhas, resumo). */
 export const blocosVisaoPorModulo = app => MODS.map((m, i) => [NOMES[i], m.blocoVisao ? seguro(() => m.blocoVisao(app), null) : null]).filter(([, b]) => b);

@@ -32,12 +32,134 @@ export function normaliza(o) {
     excluded: [...new Set(Array.isArray(x.excluded) ? x.excluded.filter(txOk) : [])].slice(-3000),
     payer: mapa(x.payer, txOk, 3000),
     accountPayer: mapa(x.accountPayer, k => k.length <= 80, 60),
-    extras: L(x.extras).map(e => { const mode = MODOS.includes(e.mode) ? e.mode : 'regra'; return { id: S(e.id, 60) || novoId(), date: D(e.date), desc: S(e.desc, 120), amount: V(e.amount), payer: tem(e.payer) ? e.payer : '', mode, parts: mode === 'regra' ? {} : partes(e.parts, mode) }; })
+    extras: L(x.extras).map(e => { const mode = MODOS.includes(e.mode) ? e.mode : 'regra'; return { id: S(e.id, 60) || novoId(), date: D(e.date), desc: S(e.desc, 120), amount: V(e.amount), payer: tem(e.payer) ? e.payer : '', mode, parts: mode === 'regra' ? {} : partes(e.parts, mode), ...(e.combinado === true && { combinado: true }) }; })
       .filter(e => e.date && e.desc && e.amount > 0).slice(-300),
     settlements: L(x.settlements).map(a => ({ id: S(a.id, 60) || novoId(), date: D(a.date), ym: YM(a.ym) || D(a.date).slice(0, 7), from: tem(a.from) ? a.from : '', to: tem(a.to) ? a.to : '', amount: V(a.amount) }))
       .filter(a => a.date && a.ym && a.from && a.to && a.from !== a.to && a.amount > 0).slice(-500),
     closed: L(x.closed).map(c => fechadoOk(c, tem)).filter((c, i, a) => c.ym && a.findIndex(y => y.ym === c.ym) === i).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60),
+    acordo: normalizaAcordo(x.acordo, tem, txOk),
   } };
+}
+
+/* ---------- Acordo do casal (ou da casa) ---------- */
+// Fica no cofre do grupo: o que é "nosso" (os centros e cartões que entram aqui). O "meu" continua nos lançamentos pessoais, que nunca vão para o grupo.
+export const MODELOS = ['tudo', 'renda', 'igual', 'conjunta'], MAX_CONVERSAS = 24, MAX_COMBINADOS = 10, EXEMPLO_CASA = 300000;
+export const acordoVazio = () => ({ modelo: '', orcCasa: 0, livre: {}, teto: 0, diaConversa: 0, desde: '', rendas: {}, aceito: {}, metas: [], versoes: [], conversas: [], combinadas: [], pauta: [] });
+const TXT = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n) : '';
+const valores = (v, tem) => Object.fromEntries(Object.entries(O(v)).filter(([k, n]) => tem(k) && V(n) === n).slice(0, MAX_PESSOAS));
+const ids = (v, ok, n) => [...new Set(Array.isArray(v) ? v.filter(ok) : [])].slice(-n);
+function conversa(c, tem) {
+  const vistos = new Set();
+  return { ym: YM(c.ym), at: D(c.at), vitoria: TXT(c.vitoria, 200), notas: TXT(c.notas, 500), ajuste: TXT(c.ajuste, 200),
+    combinados: L(c.combinados).map(k => ({ id: S(k.id, 60) || novoId(), txt: TXT(k.txt, 120), quem: tem(k.quem) ? k.quem : '', feito: k.feito === true })).filter(k => k.txt && !vistos.has(k.id) && vistos.add(k.id)).slice(0, MAX_COMBINADOS) };
+}
+/** Valida `split.acordo`. `versoes` guarda a regra e os pesos de cada vez que o acordo mudou (os meses fechados já guardam a sua). */
+export function normalizaAcordo(a, tem = () => true, txOk = () => true) {
+  const x = O(a), out = acordoVazio();
+  out.modelo = MODELOS.includes(x.modelo) ? x.modelo : '';
+  out.orcCasa = V(x.orcCasa); out.livre = valores(x.livre, tem); out.teto = V(x.teto);
+  out.diaConversa = Number.isInteger(x.diaConversa) && x.diaConversa >= 1 && x.diaConversa <= 28 ? x.diaConversa : 0;
+  out.desde = D(x.desde); out.rendas = valores(x.rendas, tem);
+  out.aceito = Object.fromEntries(Object.entries(O(x.aceito)).filter(([k, d]) => tem(k) && D(d)).slice(0, MAX_PESSOAS));
+  out.metas = ids(x.metas, m => typeof m === 'string' && m && m.length <= 60, 3);
+  out.versoes = L(x.versoes).map(v => ({ desde: YM(v.desde), rule: REGRAS.includes(v.rule) ? v.rule : '', pesos: Object.fromEntries(Object.entries(O(v.pesos)).filter(([k, n]) => Number.isSafeInteger(n) && n >= 0 && n < 1e12 && k.length <= 60).slice(0, MAX_PESSOAS)) }))
+    .filter((v, i, l) => v.desde && v.rule && l.findIndex(y => y.desde === v.desde) === i).sort((a, b) => a.desde.localeCompare(b.desde)).slice(-60);
+  out.conversas = L(x.conversas).map(c => conversa(c, tem)).filter((c, i, l) => c.ym && l.findIndex(y => y.ym === c.ym) === i).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-MAX_CONVERSAS);
+  out.combinadas = ids(x.combinadas, txOk, 300); out.pauta = ids(x.pauta, v => typeof v === 'string' && v.length <= 60, 300);
+  return out;
+}
+/** Regra de divisão que cada modelo usa nos gastos do grupo. */
+export const regraDoModelo = m => m === 'igual' ? 'igual' : 'renda';
+/**
+ * Quanto cada pessoa põe na casa pelo modelo. `casa` = orçamento da casa (ou R$ 3.000 de exemplo).
+ * igual: casa/n. renda: casa × renda_i/Σrenda. conjunta: o mesmo aporte da renda, e o livre_i = renda_i − aporte_i.
+ * tudo: aporte_i = renda_i − mesada pessoal_i; a casa é a soma dos aportes. Devolve { casa, exemplo, linhas: [{ id, nome, renda, aporte, livre, pct }], erros, avisos }.
+ */
+export function aportes(sp, modelo = sp.acordo?.modelo, ac = sp.acordo || acordoVazio()) {
+  const ps = sp.people, erros = [], avisos = [], rendas = ps.map(p => p.income || 0), soma = rendas.reduce((a, b) => a + b, 0);
+  const exemplo = !(ac.orcCasa > 0) && modelo !== 'tudo', casa0 = ac.orcCasa > 0 ? ac.orcCasa : EXEMPLO_CASA;
+  let ap;
+  if (modelo === 'tudo') ap = ps.map((p, i) => { const l = ac.livre?.[p.id] || 0; if (l > rendas[i]) erros.push(`${p.name}: o dinheiro pessoal (${reais(l)}) passa da renda (${reais(rendas[i])}).`); return Math.max(0, rendas[i] - l); });
+  else if (modelo === 'igual') ap = reparte(casa0, ps.map(() => 1));
+  else {
+    if (!soma) avisos.push('Ninguém informou a renda. Enquanto isso, a conta fica em partes iguais.');
+    else { const sem = ps.filter(p => !p.income).map(p => p.name); if (sem.length) avisos.push(`${sem.join(', ')} ${sem.length > 1 ? 'estão' : 'está'} com renda zero agora e não ${sem.length > 1 ? 'põem' : 'põe'} nada até a renda voltar.`); }
+    ap = reparte(casa0, soma ? rendas : ps.map(() => 1));
+    if (modelo === 'conjunta') ps.forEach((p, i) => { if (ap[i] > rendas[i]) erros.push(`${p.name}: a parte da casa (${reais(ap[i])}) passa da renda (${reais(rendas[i])}). Diminua o orçamento da casa ou confira a renda.`); });
+  }
+  const casa = modelo === 'tudo' ? ap.reduce((a, b) => a + b, 0) : casa0;
+  const linhas = ps.map((p, i) => ({ id: p.id, nome: p.name, renda: rendas[i], aporte: ap[i], livre: Math.max(0, rendas[i] - ap[i]), pct: rendas[i] ? ap[i] / rendas[i] * 100 : 0 }));
+  return { casa, exemplo, linhas, erros, avisos };
+}
+const reais = c => 'R$ ' + (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/**
+ * Grava o acordo. Antes de trocar a regra, congela os meses fechados (o saldo que já passou não muda) e guarda a versão do mês.
+ * Mudar o modelo, o orçamento, o dinheiro pessoal ou o teto pede um novo "Concordo" de todos.
+ */
+export function aplicaAcordo(sp, novo, hoje) {
+  const a = sp.acordo || acordoVazio(), n = normalizaAcordo({ ...a, ...novo }, id => sp.people.some(p => p.id === id));
+  const muda = !a.modelo || ['modelo', 'orcCasa', 'teto'].some(k => n[k] !== a[k]) || JSON.stringify(n.livre) !== JSON.stringify(a.livre);
+  sp.closed = congelaFechados(sp);
+  sp.rule = regraDoModelo(n.modelo); if (n.modelo === 'tudo') sp.centers = [];
+  if (muda) { n.desde = hoje; n.aceito = {}; n.rendas = Object.fromEntries(sp.people.map(p => [p.id, p.income || 0])); }
+  const v = { desde: hoje.slice(0, 7), ...fotoRegra(sp) };
+  n.versoes = [...n.versoes.filter(x => x.desde !== v.desde), v].sort((x, y) => x.desde.localeCompare(y.desde)).slice(-60);
+  sp.acordo = n; return n;
+}
+export const concordar = (sp, id, hoje) => { if (sp.people.some(p => p.id === id)) sp.acordo.aceito[id] = hoje; return sp.acordo; };
+/** Todos tocaram "Concordo" depois da última mudança. */
+export const todosConcordam = sp => !!sp.acordo?.modelo && sp.people.length > 0 && sp.people.every(p => sp.acordo.aceito[p.id] && sp.acordo.aceito[p.id] >= sp.acordo.desde);
+/** Despesas do grupo no mês com valor igual ou acima do teto e ainda sem "combinado". Teto 0 = desligado. Nunca bloqueia nada. */
+export function acimaDoTeto(state, ym) {
+  const sp = state.split, a = sp.acordo; if (!a?.teto) return [];
+  const ok = new Set(a.combinadas);
+  return gastosDoMes(state, ym).filter(i => !i.fora && i.amount >= a.teto && !(i.origem === 'avulsa' ? i.combinado : ok.has(i.id)));
+}
+/** Marca uma despesa acima do teto como já combinada entre vocês. */
+export function marcaCombinado(sp, item) {
+  if (item.origem === 'avulsa') { const e = sp.extras.find(x => x.id === item.id); if (e) e.combinado = true; }
+  else sp.acordo.combinadas = [...new Set([...sp.acordo.combinadas, item.id])].slice(-300);
+}
+/** "Quer revisar a divisão?": uma renda mudou mais de 10% desde o acordo, ou o acordo fez 6 meses. Devolve a lista de motivos. */
+export function revisao(sp, hoje) {
+  const a = sp.acordo, out = []; if (!a?.modelo || !a.desde) return out;
+  for (const p of sp.people) { const antes = a.rendas[p.id]; if (antes == null) continue; const d = Math.abs((p.income || 0) - antes); if (d > 0 && (!antes || d * 10 > antes)) out.push(`A renda de ${p.name} mudou mais de 10% desde o acordo.`); }
+  const meses = (+hoje.slice(0, 4) - +a.desde.slice(0, 4)) * 12 + (+hoje.slice(5, 7) - +a.desde.slice(5, 7)) - (hoje.slice(8) < a.desde.slice(8) ? 1 : 0);
+  if (meses >= 6) out.push('O acordo já fez 6 meses.');
+  return out;
+}
+/** Grava a conversa do mês (uma por mês; as últimas 24 ficam). */
+export function salvaConversa(sp, c) {
+  const n = conversa(c, id => sp.people.some(p => p.id === id)); if (!n.ym) throw new Error('Mês inválido.');
+  sp.acordo.conversas = [...sp.acordo.conversas.filter(x => x.ym !== n.ym), n].sort((a, b) => a.ym.localeCompare(b.ym)).slice(-MAX_CONVERSAS); return n;
+}
+/** Combinados da última conversa antes do mês (para lembrar na próxima). */
+export const combinadosAnteriores = (sp, ym) => (sp.acordo?.conversas || []).filter(c => c.ym < ym).at(-1) || null;
+/**
+ * Junta dois acordos (o deste aparelho e o que veio de outro): nenhuma conversa nem combinado se perde.
+ * Conversas do mesmo mês juntam os combinados (feito em qualquer um vale), e o texto fica o da conversa gravada por último.
+ */
+export function mesclaAcordo(local, remoto) {
+  const a = normalizaAcordo(local), b = normalizaAcordo(remoto), base = (b.desde || '') >= (a.desde || '') ? b : a, out = { ...base };
+  out.aceito = { ...a.aceito }; for (const [k, d] of Object.entries(b.aceito)) if (!out.aceito[k] || d > out.aceito[k]) out.aceito[k] = d;
+  const porMes = new Map(); for (const c of [...a.conversas, ...b.conversas]) {
+    const x = porMes.get(c.ym); if (!x) { porMes.set(c.ym, { ...c, combinados: c.combinados.map(k => ({ ...k })) }); continue; }
+    const novo = c.at > x.at ? { ...x, ...c, combinados: x.combinados } : x;
+    for (const k of c.combinados) { const y = novo.combinados.find(z => z.id === k.id); if (y) y.feito = y.feito || k.feito; else novo.combinados.push({ ...k }); }
+    novo.combinados = novo.combinados.slice(0, MAX_COMBINADOS); porMes.set(c.ym, novo);
+  }
+  out.conversas = [...porMes.values()].sort((x, y) => x.ym.localeCompare(y.ym)).slice(-MAX_CONVERSAS);
+  out.combinadas = [...new Set([...a.combinadas, ...b.combinadas])].slice(-300); out.pauta = [...new Set([...a.pauta, ...b.pauta])].slice(-300);
+  return normalizaAcordo(out);
+}
+/** Lembrete do aparelho (tipo 'casal'): no dia da conversa de cada mês. Respeita o modo discreto. */
+export function lembretes(state, de, ate, { discreto = false } = {}) {
+  const a = state?.split?.acordo, out = []; if (!a?.modelo || !a.diaConversa || !D(de) || !D(ate)) return out;
+  for (let m = de.slice(0, 7); m <= ate.slice(0, 7); m = mesSeguinte(m)) {
+    const d = `${m}-${String(Math.min(a.diaConversa, diasNoMes(m))).padStart(2, '0')}`;
+    if (d >= de && d <= ate) out.push({ tipo: 'casal', data: d, titulo: discreto ? 'Gaveta' : 'Conversa do mês', texto: discreto ? 'Hoje tem um combinado marcado na Gaveta.' : 'Hoje é dia da conversa do mês sobre o dinheiro da casa.', tela: 'dividir', tag: 'conversa-' + m });
+  }
+  return out;
 }
 
 /* ---------- Divisão ---------- */

@@ -25,6 +25,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   await p.screenshot({ path: path.join(shots, `1-vazio${cel}.png`), fullPage: true });
   const pessoa = async (bt, nome, renda, pix) => { await p.getByRole('button', { name: bt }).click(); const d = p.locator('dialog[open]'); await d.getByLabel('Nome ou apelido').fill(nome); await d.getByLabel('Renda mensal (opcional)').fill(renda); await d.getByLabel('Chave Pix (opcional)').fill(pix); await d.getByRole('button', { name: 'Incluir' }).click(); await p.waitForTimeout(300); };
   await pessoa('Incluir a primeira pessoa', 'Ana Conceição', '2.000,00', 'ana@exemplo.com');
+  ok(await p.locator('main').getByText('Acordo de vocês').count() === 0, 'com uma pessoa só, o acordo não aparece');
   // Chave inválida mostra erro na janela.
   await p.getByRole('button', { name: 'Incluir pessoa' }).click(); { const d = p.locator('dialog[open]'); await d.getByLabel('Nome ou apelido').fill('Bruno'); await d.getByLabel('Chave Pix (opcional)').fill('abc'); await d.getByRole('button', { name: 'Incluir' }).click(); ok(await d.getByText('Não reconheci a chave').isVisible(), 'chave inválida avisa'); await d.getByLabel('Renda mensal (opcional)').fill('6.000,00'); await d.getByLabel('Chave Pix (opcional)').fill('(11) 98765-4321'); await d.getByRole('button', { name: 'Incluir' }).click(); await p.waitForTimeout(300); }
   ok(await p.locator('main').getByText('+5511987654321').isVisible(), 'celular vira +55');
@@ -63,6 +64,32 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   const fechar = p.getByRole('button', { name: /e começar novo período/ }); await fechar.click(); await p.locator('dialog[open]').getByRole('button', { name: 'Fechar e começar novo período' }).click(); await p.waitForTimeout(400);
   ok(await p.locator('main').getByText(/saldo anterior/).first().isVisible(), 'mês seguinte mostra saldo anterior');
   await p.screenshot({ path: path.join(shots, `4-novo-periodo${cel}.png`), fullPage: true });
+  // Acordo de vocês (em 360 px no celular): montar, conferir o exemplo, Concordo grava a data e a conversa do mês guarda o combinado.
+  if (cel) await p.setViewportSize({ width: 360, height: 780 });
+  const st = () => p.evaluate(() => import('./js/app.js').then(m => JSON.parse(JSON.stringify(m.app.state.split.acordo))));
+  const largura = async m => ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sem rolagem para o lado: ' + m);
+  ok(await p.locator('main').getByText('Acordo de vocês').isVisible(), 'com duas pessoas, o cartão do acordo aparece');
+  await p.locator('#dv-ac-montar').click(); { const d = p.locator('dialog[open]');
+    await d.locator('label', { hasText: 'Conta da casa + dinheiro livre' }).click(); await d.locator('#dv-ac-casa').fill('3.000,00');
+    ok(await d.getByText(/põe R\$\s?750,00/).isVisible() && await d.getByText(/fica livre R\$\s?1\.250,00/).isVisible(), 'exemplo do modelo: R$ 750 de R$ 2.000 e o livre');
+    await d.locator('#dv-ac-casa').fill('9.000,00'); ok(await d.getByText(/passa da renda/).first().isVisible(), 'aporte maior que a renda explica o erro');
+    await d.getByRole('button', { name: 'Salvar o acordo' }).click(); ok(await d.getByText(/passa da renda/).first().isVisible(), 'não salva com erro');
+    await d.locator('label', { hasText: 'Proporcional à renda' }).first().click(); await d.locator('#dv-ac-casa').fill('3.000,00'); await d.locator('#dv-ac-teto').fill('500,00'); await d.locator('#dv-ac-dia').selectOption('5');
+    await largura('janela do acordo'); await p.screenshot({ path: path.join(shots, `5-acordo-janela${cel}.png`) });
+    await d.getByRole('button', { name: 'Salvar o acordo' }).click(); await p.waitForTimeout(400); }
+  let a = await st(); ok(a.modelo === 'renda' && a.orcCasa === 300000 && a.teto === 50000 && a.diaConversa === 5 && /^\d{4}-\d{2}-\d{2}$/.test(a.desde), 'acordo gravado: ' + JSON.stringify({ m: a.modelo, c: a.orcCasa, t: a.teto, d: a.diaConversa }));
+  ok(await p.locator('main').getByText('O que é seu fica no seu cofre. Ninguém do grupo vê.').isVisible(), 'texto fixo do meu, seu e nosso');
+  await p.locator('#dv-concordo-0').click(); await p.waitForTimeout(300);
+  a = await st(); ok(Object.values(a.aceito).length === 1 && /^\d{4}-\d{2}-\d{2}$/.test(Object.values(a.aceito)[0]), 'Concordo grava a data');
+  ok(await p.locator('#dv-concordou-0').isVisible() && await p.locator('#dv-concordo-1').isVisible(), 'cada pessoa concorda no próprio aparelho');
+  await p.locator('.dv-conversa summary').click(); await p.locator('#dv-cv-vitoria').fill('Pagamos tudo em dia'); await p.locator('#dv-cv-novo').fill('Pesquisar outro plano de celular');
+  await p.locator('#dv-cv-incluir').click(); await p.waitForTimeout(300);
+  ok(await p.locator('main').getByText(/Pesquisar outro plano de celular · todos/).isVisible(), 'combinado aparece na conversa');
+  await p.locator('#dv-cv-notas').fill('Conversa boa.'); await p.locator('#dv-cv-guardar').click(); await p.waitForTimeout(300);
+  a = await st(); ok(a.conversas.length === 1 && a.conversas[0].vitoria === 'Pagamos tudo em dia' && a.conversas[0].notas === 'Conversa boa.' && a.conversas[0].combinados.length === 1, 'conversa do mês guardada');
+  ok(await p.locator('main').getByText('O grupo todo lê estas notas.', { exact: false }).isVisible(), 'aviso de que o grupo lê as notas');
+  const txt = await p.locator('main').innerText(); ok(!/undefined|NaN|\[object/.test(txt), 'sem lixo na tela');
+  await largura('cartão do acordo'); await p.screenshot({ path: path.join(shots, `6-acordo${cel}.png`), fullPage: true });
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

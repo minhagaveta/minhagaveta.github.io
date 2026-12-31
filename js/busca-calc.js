@@ -10,7 +10,7 @@ export const SINONIMOS = {
   relatorio: 'pdf imprimir resumo relatorio',
   plano: 'orcamento kakebo 50 30 20 envelopes potes base zero metodo planejamento planejar caixinha',
   anuais: 'ipva iptu matricula seguro anuidade licenciamento ano anual',
-  metas: 'cofrinho caixinha reserva emergencia objetivo sonho guardar poupar juntar meta economizar',
+  metas: 'cofrinho caixinha bebe gravidez enxoval casar casamento festa morar junto morar sozinho mudanca reforma obra intercambio carro novo projeto de vida modelo reserva emergencia objetivo sonho guardar poupar juntar meta economizar',
   ferramentas: 'calculadora simulador ferramenta',
   lancamentos: 'extrato gasto despesa transacao movimentacao historico compra',
   contas: 'boleto vencimento vencer aluguel luz agua internet lembrete conta pagar',
@@ -22,9 +22,9 @@ export const SINONIMOS = {
   cotacoes: 'preco acao dolar euro bitcoin cripto bolsa ibovespa cotacao',
   proventos: 'dividendo jcp rendimento renda passiva',
   impostos: 'imposto ir darf leao irpf receita ganho capital acao venda',
-  rendafixa: 'cdb lci lca lcd lig cri cra debenture tesouro poupanca selic cdi juros taxa lei 15588 fgc',
+  rendafixa: 'cdb lci oferta ofertas comparar oferta ipca+ tesouro reserva lca lcd lig cri cra debenture tesouro poupanca selic cdi juros taxa lei 15588 fgc',
   perfil: 'suitability questionario risco investidor',
-  tutorial: 'ajuda tutorial duvida chat trilha pergunta aprender',
+  tutorial: 'ajuda tutorial duvida chat trilha pergunta pergunte aprender',
   glossario: 'dicionario significado palavra termo',
   conta: 'senha seguranca backup copia exportar dados excluir nuvem drive privacidade grupo compartilhar',
   ajuda: 'dica como usar instalar',
@@ -39,7 +39,9 @@ export const SINONIMOS = {
   emprestimos: 'emprestimo emprestei emprestar devolver deve devendo divida amigo cobrar quem',
   colar: 'sms notificacao comprovante pix copiar colar mensagem',
   boleto: 'boleto codigo barras pix qr code camera ler leitor',
-  dividir: 'dividir rachar casa republica casal acerto pix',
+  dividir: 'dividir rachar casa republica casal acerto pix acordo meu seu nosso conversa do mes teto combinado conta conjunta regime de bens',
+  mesada: 'mesada semanada filhos filho filha crianca criancas cofrinho potes gastar guardar doar educacao financeira infantil juros dos pais meta da crianca',
+  contratos: 'aluguel reajuste igpm igp-m ipca ivar igp-di inquilino locador locacao multa caucao fiador garantia imobiliaria contrato plano de saude convenio ans teto reajuste anual retroativo faixa etaria idade reembolso mensalidade operadora',
   independencia: 'aposentar aposentadoria fire viver renda liberdade',
   imovel: 'casa apartamento financiamento',
   'imovel:sacprice': 'sac price financiamento amortizar amortizacao',
@@ -157,7 +159,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31'], ['mesada', '2026-12-31'], ['contratos', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

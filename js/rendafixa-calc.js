@@ -132,17 +132,118 @@ export function vencimentos(assets, hoje, meses = 24) {
   return (assets || []).filter(x => x.maturity && x.maturity >= hoje && x.maturity <= fim).map(x => ({ ...x, dias: diasEntre(hoje, x.maturity) })).sort((x, y) => x.maturity.localeCompare(y.maturity) || y.value - x.value);
 }
 
+
+/* ---------- Comparador de ofertas (r14): 2 a 4 ofertas levadas até o vencimento ---------- */
+/** FGC: até R$ 250 mil por CPF por conglomerado (principal + juros), teto de R$ 1 milhão a cada 4 anos. Igual a profile.FGC_LIMIT. */
+export const FGC_LIMITE = 25000000;
+export const MIN_OFERTAS = 2, MAX_OFERTAS = 4;
+/** Carência da LCI e da LCA sem correção por índice de preços: 6 meses (Voto CMN 22/2025). */
+export const CARENCIA_LCI_LCA = 180;
+/** Ajuste da Selic efetiva sobre a meta, usado no Tesouro Selic (Selic over fica cerca de 0,10 ponto abaixo da meta). */
+export const SELIC_OVER = 0.1;
+const LIQ = {
+  banco: 'Depende do título: alguns resgatam no mesmo dia, outros só no vencimento. Veja na oferta.',
+  carencia: 'Só depois da carência (prazo mínimo de 6 meses para LCI e LCA sem correção pela inflação). Veja na oferta.',
+  credito: 'Em geral só no vencimento. Vender antes depende de achar comprador e pode dar perda.',
+  selic: 'Resgate em qualquer dia útil, com pouca oscilação de preço.',
+  mercado: 'Pode vender em qualquer dia útil, mas pelo preço do dia, que pode estar abaixo do que você pagou.',
+};
+/**
+ * Tipos de oferta. idx: indexador ('cdi' % do CDI, 'pre' % ao ano, 'ipca' IPCA + % ao ano, 'selic' Selic + % ao ano). titulo: chave de TIPOS (IR e FGC).
+ * custodia: centavos isentos da taxa de custódia da B3 (só Tesouro). padrao: taxa inicial em centésimos de ponto.
+ */
+export const OFERTAS = {
+  cdb: { nome: 'CDB', idx: 'cdi', titulo: 'cdb', padrao: 10000, liq: 'banco' },
+  cdbpre: { nome: 'CDB prefixado', idx: 'pre', titulo: 'cdb', padrao: 1350, liq: 'banco' },
+  cdbipca: { nome: 'CDB IPCA+', idx: 'ipca', titulo: 'cdb', padrao: 700, liq: 'banco' },
+  lci: { nome: 'LCI', idx: 'cdi', titulo: 'lci', padrao: 9000, liq: 'carencia', carencia: CARENCIA_LCI_LCA },
+  lca: { nome: 'LCA', idx: 'cdi', titulo: 'lca', padrao: 9000, liq: 'carencia', carencia: CARENCIA_LCI_LCA },
+  lcd: { nome: 'LCD', idx: 'cdi', titulo: 'lcd', padrao: 9000, liq: 'banco' },
+  cri: { nome: 'CRI', idx: 'ipca', titulo: 'cri', padrao: 700, liq: 'credito' },
+  cra: { nome: 'CRA', idx: 'ipca', titulo: 'cra', padrao: 700, liq: 'credito' },
+  debinc: { nome: 'Debênture incentivada', idx: 'ipca', titulo: 'debentureIncentivada', padrao: 700, liq: 'credito' },
+  selic: { nome: 'Tesouro Selic', idx: 'selic', titulo: 'tesouro', padrao: 0, custodia: ISENCAO_SELIC, liq: 'selic' },
+  reserva: { nome: 'Tesouro Reserva', idx: 'selic', titulo: 'tesouro', padrao: 0, custodia: ISENCAO_SELIC, liq: 'selic' },
+  ipca: { nome: 'Tesouro IPCA+', idx: 'ipca', titulo: 'tesouro', padrao: 700, custodia: 0, liq: 'mercado' },
+  pre: { nome: 'Tesouro Prefixado', idx: 'pre', titulo: 'tesouro', padrao: 1300, custodia: 0, liq: 'mercado' },
+};
+export const ROTULO_TAXA = { cdi: '% do CDI', pre: '% ao ano', ipca: 'IPCA + % ao ano', selic: 'Selic + % ao ano' };
+/** Teto da taxa em centésimos: 300% do CDI ou 100% ao ano. */
+export const tetoTaxa = tipo => OFERTAS[tipo]?.idx === 'cdi' ? 30000 : 10000;
+/** Fator do IPCA+: ((1 + IPCA) × (1 + taxa)) elevado a du/252. Ambos em % ao ano. O IPCA futuro é uma hipótese. */
+export const fatorIPCA = (ipca, taxa, du) => ((1 + ipca / 100) * (1 + taxa / 100)) ** (du / 252);
+/** Chave de comparação do nome do emissor (sem acento, minúsculas, espaços simples). */
+export const chaveEmissor = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+/** Nome da oferta com a taxa: "CDB de 110% do CDI", "Tesouro IPCA+ 7%", "Tesouro Selic". taxa em % (não centésimos). */
+export function nomeOferta(tipo, taxa) {
+  const o = OFERTAS[tipo]; if (!o) return 'Oferta';
+  return o.idx === 'cdi' ? `${o.nome} de ${fmt(taxa)}% do CDI` : o.idx === 'pre' ? `${o.nome} a ${fmt(taxa)}% ao ano` : o.idx === 'ipca' ? (tipo === 'cdbipca' || tipo === 'ipca' ? `${o.nome} ${fmt(taxa)}%` : `${o.nome} IPCA + ${fmt(taxa)}%`) : taxa > 0 ? `${o.nome} + ${fmt(taxa)}%` : o.nome;
+}
+/** Erros de entrada do comparador. e: { valor, dias, ofertas: [{ tipo, taxa (centésimos) }] }. Lista vazia = tudo certo. */
+export function validaOfertas(e) {
+  const err = [], ofs = Array.isArray(e?.ofertas) ? e.ofertas : [];
+  if (!(Number.isSafeInteger(e?.valor) && e.valor > 0)) err.push('Informe o valor aplicado.');
+  if (!(Number.isInteger(e?.dias) && e.dias >= 1 && e.dias <= 36500)) err.push('Informe o prazo, de 1 a 36.500 dias.');
+  if (ofs.length < MIN_OFERTAS) err.push('Coloque pelo menos 2 ofertas para comparar.');
+  if (ofs.length > MAX_OFERTAS) err.push(`O comparador aceita até ${MAX_OFERTAS} ofertas.`);
+  ofs.forEach((o, i) => { if (!OFERTAS[o?.tipo]) err.push(`Escolha o tipo da oferta ${i + 1}.`); else if (!(typeof o.taxa === 'number' && Number.isFinite(o.taxa) && o.taxa >= 0 && o.taxa <= tetoTaxa(o.tipo))) err.push(`Confira a taxa da oferta ${i + 1}.`); });
+  return err;
+}
+/**
+ * Compara de 2 a 4 ofertas pelo valor líquido no vencimento. Taxas das ofertas em centésimos de ponto (11000 = 110%).
+ * e: { valor (centavos), dias, ofertas: [{ id, tipo, taxa, emissor, emitida }], aplicacao: 'AAAA-MM-DD' (hoje), carteira: { [chaveEmissor]: centavos já cobertos pelo FGC } }.
+ * t: { cdi, selic, ipca } em % ao ano. Devolve { itens (do maior para o menor líquido; empate mantém a ordem), empate, poupanca (referência), avisos }.
+ * Não escolhe nenhuma: só ordena pelo líquido estimado (CVM: sem recomendação).
+ */
+export function compararOfertas(e, t) {
+  const du = diasUteis(e.dias), base = { valor: e.valor, dias: e.dias }, cart = e.carteira || {}, avisos = new Set();
+  const itens = (e.ofertas || []).filter(o => OFERTAS[o.tipo]).slice(0, MAX_OFERTAS).map((o, n) => {
+    const O = OFERTAS[o.tipo], T = TIPOS[O.titulo], taxa = o.taxa / 100, emitida = dataOk(o.emitida) ? o.emitida : '';
+    const fator = O.idx === 'cdi' ? fatorCDI(taxa, t.cdi, du) : O.idx === 'pre' ? fatorPre(taxa, du) : O.idx === 'ipca' ? fatorIPCA(t.ipca, taxa, du) : fatorPre(Math.max(0, t.selic - SELIC_OVER + taxa), du);
+    const imposto = impostoDoTitulo(O.titulo, emitida, e.aplicacao);
+    const r = liquido({ ...base, fator, imposto, custodia: O.custodia == null ? null : { taxa: CUSTODIA, isento: O.custodia } });
+    const emissor = String(o.emissor || '').trim().slice(0, 60), ja = emissor ? cart[chaveEmissor(emissor)] || 0 : 0, alerta = [];
+    if (T.fgc && ja + e.valor > FGC_LIMITE) alerta.push(ja > 0 ? `Somando o que você já tem em ${emissor}, passa de R$ 250 mil. O que passar fica sem FGC.` : 'O valor passa de R$ 250 mil. O que passar fica sem FGC.');
+    if (!T.fgc && O.titulo !== 'tesouro') alerta.push('Sem FGC: se a empresa não pagar, você pode perder dinheiro.');
+    if (O.carencia && e.dias < O.carencia) alerta.push('LCI e LCA têm carência: não dá para resgatar antes de 6 meses.');
+    if (O.idx === 'pre' || O.idx === 'ipca') avisos.add('mercado');
+    if (O.idx === 'ipca') avisos.add('ipca');
+    return { id: o.id || `o${n + 1}`, ordem: n, tipo: o.tipo, nome: nomeOferta(o.tipo, taxa), emissor, taxa, emitida, ...r, imposto, textoIR: textoIR(O.titulo, emitida, e.aplicacao),
+      fgc: T.fgc, garantia: O.titulo === 'tesouro' ? 'Garantido pelo Tesouro Nacional (governo federal), não pelo FGC.' : T.fgc ? 'Coberto pelo FGC até R$ 250 mil por instituição.' : 'Sem FGC.',
+      liquidez: LIQ[O.liq], alerta, equivCDB: equivalenteCDB(r.rendLiq, e.valor, e.dias, t.cdi) };
+  });
+  itens.sort((a, b) => b.liquido - a.liquido || a.ordem - b.ordem);
+  if (e.dias < 30) avisos.add('iof');
+  const poup = liquido({ ...base, fator: (1 + poupancaMensal(t.selic) / 100) ** mesesPoupanca(e.dias), imposto: 'isento', iof: false });
+  return { itens, empate: itens.length > 1 && itens[0].liquido === itens[1].liquido, empatados: itens.filter(i => i.liquido === itens[0]?.liquido).length,
+    poupanca: { id: 'poup', nome: 'Poupança', ...poup, mensal: poupancaMensal(t.selic), equivCDB: equivalenteCDB(poup.rendLiq, e.valor, e.dias, t.cdi), fgc: true }, avisos: [...avisos] };
+}
+
 /* ---------- Estado: últimas entradas das calculadoras ---------- */
-// emitida: data de emissão da LCI/LCA ('AAAA-MM-DD') ou '' (usa a data da aplicação, hoje). Taxas em centésimos de ponto (11000 = 110,00%), valores em centavos, anos em centésimos.
-export const RF_PADRAO = { valor: 1000000, dias: 365, cdb: 10000, lci: 9000, emitida: '', pre: 1300, cdbPre: 1350, face: 100000, taxa: 1300, anos: 500, delta: 100, aplicado: 0, data: '', atual: 0 };
+// ofertas: [{ id, tipo, taxa (centésimos de ponto: 11000 = 110,00%), emissor (até 60), emitida ('AAAA-MM-DD' ou '') }], de 0 a 4. ipcaHip: IPCA suposto (centésimos) ou null (usar o de hoje).
+export const OFERTAS_PADRAO = [{ id: 'cdb', tipo: 'cdb', taxa: 10000, emissor: '', emitida: '' }, { id: 'lci', tipo: 'lci', taxa: 9000, emissor: '', emitida: '' }, { id: 'selic', tipo: 'selic', taxa: 0, emissor: '', emitida: '' }];
+export const RF_PADRAO = { valor: 1000000, dias: 365, ofertas: OFERTAS_PADRAO, ipcaHip: null, face: 100000, taxa: 1300, anos: 500, delta: 100, aplicado: 0, data: '', atual: 0 };
 const ISO = /^(19|20)\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 /** Data de emissão guardada; o campo antigo `emissao` ('ate2026' | '2027') vira uma data equivalente. */
 const emitidaDe = r => ISO.test(r.emitida) ? r.emitida : r.emissao === 'ate2026' ? '2026-12-31' : r.emissao === '2027' ? LEI_15588.desde : '';
 const faixa = (v, min, max, pad) => Number.isSafeInteger(v) && v >= min && v <= max ? v : pad;
+const S60 = v => typeof v === 'string' ? v.trim().slice(0, 60) : '';
+/** Uma oferta guardada; null se o tipo não existe. */
+const oferta = (o, n) => { if (!o || typeof o !== 'object' || !OFERTAS[o.tipo]) return null; const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : `o${n + 1}`;
+  return { id, tipo: o.tipo, taxa: faixa(o.taxa, 0, tetoTaxa(o.tipo), OFERTAS[o.tipo].padrao), emissor: S60(o.emissor), emitida: ISO.test(o.emitida) ? o.emitida : '' }; };
+/** Formato antigo (cdb, lci, emitida, pre, cdbPre): vira CDB, LCI, Tesouro Selic e, se havia, Tesouro Prefixado. O CDB prefixado sai (limite de 4). */
+function migra(r) {
+  const out = [{ id: 'cdb', tipo: 'cdb', taxa: faixa(r.cdb, 0, 30000, 10000), emissor: '', emitida: '' }, { id: 'lci', tipo: 'lci', taxa: faixa(r.lci, 0, 30000, 9000), emissor: '', emitida: emitidaDe(r) }, { id: 'selic', tipo: 'selic', taxa: 0, emissor: '', emitida: '' }];
+  if (Number.isSafeInteger(r.pre)) out.push({ id: 'pre', tipo: 'pre', taxa: faixa(r.pre, 0, 10000, 1300), emissor: '', emitida: '' });
+  return out;
+}
 /** Valida as chaves deste módulo no estado. Recebe o objeto bruto e devolve só as chaves dele. */
 export function normaliza(o) {
-  const r = o?.rf && typeof o.rf === 'object' && !Array.isArray(o.rf) ? o.rf : {}, P = RF_PADRAO;
-  return { rf: { valor: faixa(r.valor, 100, 1e12, P.valor), dias: faixa(r.dias, 1, 36500, P.dias), cdb: faixa(r.cdb, 0, 30000, P.cdb), lci: faixa(r.lci, 0, 30000, P.lci), emitida: emitidaDe(r),
-    pre: faixa(r.pre, 0, 10000, P.pre), cdbPre: faixa(r.cdbPre, 0, 10000, P.cdbPre), face: faixa(r.face, 100, 1e12, P.face), taxa: faixa(r.taxa, 0, 10000, P.taxa), anos: faixa(r.anos, 1, 5000, P.anos), delta: faixa(r.delta, 0, 2000, P.delta),
+  const r = o?.rf && typeof o.rf === 'object' && !Array.isArray(o.rf) ? o.rf : {}, P = RF_PADRAO, antigo = ['cdb', 'lci', 'pre', 'cdbPre', 'emitida', 'emissao'].some(k => k in r);
+  let ofertas = Array.isArray(r.ofertas) ? r.ofertas.map(oferta).filter(Boolean) : antigo ? migra(r) : OFERTAS_PADRAO.map(x => ({ ...x }));
+  const vistos = new Set(); ofertas = ofertas.map((x, n) => vistos.has(x.id) ? { ...x, id: `o${n + 1}x` } : (vistos.add(x.id), x)).slice(0, MAX_OFERTAS);
+  if (Array.isArray(r.ofertas) && !ofertas.length) ofertas = OFERTAS_PADRAO.map(x => ({ ...x }));
+  return { rf: { valor: faixa(r.valor, 100, 1e12, P.valor), dias: faixa(r.dias, 1, 36500, P.dias), ofertas, ipcaHip: faixa(r.ipcaHip, 0, 10000, null),
+    face: faixa(r.face, 100, 1e12, P.face), taxa: faixa(r.taxa, 0, 10000, P.taxa), anos: faixa(r.anos, 1, 5000, P.anos), delta: faixa(r.delta, 0, 2000, P.delta),
     aplicado: faixa(r.aplicado, 0, 1e12, 0), data: /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : '', atual: faixa(r.atual, 0, 1e12, 0) } };
 }

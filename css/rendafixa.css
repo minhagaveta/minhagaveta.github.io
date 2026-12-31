@@ -12,3 +12,19 @@
 .rf-perto strong{color:var(--tinta)}.rf-perto{border-left:3px solid var(--latao);padding-left:10px}
 .rf-rodape{border-top:1px solid var(--linha);padding-top:12px}.rf-rodape p{margin:0}
 @media (max-width:640px){.rf-taxas{gap:12px 22px}.rf-taxas>div{min-width:40%}.rf-abas{flex-wrap:wrap;overflow:visible}.rf-abas button{padding:8px 10px}}
+/* Comparador de ofertas (2 a 4) */
+.rf-ofertas{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.rf-oferta{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--linha);border-radius:8px;background:var(--folha)}
+.rf-oferta>.linha strong{font-size:15px}
+.rf-oferta .bt.txt{min-height:36px}
+.rf-mais>summary{list-style:none;display:inline-flex;cursor:pointer}.rf-mais>summary::-webkit-details-marker{display:none}
+.rf-mais[open]>summary{margin-bottom:8px}
+.rf-tipos{flex-wrap:wrap;gap:8px}
+.rf-item.rf-ref{background:var(--folha2);border:1px dashed var(--linha);border-radius:8px;padding:10px 12px;color:var(--tinta2)}
+.rf-item.rf-ref h3{color:var(--tinta2)}
+.rf-conta{display:grid;gap:4px;margin:8px 0 0}
+.rf-conta div{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:10px;padding:3px 0;border-bottom:1px solid var(--linha)}
+.rf-conta div:last-child{border-bottom:0}
+.rf-conta dt{font-weight:600}.rf-conta dd{margin:0}
+.rf-cvm{font-size:13.5px}
+@media(max-width:600px){.rf-conta div{grid-template-columns:1fr;gap:0}}

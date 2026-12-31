@@ -175,3 +175,85 @@ test('QR: o leitor independente lê de volta o texto em todas as versões e más
   assert.equal(vistas.size, 15); assert.ok(C.qrcode(pix).versao <= 10, 'o maior Pix cabe na versão 10');
   assert.throws(() => C.qrcode('x'.repeat(500)), /grande/);
 });
+
+/* ---------- Acordo do casal ---------- */
+test('acordo: estado antigo ganha os padrões, normaliza é idempotente e limpa ids removidos', () => {
+  const v = C.normaliza({ split: { people: pessoas(0, 0) } }).split;
+  assert.deepEqual(v.acordo, C.acordoVazio());
+  const sujo = { modelo: 'renda', teto: 50000, diaConversa: 40, aceito: { p0: '2027-01-05', px: '2027-01-05', p1: 'ontem' }, livre: { p0: 100, px: 5 }, metas: ['a', 'b', 'c', 'd'],
+    conversas: Array.from({ length: 30 }, (_, i) => ({ ym: `20${25 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`, at: '2027-01-01', notas: 'x'.repeat(900), combinados: [{ id: 'k', txt: 'y'.repeat(300), quem: 'px' }, { id: 'k', txt: 'dup' }] })) };
+  const a = C.normaliza({ split: { people: pessoas(0, 0), acordo: sujo } }).split.acordo;
+  assert.equal(a.diaConversa, 0); assert.deepEqual(a.aceito, { p0: '2027-01-05' }); assert.deepEqual(a.livre, { p0: 100 }); assert.deepEqual(a.metas, ['b', 'c', 'd']);
+  assert.equal(a.conversas.length, C.MAX_CONVERSAS); assert.equal(a.conversas.at(-1).ym, '2027-06'); assert.equal(a.conversas[0].notas.length, 500);
+  assert.equal(a.conversas[0].combinados.length, 1); assert.equal(a.conversas[0].combinados[0].txt.length, 120); assert.equal(a.conversas[0].combinados[0].quem, '');
+  const sp = C.normaliza({ split: { people: pessoas(0, 0), acordo: sujo } }).split;
+  assert.deepEqual(C.normaliza({ split: sp }).split, sp);
+  // Avulsa combinada continua combinada; as outras ficam sem a marca.
+  const e = C.normaliza({ split: { people: pessoas(0, 0), extras: [{ date: '2027-01-02', desc: 'Sofá', amount: 300000, combinado: true }, { date: '2027-01-02', desc: 'Mesa', amount: 1000, combinado: 'sim' }] } }).split.extras;
+  assert.equal(e[0].combinado, true); assert.ok(!('combinado' in e[1]));
+});
+
+test('acordo: quanto cada um põe pelos modelos (Gottman 40/60 e partes de 1/3)', () => {
+  const sp = C.normaliza({ split: { people: pessoas(400000, 600000), acordo: { orcCasa: 300000 } } }).split;
+  assert.deepEqual(C.aportes(sp, 'renda').linhas.map(l => l.aporte), [120000, 180000]);
+  assert.deepEqual(C.aportes(sp, 'igual').linhas.map(l => l.aporte), [150000, 150000]);
+  const cj = C.aportes(sp, 'conjunta'); assert.deepEqual(cj.linhas.map(l => [l.aporte, l.livre]), [[120000, 280000], [180000, 420000]]); assert.deepEqual(cj.erros, []);
+  // Exemplo da ficha: R$ 2.000 e R$ 6.000 numa casa de R$ 3.000 = R$ 750 e R$ 2.250, 37,5% de cada renda.
+  const r = C.aportes(C.normaliza({ split: { people: pessoas(200000, 600000), acordo: { orcCasa: 300000 } } }).split, 'renda');
+  assert.deepEqual(r.linhas.map(l => [l.aporte, l.pct]), [[75000, 37.5], [225000, 37.5]]);
+  const tres = C.normaliza({ split: { people: pessoas(100000, 100000, 100000), acordo: { orcCasa: 100 } } }).split;
+  assert.equal(C.aportes(tres, 'igual').linhas.reduce((a, l) => a + l.aporte, 0), 100);
+  // Tudo junto: aporte = renda − dinheiro pessoal; a casa é a soma.
+  const tj = C.aportes(C.normaliza({ split: { people: pessoas(400000, 600000), acordo: { livre: { p0: 50000, p1: 80000 } } } }).split, 'tudo');
+  assert.deepEqual(tj.linhas.map(l => l.aporte), [350000, 520000]); assert.equal(tj.casa, 870000);
+  // Erros explicados: aporte > renda e dinheiro pessoal > renda.
+  assert.match(C.aportes(C.normaliza({ split: { people: pessoas(100000, 0), acordo: { orcCasa: 300000 } } }).split, 'conjunta').erros[0], /passa da renda/);
+  assert.match(C.aportes(C.normaliza({ split: { people: pessoas(100000, 600000), acordo: { livre: { p0: 200000 } } } }).split, 'tudo').erros[0], /dinheiro pessoal/);
+  // Renda zero: ninguém fica com parte negativa; sem renda nenhuma, partes iguais com aviso.
+  const z = C.aportes(C.normaliza({ split: { people: pessoas(500000, 0), acordo: { orcCasa: 200000 } } }).split, 'renda'); assert.deepEqual(z.linhas.map(l => l.aporte), [200000, 0]); assert.match(z.avisos[0], /renda zero/);
+  const nada = C.aportes(C.normaliza({ split: { people: pessoas(0, 0) } }).split, 'renda'); assert.ok(nada.exemplo); assert.deepEqual(nada.linhas.map(l => l.aporte), [150000, 150000]); assert.match(nada.avisos[0], /partes iguais/);
+});
+
+test('acordo: fechar janeiro e mudar a regra em fevereiro não muda o saldo de janeiro', () => {
+  const tx = [{ id: 'j1', date: '2027-01-10', desc: 'Aluguel', amount: -300000, cat: 'moradia', account: 'A' }, { id: 'f1', date: '2027-02-10', desc: 'Aluguel', amount: -300000, cat: 'moradia', account: 'A' }];
+  const s = estado({ people: pessoas(200000, 600000), rule: 'igual' }, tx), sp = s.split;
+  const antes = C.calcula(s, '2027-01').saldo;
+  sp.closed = [{ ym: '2027-01', at: '2027-02-01', ...C.fotoRegra(sp) }];
+  const n = C.aplicaAcordo(sp, { modelo: 'renda', orcCasa: 300000, diaConversa: 5 }, '2027-02-03');
+  assert.equal(sp.rule, 'renda'); assert.equal(n.desde, '2027-02-03'); assert.deepEqual(n.versoes.map(v => v.desde), ['2027-02']); assert.deepEqual(n.rendas, { p0: 200000, p1: 600000 });
+  assert.deepEqual(C.calcula(s, '2027-01').saldo, antes, 'janeiro fica com a regra de quando fechou');
+  assert.deepEqual(C.calcula(s, '2027-02').deve, [75000, 225000]);
+  // Mês fechado sem regra guardada (versão antiga) também fica congelado.
+  const s2 = estado({ people: pessoas(200000, 600000), rule: 'igual', closed: [{ ym: '2027-01', at: '2027-02-01' }] }, tx), a2 = C.calcula(s2, '2027-01').saldo;
+  C.aplicaAcordo(s2.split, { modelo: 'renda' }, '2027-02-03'); assert.deepEqual(C.calcula(s2, '2027-01').saldo, a2);
+  // Concordo de cada pessoa; mudar o modelo pede de novo.
+  C.concordar(sp, 'p0', '2027-02-03'); assert.equal(C.todosConcordam(sp), false); C.concordar(sp, 'p1', '2027-02-04'); assert.equal(C.todosConcordam(sp), true);
+  C.aplicaAcordo(sp, { diaConversa: 9 }, '2027-02-05'); assert.equal(C.todosConcordam(sp), true, 'trocar só o dia não pede novo aceite');
+  C.aplicaAcordo(sp, { modelo: 'tudo', livre: { p0: 50000 } }, '2027-03-01'); assert.equal(C.todosConcordam(sp), false); assert.deepEqual(sp.centers, []); assert.equal(sp.rule, 'renda');
+});
+
+test('acordo: teto, revisão, conversa, mescla entre aparelhos e lembrete', () => {
+  const tx = [{ id: 't1', date: '2027-01-03', desc: 'TV', amount: -50000, cat: 'lazer', account: 'A' }, { id: 't2', date: '2027-01-04', desc: 'Pão', amount: -1000, cat: 'alimentacao', account: 'A' }];
+  const s = estado({ people: pessoas(400000, 600000), extras: [{ id: 'e1', date: '2027-01-05', desc: 'Sofá', amount: 80000, payer: 'p0' }] }, tx), sp = s.split;
+  assert.deepEqual(C.acimaDoTeto(s, '2027-01'), [], 'teto 0 = desligado');
+  C.aplicaAcordo(sp, { modelo: 'renda', teto: 50000 }, '2027-01-02');
+  assert.deepEqual(C.acimaDoTeto(s, '2027-01').map(i => i.id), ['e1', 't1'], 'igual ao teto conta');
+  C.marcaCombinado(sp, C.acimaDoTeto(s, '2027-01').find(i => i.id === 't1')); C.marcaCombinado(sp, C.acimaDoTeto(s, '2027-01').find(i => i.id === 'e1'));
+  assert.deepEqual(C.acimaDoTeto(s, '2027-01'), []); assert.equal(sp.extras[0].combinado, true);
+  assert.deepEqual(C.revisao(sp, '2027-03-01'), []);
+  sp.people[0].income = 450000; assert.match(C.revisao(sp, '2027-03-01')[0], /mudou mais de 10%/);
+  sp.people[0].income = 430000; assert.deepEqual(C.revisao(sp, '2027-03-01'), []); assert.match(C.revisao(sp, '2027-07-02')[0], /6 meses/);
+  C.salvaConversa(sp, { ym: '2027-01', at: '2027-01-05', vitoria: 'Sem juros no cartão', notas: 'n'.repeat(600), combinados: [{ id: 'c1', txt: 'Trocar o plano de celular', quem: 'p1' }] });
+  assert.equal(sp.acordo.conversas[0].notas.length, 500); assert.equal(C.combinadosAnteriores(sp, '2027-02').combinados[0].txt, 'Trocar o plano de celular');
+  // Dois aparelhos gravaram a mesma conversa com combinados diferentes: nenhum se perde.
+  const outro = JSON.parse(JSON.stringify(sp.acordo)); outro.conversas[0].combinados = [{ id: 'c1', txt: 'Trocar o plano de celular', quem: 'p1', feito: true }, { id: 'c2', txt: 'Ver o IPVA', quem: '' }]; outro.conversas[0].at = '2027-01-06';
+  sp.acordo.conversas.push({ ym: '2027-02', at: '2027-02-05', vitoria: '', notas: '', ajuste: '', combinados: [{ id: 'c3', txt: 'Mercado no sábado', quem: '', feito: false }] });
+  const m = C.mesclaAcordo(sp.acordo, outro);
+  assert.deepEqual(m.conversas.map(c => c.ym), ['2027-01', '2027-02']); assert.deepEqual(m.conversas[0].combinados.map(k => [k.id, k.feito]), [['c1', true], ['c2', false]]);
+  assert.deepEqual(m.combinadas, ['t1']);
+  // Lembrete da conversa, no modo discreto sem detalhes.
+  sp.acordo.diaConversa = 28;
+  const l = C.lembretes(s, '2027-02-01', '2027-04-30'); assert.deepEqual(l.map(x => x.data), ['2027-02-28', '2027-03-28', '2027-04-28']); assert.ok(l.every(x => x.tipo === 'casal' && x.tela === 'dividir'));
+  assert.equal(C.lembretes(s, '2027-02-01', '2027-02-28', { discreto: true })[0].texto, 'Hoje tem um combinado marcado na Gaveta.');
+  assert.deepEqual(C.lembretes({ split: { acordo: {} } }, '2027-02-01', '2027-02-28'), []);
+});

@@ -1,0 +1,22 @@
+/* Aluguel e plano de saúde (leva 5) */
+.ct-abas{overflow-x:auto}.ct-abas button{white-space:nowrap}
+.ct-topo{align-items:center;gap:8px 10px;flex-wrap:wrap}.ct-topo h2{margin:0}
+.ct-mensal{font-weight:650;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ct-grande{font:500 clamp(19px,2.4vw,24px)/1.2 Fraunces,Georgia,serif;letter-spacing:-.01em;margin:0;color:var(--traco)}
+.ct-valor{margin:0;font-size:17px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.ct-valor .num{font-variant-numeric:tabular-nums}
+.ct-reaj{border-left:3px solid var(--ouro,var(--latao));padding:4px 0 4px 12px}
+.ct-reaj p{margin:0}
+.ct-liga{border-top:1px solid var(--linha);padding-top:10px}.ct-liga p{margin:0}.ct-liga svg{width:16px;height:16px;vertical-align:-3px}
+.ct-caixa{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.ct-caixa input{width:20px;height:20px;flex:none}
+.ct-explica summary,.ct-digitar summary{cursor:pointer;font-weight:550;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.ct-explica p{margin:0}
+.ct-digitar .linha{align-items:flex-end;flex-wrap:wrap}
+.ct-hist,.ct-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ct-hist li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;border-bottom:1px solid var(--linha);padding:4px 0}
+.ct-pessoa,.ct-reemb{border:1px solid var(--linha);border-radius:10px;padding:10px 14px}
+.ct-pessoa p,.ct-reemb p{margin:0}
+.ct-reemb[data-status=atrasado]{border-color:var(--errot)}
+.ct-reemb[data-status=recebido]{opacity:.8}
+.ct-rodape{border-top:1px solid var(--linha);padding-top:12px}.ct-rodape p{margin:0}
+.ct-avisar{border-top:1px solid var(--linha);padding-top:8px}
+@media (max-width:640px){.ct-mensal{font-size:16px}.ct-grande{font-size:19px}.ct-topo .empurra{margin-left:0;flex-basis:100%}}

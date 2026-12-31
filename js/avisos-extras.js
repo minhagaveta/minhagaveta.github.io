@@ -12,6 +12,10 @@ import { lembretes as pouso } from './pouso-calc.js';
 import { lembretes as autonomo } from './autonomo-calc.js';
 import { lembretes as inss } from './inss-calc.js';
 import { lembretes as irpf } from './irpf-calc.js';
+import { lembretes as contratos } from './contratos-calc.js';
+import { lembretes as mesada } from './mesada-calc.js';
+import { lembretes as casal } from './dividir-calc.js';
+import { lembretes as projetos } from './projetos-calc.js';
 
 const contaLigada = p => !!(p.conta && (p.conta.d0 || p.conta.d1 || p.conta.d3));
 const comTipo = (l, tipo) => ({ ...l, tipo: l.tipo || tipo, data: l.data || l.dia });
@@ -31,5 +35,9 @@ registraFonte((s, hoje, fim, p) => {
   junta(p.meta, () => autonomo(s, hoje, fim, o).filter(l => l.tipo === 'salario'), 'salario');
   junta(contaLigada(p), () => inss(s, hoje, fim, o), 'inss');
   junta(p.anual, () => irpf(s, hoje, fim, o), 'irpf');
+  junta(p.anual, () => contratos(s, hoje, fim, o), 'reajuste');
+  junta(p.meta, () => mesada(s, hoje, fim, o), 'mesada');
+  junta(p.meta, () => casal(s, hoje, fim, o), 'casal');
+  junta(p.meta, () => projetos(s, hoje, fim, o), 'projeto');
   return out;
 });

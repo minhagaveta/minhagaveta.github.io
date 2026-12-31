@@ -12,3 +12,13 @@
 .dv-qr{background:#fff;padding:6px;border-radius:8px;width:min(260px,100%);justify-self:center;border:1px solid var(--linha)}
 .dv-qr svg{display:block;width:100%;height:auto}
 .dv-codigo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;line-height:1.35}
+/* Acordo de vocês e conversa do mês */
+.dv-aportes li{flex-wrap:wrap}
+.dv-conversa,.dv-explica{border-top:1px solid var(--linha);padding-top:6px}
+.dv-conversa>summary,.dv-explica>summary{cursor:pointer;font-weight:600;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.dv-explica p{margin:4px 0 8px}
+.dv-roteiro{margin:0;padding-left:0;list-style:none}
+.dv-passo{border:1px solid var(--linha);border-radius:8px;padding:10px 12px}
+.dv-passo h4{margin:0;font-size:15px}
+.dv-passo p{margin:0}
+.dv-modelos .dv-regra{border:1px solid var(--linha);border-radius:8px;padding:8px 10px}

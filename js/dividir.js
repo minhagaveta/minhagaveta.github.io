@@ -3,6 +3,7 @@ import { h, svg, brl, pct, dia, mesNome, plural, toast, campo, janela, confirmar
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
 import { termo } from './glossario.js';
+import { statusMeta } from './metas-calc.js';
 import * as C from './dividir-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -218,13 +219,15 @@ function resultado(app, r) {
 }
 
 /* ---------- Histórico e períodos ---------- */
+async function fecharMes(app, ym) {
+  const sp = dados(app.state), prox = C.mesSeguinte(ym);
+  if (!await confirmar(`Fechar ${mesNome(ym).toLowerCase()}`, `O que ficou por acertar passa como saldo anterior para ${mesNome(prox).toLowerCase()}, e os gastos de lá começam do zero. Dá para reabrir depois.`, 'Fechar e começar novo período', false)) return;
+  sp.closed = [...C.congelaFechados(sp).filter(c => c.ym !== ym), { ym, at: hoje(), ...C.fotoRegra(sp) }].sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60); app.params.ym = prox; app.salvar(); toast(`Período novo: ${mesNome(prox)}.`);
+}
 function historico(app, r) {
   const sp = dados(app.state), nome = nomes(sp), ym = r.ym, fechado = sp.closed.find(c => c.ym === ym), prox = C.mesSeguinte(ym);
   const acertos = [...sp.settlements].sort((a, b) => b.date.localeCompare(a.date) || b.ym.localeCompare(a.ym)).slice(0, 40), memo = new Map();
-  const fechar = async () => {
-    if (!await confirmar(`Fechar ${mesNome(ym).toLowerCase()}`, `O que ficou por acertar passa como saldo anterior para ${mesNome(prox).toLowerCase()}, e os gastos de lá começam do zero. Dá para reabrir depois.`, 'Fechar e começar novo período', false)) return;
-    sp.closed = [...C.congelaFechados(sp).filter(c => c.ym !== ym), { ym, at: hoje(), ...C.fotoRegra(sp) }].sort((a, b) => a.ym.localeCompare(b.ym)).slice(-60); app.params.ym = prox; app.salvar(); toast(`Período novo: ${mesNome(prox)}.`);
-  };
+  const fechar = () => fecharMes(app, ym);
   const reabrir = c => { sp.closed = sp.closed.filter(x => x !== c); app.salvar(); toast(`${mesNome(c.ym)} foi reaberto. O saldo dele não passa mais para o mês seguinte.`); };
   return folha('Acertos e períodos',
     fechado ? h('div', { class: 'nota linha' }, h('span', { style: { flex: '1 1 240px' } }, `${mesNome(ym)} foi fechado em ${dia(fechado.at)}. O que ficou por acertar passou para ${mesNome(prox).toLowerCase()}.`), h('button', { class: 'bt', onclick: () => reabrir(fechado) }, 'Reabrir'))
@@ -236,6 +239,120 @@ function historico(app, r) {
     sp.closed.length > 0 && h('details', null, h('summary', null, `Períodos fechados (${sp.closed.length})`), h('ul', { class: 'pilha j' }, [...sp.closed].reverse().map(c => { const x = C.calcula(app.state, c.ym, memo), fica = x.saldo.filter(v => v > 0).reduce((a, b) => a + b, 0);
       return h('li', { class: 'linha item-lista' }, h('div', { style: { flex: '1 1 200px' } }, h('strong', null, mesNome(c.ym)), h('p', { class: 'mudo peq' }, `Gastos divididos ${brl(x.total)} · ${fica ? `ficou ${brl(fica)} por acertar` : 'tudo acertado'} · fechado em ${dia(c.at)}`)),
         h('button', { class: 'bt txt', onclick: () => { app.params.ym = c.ym; app.tela(); scrollTo(0, 0); } }, 'Ver'), h('button', { class: 'bt txt', onclick: () => reabrir(c) }, 'Reabrir')); }))));
+}
+
+/* ---------- Acordo de vocês (casal ou casa) ---------- */
+const MODELO = {
+  renda: ['Proporcional à renda', 'Cada um paga uma parte das contas da casa do tamanho da própria renda. Quem ganha mais põe mais, e todos comprometem a mesma fatia do que ganham.'],
+  igual: ['Meio a meio', 'Cada um paga a mesma parte de cada conta. É o jeito mais simples quando as rendas são parecidas.'],
+  conjunta: ['Conta da casa + dinheiro livre', 'Todo mês, cada um põe na conta ou caixinha da casa um valor pela renda. O que sobra é de cada um, para decidir sozinho.'],
+  tudo: ['Tudo junto', 'O dinheiro de todos paga a casa, e cada um separa um valor pessoal por mês para gastar sem dar explicação.'],
+};
+const quem = sp => sp.people.length === 2 ? 'casal' : 'casa';
+const concordou = (ac, p) => ac.aceito[p.id] && ac.aceito[p.id] >= ac.desde;
+const metasDoGrupo = s => (s.goals?.list || []).filter(m => m.target > 0);
+function linhasAporte(a, modelo) {
+  return h('ul', { class: 'pilha j dv-aportes' }, a.linhas.map(l => h('li', { class: 'linha item-lista' },
+    h('strong', { style: { flex: '1 1 120px' } }, l.nome),
+    h('span', { class: 'num' }, `põe ${brl(l.aporte)}`),
+    h('span', { class: 'mudo peq', style: { flexBasis: '100%' } }, l.renda ? `${pct(l.pct)} da renda${modelo === 'conjunta' || modelo === 'tudo' ? ` · fica livre ${brl(l.livre)}` : ''}` : 'Sem renda informada.'))));
+}
+function editarAcordo(app) {
+  const s = app.state, sp = dados(s), ac = sp.acordo, metas = metasDoGrupo(s);
+  let modelo = ac.modelo || 'renda';
+  const casa = dinheiro('casa', ac.orcCasa, { id: 'dv-ac-casa' }), teto = dinheiro('teto', ac.teto, { id: 'dv-ac-teto' });
+  const livres = sp.people.map(p => [p, dinheiro('livre_' + p.id, ac.livre[p.id], { id: 'dv-ac-livre-' + p.id })]);
+  const diaSel = h('select', { name: 'dia', id: 'dv-ac-dia', value: String(ac.diaConversa || 0) }, h('option', { value: '0' }, 'Sem dia marcado'), Array.from({ length: 28 }, (_, i) => h('option', { value: String(i + 1) }, `Todo dia ${i + 1}`)));
+  const exemplo = h('div', { class: 'pilha j', 'aria-live': 'polite' }), campoCasa = h('div'), campoLivre = h('div', { class: 'pilha j' });
+  const ler = () => { const v = (el, n) => { try { return lerValor(el.value, n); } catch { return 0; } }; return { modelo, orcCasa: v(casa, 'Orçamento'), teto: v(teto, 'Teto'), livre: Object.fromEntries(livres.map(([p, el]) => [p.id, v(el, p.name)]).filter(([, n]) => n > 0)) }; };
+  const desenha = () => {
+    const x = ler(), a = C.aportes(sp, modelo, { ...ac, ...x });
+    campoCasa.replaceChildren(...(modelo === 'tudo' ? [] : [campo('Quanto custa a casa por mês (opcional)', casa, 'Aluguel, contas, mercado e o que mais for de vocês. Vazio: o exemplo usa R$ 3.000.')]));
+    campoLivre.replaceChildren(...(modelo === 'tudo' ? [h('p', { class: 'mudo peq' }, 'Dinheiro pessoal de cada um por mês (o resto da renda vai para a casa):'), h('div', { class: 'grade' }, livres.map(([p, el]) => campo(p.name, el)))] : []));
+    exemplo.replaceChildren(h('p', { class: 'peq' }, h('strong', null, a.exemplo ? `Exemplo numa casa de ${brl(a.casa)}:` : `Numa casa de ${brl(a.casa)}:`)), linhasAporte(a, modelo),
+      ...a.avisos.map(t => h('p', { class: 'nota aviso peq' }, t)), ...a.erros.map(t => h('p', { class: 'nota erro peq' }, t)));
+  };
+  const opcoes = h('fieldset', null, h('legend', null, 'Como vocês dividem'), h('div', { class: 'opcoes dv-modelos' }, Object.entries(MODELO).map(([k, [n, d]]) => h('label', { class: 'dv-regra' },
+    h('input', { type: 'radio', name: 'modelo', value: k, checked: modelo === k, onchange: () => { modelo = k; desenha(); } }),
+    h('span', { class: 'pilha j' }, h('strong', null, k === 'renda' ? termo('divisao-proporcional', n) : n), h('span', { class: 'mudo peq' }, d))))));
+  const corpo = h('div', { class: 'pilha' },
+    h('p', { class: 'mudo' }, `Combinem juntos. O acordo vale para o que entra nesta divisão (os centros de custo escolhidos e as despesas avulsas). O que é de cada um continua no próprio cofre.`),
+    opcoes, campoCasa, campoLivre, exemplo,
+    h('p', { class: 'mudo peq' }, 'Para dividir pela renda, use a renda líquida (o que cai na conta). Ela está em Quem divide as contas; para calcular o líquido do salário, veja Salário e direitos. Renda que varia: use a média dos últimos 3 meses.'),
+    campo('Teto para combinar antes de comprar (opcional)', teto, 'Gasto do grupo a partir deste valor vocês conversam antes. Vazio: sem teto. O app só lembra, nunca bloqueia.'),
+    campo('Dia da conversa do mês', diaSel, 'Uma conversa curta, de 20 a 30 minutos, para olhar os números juntos.'),
+    metas.length > 0 && h('fieldset', null, h('legend', null, 'Metas de vocês (até 3)'), h('div', { class: 'opcoes' }, metas.slice(0, 12).map(m => h('label', null, h('input', { type: 'checkbox', name: 'meta', value: m.id, checked: ac.metas.includes(m.id) }), m.name)))));
+  for (const el of [casa, teto, ...livres.map(([, el]) => el)]) el.addEventListener('input', desenha);
+  desenha();
+  return janela(ac.modelo ? 'Editar o acordo' : `Acordo do ${quem(sp)}`, corpo, { ok: 'Salvar o acordo', onOk: f => {
+    const x = { modelo, orcCasa: lerValor(f.get('casa'), 'Orçamento da casa'), teto: lerValor(f.get('teto'), 'Teto'), diaConversa: +f.get('dia') || 0, metas: f.getAll('meta').slice(0, 3),
+      livre: modelo === 'tudo' ? Object.fromEntries(sp.people.map(p => [p.id, lerValor(f.get('livre_' + p.id), p.name)]).filter(([, n]) => n > 0)) : ac.livre };
+    if (f.getAll('meta').length > 3) throw new Error('Escolha no máximo 3 metas.');
+    const a = C.aportes(sp, modelo, { ...ac, ...x }); if (a.erros.length) throw new Error(a.erros[0]);
+    const antes = ac.desde; C.aplicaAcordo(sp, x, hoje()); app.salvar();
+    toast(sp.acordo.desde !== antes ? 'Acordo salvo. Agora cada pessoa toca em Concordo.' : 'Acordo atualizado.');
+  } });
+}
+function conversaDoMes(app, r) {
+  const s = app.state, sp = dados(s), ac = sp.acordo, ym = r.ym, nome = nomes(sp), c = ac.conversas.find(x => x.ym === ym) || { ym, vitoria: '', notas: '', ajuste: '', combinados: [] };
+  const vitoria = h('input', { id: 'dv-cv-vitoria', maxlength: 200, autocomplete: 'off', value: c.vitoria, placeholder: 'Ex.: pagamos o cartão sem juros' });
+  const ajuste = h('input', { id: 'dv-cv-ajuste', maxlength: 200, autocomplete: 'off', value: c.ajuste, placeholder: 'Ex.: cozinhar mais em casa nas semanas de jogo' });
+  const notas = h('textarea', { id: 'dv-cv-notas', maxlength: 500, rows: 3, value: c.notas });
+  const novo = h('input', { id: 'dv-cv-novo', maxlength: 120, autocomplete: 'off', placeholder: 'Ex.: pesquisar outro plano de celular' });
+  const quemSel = h('select', { id: 'dv-cv-quem', 'aria-label': 'Quem faz' }, h('option', { value: '' }, 'Todos'), sp.people.map(p => h('option', { value: p.id }, p.name)));
+  const grava = (extra = {}) => { C.salvaConversa(sp, { ...c, vitoria: vitoria.value, ajuste: ajuste.value, notas: notas.value, at: hoje(), ...extra }); app.params.abreConversa = true; app.salvar(); };
+  const altos = C.acimaDoTeto(s, ym), ant = C.combinadosAnteriores(sp, ym), metas = metasDoGrupo(s).filter(m => ac.metas.includes(m.id));
+  const passo = (letra, titulo, ...k) => h('li', { class: 'dv-passo pilha j' }, h('h4', null, `${letra}) ${titulo}`), k);
+  return h('details', { class: 'dv-conversa', open: app.params.abreConversa || null, ontoggle: e => { app.params.abreConversa = e.target.open; } },
+    h('summary', null, `Conversa de ${mesNome(ym).toLowerCase()} (uns 20 a 30 minutos)`),
+    h('p', { class: 'mudo peq' }, 'Um roteiro para conversar sem briga. Qualquer passo pode ser pulado. Comecem pelo que deu certo.'),
+    h('ol', { class: 'pilha dv-roteiro' },
+      passo('a', 'Uma vitória do mês', campo('O que deu certo?', vitoria)),
+      passo('b', 'Os números', h('p', null, `Entraram na divisão ${brl(r.total)} em ${mesNome(ym).toLowerCase()}.`),
+        h('p', null, !r.transf.length ? 'Ninguém deve nada a ninguém.' : r.transf.map(t => `${nome(t.de)} paga ${brl(t.valor)} para ${nome(t.para)}`).join('; ') + '.')),
+      passo('c', 'Compras acima do teto e o que vem pela frente',
+        !ac.teto ? h('p', { class: 'mudo peq' }, 'Vocês não marcaram teto.') : altos.length ? h('ul', { class: 'pilha j' }, altos.map(i => h('li', { class: 'linha item-lista' },
+          h('span', { style: { flex: '1 1 180px' } }, `${i.desc} · ${dia(i.date)} · ${brl(i.amount)}`),
+          h('button', { class: 'bt txt', onclick: () => { C.marcaCombinado(sp, i); app.params.abreConversa = true; app.salvar(); toast('Marcado como combinado.'); } }, 'Já combinamos')))) : h('p', { class: 'mudo peq' }, `Nenhuma compra do grupo a partir de ${brl(ac.teto)} sem combinar.`),
+        h('p', { class: 'mudo peq' }, 'Alguma conta grande nos próximos meses? IPVA, matrícula, viagem? Anote como combinado.')),
+      passo('d', 'Metas', metas.length ? h('ul', { class: 'pilha j' }, metas.map(m => { const st = statusMeta(m); return h('li', null, `${m.name}: ${brl(st.tem)} de ${brl(m.target)} (${pct(st.pct)})`); }))
+        : h('p', { class: 'mudo peq' }, 'Nenhuma meta escolhida no acordo.'), h('div', null, h('button', { class: 'bt txt', onclick: () => app.ir('metas') }, 'Abrir Reserva e caixinhas'))),
+      passo('e', 'Um ajuste, quem faz o quê e a próxima data',
+        campo('Um ajuste para o próximo mês', ajuste),
+        ant?.combinados.length > 0 && h('div', { class: 'pilha j' }, h('p', { class: 'peq' }, h('strong', null, `Combinados de ${mesNome(ant.ym).toLowerCase()}:`)), h('ul', { class: 'pilha j' }, ant.combinados.map((k, i) => h('li', null, h('label', { class: 'marca-linha' },
+          h('input', { type: 'checkbox', id: 'dv-cv-ant-' + i, checked: k.feito, onchange: e => { k.feito = e.target.checked; app.params.abreConversa = true; app.salvar(); } }), `${k.txt}${k.quem ? ` (${nome(k.quem)})` : ''}`))))),
+        c.combinados.length > 0 && h('ul', { class: 'pilha j' }, c.combinados.map(k => h('li', { class: 'linha item-lista' }, h('span', { style: { flex: '1 1 180px' } }, `${k.txt}${k.quem ? ` · ${nome(k.quem)}` : ' · todos'}`),
+          h('button', { class: 'bt txt perigo', 'aria-label': `Tirar ${k.txt}`, onclick: () => grava({ combinados: c.combinados.filter(x => x !== k) }) }, 'Tirar')))),
+        c.combinados.length < C.MAX_COMBINADOS && h('div', { class: 'grade' }, campo('Novo combinado', novo), campo('Quem faz', quemSel)),
+        c.combinados.length < C.MAX_COMBINADOS && h('div', null, h('button', { class: 'bt', id: 'dv-cv-incluir', onclick: () => { const t = novo.value.trim(); if (!t) return toast('Escreva o combinado.', true); grava({ combinados: [...c.combinados, { id: novoId(), txt: t, quem: quemSel.value, feito: false }] }); } }, 'Incluir combinado')),
+        h('p', { class: 'mudo peq' }, ac.diaConversa ? `Próxima conversa: dia ${ac.diaConversa} de ${mesNome(C.mesSeguinte(ym)).toLowerCase()}.` : 'Marquem o dia da próxima conversa em Editar o acordo.'))),
+    campo('Notas da conversa (opcional)', notas, 'O grupo todo lê estas notas. Não escreva nada que alguém não queira compartilhar.'),
+    h('div', { class: 'linha' }, h('button', { class: 'bt pri', id: 'dv-cv-guardar', onclick: () => { grava(); toast('Conversa guardada.'); } }, 'Guardar a conversa'),
+      !sp.closed.some(x => x.ym === ym) && h('button', { class: 'bt', onclick: () => { grava(); fecharMes(app, ym); } }, 'Fechar o mês')));
+}
+function acordo(app, r) {
+  const s = app.state, sp = dados(s), ac = sp.acordo, Q = quem(sp);
+  const fixos = [h('p', { class: 'mudo peq' }, 'O que é seu fica no seu cofre. Ninguém do grupo vê.'),
+    h('details', { class: 'dv-explica' }, h('summary', null, 'Isto muda o regime de bens?'), h('p', { class: 'peq' }, 'Não. O "meu, seu e nosso" daqui só organiza o dia a dia: não muda quem é dono dos bens nem o regime de bens do casamento ou da união estável. Em geral, sem pacto ou contrato escrito, vale a comunhão parcial: o que se compra durante a união é dos dois; o que era de antes, herança e doação são de cada um (Código Civil, arts. 1.640 e 1.725). Para mudar ou registrar isso, procure um cartório ou um advogado. A Gaveta não faz pacto nem contrato.')),
+    h('details', { class: 'dv-explica' }, h('summary', null, 'Ninguém deve ficar sem acesso ao próprio dinheiro'), h('p', { class: 'peq' }, 'Um acordo é feito para ajudar os dois, não para controlar. Tomar, reter ou controlar o dinheiro, os documentos ou os cartões de alguém contra a vontade da pessoa pode ser violência patrimonial (Lei Maria da Penha, art. 7º, IV). Se isso acontece com você ou com alguém próximo, ligue 180 (Central de Atendimento à Mulher, ligação gratuita) ou procure a Defensoria Pública.'))];
+  if (!ac.modelo) return folha(`Acordo de vocês`, h('p', null, 'Combinar as regras do dinheiro evita briga. Escolham juntos como dividir as contas da casa, um teto para conversar antes de uma compra grande e um dia por mês para olhar os números.'),
+    h('div', null, h('button', { class: 'bt pri', id: 'dv-ac-montar', onclick: () => editarAcordo(app) }, 'Montar o acordo')), ...fixos);
+  const a = C.aportes(sp), rev = C.revisao(sp, hoje()), altos = C.acimaDoTeto(s, r.ym), todos = C.todosConcordam(sp);
+  return folha('Acordo de vocês',
+    h('p', { class: 'frase' }, MODELO[ac.modelo][0]), h('p', { class: 'mudo peq' }, MODELO[ac.modelo][1]),
+    h('p', { class: 'peq' }, h('strong', null, a.exemplo ? `Num exemplo de casa de ${brl(a.casa)}:` : `Para a casa de ${brl(a.casa)} por mês:`)), linhasAporte(a, ac.modelo),
+    a.erros.map(t => h('p', { class: 'nota erro peq' }, t)), a.avisos.map(t => h('p', { class: 'nota aviso peq' }, t)),
+    h('p', { class: 'peq' }, ac.teto ? `Gastos do grupo a partir de ${brl(ac.teto)}: vocês combinam antes de comprar.` : 'Sem teto para combinar antes de comprar.', ' ', ac.diaConversa ? `Conversa do mês: todo dia ${ac.diaConversa}.` : 'Sem dia marcado para a conversa do mês.'),
+    altos.length > 0 && h('p', { class: 'nota aviso' }, `${plural(altos.length, 'compra acima do teto', 'compras acima do teto')} para a conversa.`),
+    rev.length > 0 && h('div', { class: 'nota aviso pilha j' }, h('p', null, h('strong', null, 'Quer revisar a divisão? '), rev.join(' ')), h('div', null, h('button', { class: 'bt', onclick: () => editarAcordo(app) }, 'Revisar o acordo'))),
+    h('div', { class: 'pilha j' }, h('p', { class: 'peq' }, todos ? `Todos concordaram com o acordo do ${Q}.` : 'Cada pessoa toca em Concordo no próprio aparelho.'),
+      h('ul', { class: 'pilha j' }, sp.people.map((p, i) => h('li', { class: 'linha item-lista' }, h('span', { style: { flex: '1 1 140px' } }, p.name),
+        concordou(ac, p) ? h('span', { class: 'chip paga', id: 'dv-concordou-' + i }, `Concordou em ${dia(ac.aceito[p.id])}`)
+          : h('button', { class: 'bt', id: 'dv-concordo-' + i, 'aria-label': `Concordo (${p.name})`, onclick: () => { C.concordar(sp, p.id, hoje()); app.salvar(); toast(`${p.name} concordou com o acordo.`); } }, 'Concordo'))))),
+    conversaDoMes(app, r),
+    h('div', { class: 'linha' }, h('button', { class: 'bt txt', id: 'dv-ac-editar', onclick: () => editarAcordo(app) }, 'Editar o acordo')),
+    ...fixos,
+    app.session.active && h('p', { class: 'mudo peq' }, 'As notas e os combinados ficam com o grupo, mesmo se alguém sair dele.'));
 }
 
 /* ---------- Tela ---------- */
@@ -261,10 +378,17 @@ function dividir(app, t) {
     h('button', { class: 'bt pri', onclick: () => editarPessoa(app) }, 'Incluir a primeira pessoa')))];
   const r = { ...C.calcula(s, ym), ym };
   if (sp.people.length < 2) return [...topo, pessoas(app)];
-  return [...topo, h('div', { class: 'pilha' }, resultado(app, r), h('div', { class: 'duas' }, regra(app, r), pessoas(app)), gastos(app, r), avulsas(app, r), historico(app, r))];
+  return [...topo, h('div', { class: 'pilha' }, acordo(app, r), resultado(app, r), h('div', { class: 'duas' }, regra(app, r), pessoas(app)), gastos(app, r), avulsas(app, r), historico(app, r))];
 }
 
 export const TELAS = { dividir: ['Dividir despesas', dividir] };
-export const FERR = [['dividir', 'Dividir despesas', 'Divide as contas da casa pela renda ou meio a meio, mostra quem deve a quem e gera o Pix do acerto.']];
-export function avisos() { return []; }
+export const FERR = [['dividir', 'Dividir despesas', 'Divide as contas da casa pela renda ou meio a meio, com o acordo de vocês, a conversa do mês, quem deve a quem e o Pix do acerto.']];
+/** Avisos da Visão geral (só no espaço onde está o acordo): compras acima do teto e "quer revisar a divisão?". Nada sobre gastos pessoais de ninguém. */
+export function avisos(app) {
+  const s = app.state, sp = s?.split; if (!sp?.acordo?.modelo || sp.people.length < 2) return [];
+  const out = [], ir = () => app.ir('dividir'), altos = C.acimaDoTeto(s, mesLocal()).length;
+  if (altos) out.push([`${plural(altos, 'compra acima do teto', 'compras acima do teto')} para a conversa do mês.`, 'Ver o acordo', ir]);
+  if (C.revisao(sp, hoje()).length) out.push(['Quer revisar a divisão das contas da casa? Uma renda mudou ou o acordo já fez 6 meses.', 'Ver o acordo', ir]);
+  return out;
+}
 export function blocoVisao() { return null; }

@@ -38,6 +38,7 @@ const VIVO = {
     if (t) return [`Carteira ${t.pct >= 0 ? '+' : '−'}${dec(Math.abs(t.pct), 1)}% hoje`, t.pct >= 0 ? 'pos' : 'neg'];
     return plural(itens.length, 'ativo acompanhado', 'ativos acompanhados'); },
   proventos: s => { const m = rendaMensalMedia(s.dividends); return m > 0 ? `Média de ${brl0(m)} por mês` : null; },
+  mesada: s => { const n = s.mesada?.filhos?.length; return n ? `${n} ${n === 1 ? 'criança' : 'crianças'}` : null; },
   rendafixa: () => { const t = taxaAtual('cdi'); return t?.valor ? `CDI em ${dec(t.valor, 2)}% ao ano` : null; },
   perfil: s => { const av = R.evaluate(s.profile?.answers); return av ? `Perfil ${R.PROFILES[av.id].name.toLowerCase()}` : ['9 perguntas, uns 3 minutos', 'acc']; },
   glossario: () => `${VERBETES.length} termos explicados`,
@@ -70,15 +71,15 @@ export const AREAS = [
     ['Organizar', [c('cobrancas', 'Conferir cobranças', 'Assinaturas, contas que subiram e tarifas e juros do banco.'), c('duplicados', 'Revisar duplicados', 'Lançamentos que parecem o mesmo gasto, para ficar com um só.'), c('centros', 'Centros de custo', 'As caixas onde cada gasto cai: moradia, mercado, lazer…')]]] },
   { id: 'planejar', nome: 'Planejar', sub: 'Plano e caixinhas', ic: 'alvo', hub: 'hub-planejar', ilu: 'a-planejar', vivo: 'metas', frase: 'Decida para onde vai o dinheiro do mês, guarde para o que importa e cuide da casa e das dívidas.', blocos: [
     ['Seu mês', [c('plano', 'Plano do mês', 'Kakebo, 50/30/20 ou o seu jeito, comparado com o que aconteceu.')]],
-    ['Guardar', [c('metas', 'Reserva e caixinhas', 'A reserva de emergência e as metas com data, com quanto guardar por mês.'), c('anuais', 'Despesas do ano', 'IPVA, IPTU, matrícula e seguros divididos em parcelas mensais.'),
+    ['Guardar', [c('metas', 'Reserva e caixinhas', 'A reserva de emergência, as metas com data e modelos prontos de projetos de vida, como casamento, bebê e mudança.'), c('anuais', 'Despesas do ano', 'IPVA, IPTU, matrícula e seguros divididos em parcelas mensais.'),
       c('desafios', 'Desafios e conquistas', 'Um desafio curto por vez, como um mês sem delivery, mais as 52 semanas e as suas conquistas.', { ilu: 'semanas' })]],
     ['Dívidas, casa e família', [c('ferramentas', 'Sair das dívidas', 'Bola de neve ou avalanche, avaliar proposta de acordo e saber quando o nome sai do cadastro.', { ilu: 'dividas', params: { ferramenta: 'dividas' } }),
-      c('dividir', 'Dividir despesas', 'Contas da casa pela renda ou meio a meio, com o Pix do acerto.'), c('emprestimos', 'Quem me deve', 'Dinheiro emprestado a amigos e família, com devoluções e prazos.')]],
+      c('dividir', 'Dividir despesas', 'Contas da casa pela renda ou meio a meio, com o acordo de vocês, a conversa do mês e o Pix do acerto.'), c('mesada', 'Mesada dos filhos', 'Mesada por idade, potes para gastar, guardar e doar e as metas da criança.'), c('contratos', 'Aluguel e plano de saúde', 'Reajuste do aluguel e do plano, retroativo, faixa de idade e reembolsos, com o lançamento automático em dia.'), c('emprestimos', 'Quem me deve', 'Dinheiro emprestado a amigos e família, com devoluções e prazos.')]],
     ['Projetos', [c('viagem', 'Viagens', 'Orçamento, quanto guardar até a data e os gastos da viagem.'), c('carro', 'Diário do carro', 'Abastecimentos, consumo, revisão e quanto custa ter o carro.'),
       c('ferramentas', 'Todas as ferramentas', 'A lista completa, com busca, para achar qualquer cálculo.')]]] },
   { id: 'investir', nome: 'Investir', sub: 'Carteira e cotações', ic: 'sobe', hub: 'hub-investir', ilu: 'cotacoes', vivo: 'carteira', frase: 'Sua carteira, as cotações, o que ela rende e o imposto, explicados sem economês.', blocos: [
     ['Acompanhar', [c('carteira', 'Carteira', 'O total, a composição e se ela combina com o seu perfil.'), c('cotacoes', 'Cotações', 'Dólar, euro e outras moedas ao vivo, sem cadastro; ações e FIIs com atraso de 15 minutos.'), c('proventos', 'Proventos', 'Dividendos e rendimentos por mês e o calendário provável.')]],
-    ['Comparar', [c('rendafixa', 'Renda fixa e CDI', 'Selic, CDI e IPCA, comparador com imposto e "ganhei do CDI?".'), c('imovel', 'Imóvel e grandes compras', 'SAC ou Price, alugar ou comprar, consórcio e carro ou aplicativo.'),
+    ['Comparar', [c('rendafixa', 'Renda fixa e CDI', 'Selic, CDI e IPCA, compare de 2 a 4 ofertas já sem IR, IOF e custódia, e "ganhei do CDI?".'), c('imovel', 'Imóvel e grandes compras', 'SAC ou Price, alugar ou comprar, consórcio e carro ou aplicativo.'),
       c('independencia', 'Independência financeira', 'Quanto juntar para viver de renda e em quanto tempo.')]],
     ['Declarar e perfil', [c('impostos', 'IR das ações', 'Preço médio, DARF do mês e o texto da declaração.'), c('perfil', 'Perfil do investidor', 'Nove perguntas para saber quanto risco combina com você.')]]] },
   { id: 'renda', nome: 'Renda e IR', sub: 'Salário, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês: holerite, MEI, INSS, declaração e dinheiro esquecido.', blocos: [['', [
@@ -126,6 +127,8 @@ const ILU = {
   cobrancas: [['r', 10, 8, 30, 44, 4, 'b l'], ['l', 16, 18, 34, 18, 'l'], ['l', 16, 26, 30, 26, 'l'], ['l', 16, 34, 26, 34, 'l'], ['c', 42, 40, 10, 's l'], ['l', 49, 47, 56, 54, 'l'], ['c', 42, 40, 4, 'o']],
   compras: [['p', 'M14 22h36l-3 30H17z', 'b l'], ['p', 'M24 22v-4a8 8 0 0 1 16 0v4', 'l'], ['p', 'M44 30l10 4v6c0 6-4 9-10 11-6-2-10-5-10-11v-6z', 'o'], ['p', 'M40 40l3 3 5-6', 'w']],
   antigolpe: [['p', 'M32 8l20 7v14c0 13-9 21-20 25-11-4-20-12-20-25V15z', 'b l'], ['c', 32, 30, 9, 's'], ['p', 'M28 30l3 3 6-7', 'lo']],
+  contratos: [['p', 'M10 30L32 12l22 18z', 's'], ['p', 'M15 27v25h34V27', 'b l'], ['p', 'M10 30L32 12l22 18', 'l'], ['c', 32, 40, 9, 'o'], ['p', 'M27 38a5.5 5.5 0 0 1 9.5-2.5', 'w'], ['p', 'M37 42a5.5 5.5 0 0 1-9.5 2.5', 'w']],
+  mesada: [['r', 8, 26, 14, 26, 4, 's l'], ['r', 25, 20, 14, 32, 4, 'b l'], ['r', 42, 30, 14, 22, 4, 's l'], ['c', 32, 12, 6, 'o'], ['l', 29, 12, 35, 12, 'w'], ['l', 4, 56, 60, 56, 'l']],
   autonomo: [['r', 10, 22, 44, 30, 5, 'b l'], ['p', 'M24 22v-5a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5', 'l'], ['c', 32, 37, 7, 'o'], ['l', 10, 30, 54, 30, 'l']],
   pouso: [['p', 'M12 28a20 20 0 0 1 40 0z', 's l'], ['l', 14, 28, 30, 46, 'l'], ['l', 50, 28, 34, 46, 'l'], ['l', 32, 28, 32, 46, 'l'], ['r', 26, 46, 12, 9, 2, 'o'], ['l', 6, 58, 58, 58, 'l']],
   inss: [['r', 12, 8, 32, 46, 5, 'b l'], ['c', 20, 20, 3, 'k'], ['l', 26, 20, 38, 20, 'l'], ['c', 20, 31, 3, 'o'], ['l', 26, 31, 38, 31, 'l'], ['c', 20, 42, 3, 's'], ['l', 26, 42, 36, 42, 'l'], ['c', 46, 46, 8, 's l'], ['l', 52, 52, 58, 58, 'l']],

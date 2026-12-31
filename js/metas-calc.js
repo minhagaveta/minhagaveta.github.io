@@ -99,6 +99,12 @@ export function gastoEssencial(state, centros, hoje = hojeLocal()) {
   return { valor: Math.max(0, mediana(v)), meses: use.length, de: use[0] || '', ate: use.at(-1) || '' };
 }
 
+/** Receita típica: mediana da receita dos últimos 6 meses fechados (a mesma régua de poupeMais). */
+export function receitaTipica(state, hoje = hojeLocal()) {
+  const m = porMes(state.tx), use = ultimos(m, hoje);
+  return { valor: Math.max(0, mediana(use.map(x => m[x].receita))), meses: use.length };
+}
+
 /** Quanto guardar por mês e por dia para juntar `falta` até `data`. null sem data; vencida quando a data já passou. */
 export function ritmo(falta, hoje, data) {
   if (!data) return null;

@@ -610,3 +610,21 @@ body:has(dialog[open]) .bt-duvidas,#app:has(main .pers-rodape) .bt-duvidas{displ
 @media screen and (min-width:861px){.apr-lado>.apr-frase{margin-top:auto}.apr-lado>.apr{margin-bottom:8px}}
 
 [hidden]{display:none!important}
+/* Pergunte à Gaveta: resposta acima dos resultados da busca */
+.pg-resp{display:grid;gap:8px;margin:8px 8px 4px;padding:14px 16px;border:1px solid var(--linha);border-left:4px solid var(--ouro);border-radius:12px;background:var(--folha2);min-width:0}
+.pg-lugar>.pg-resp{margin:0 0 12px}
+.pg-olho{margin:0;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ouro-t)}
+.pg-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 14px}
+.pg-tit{margin:0;font-size:15px;font-weight:700;overflow-wrap:anywhere;min-width:0}
+.pg-valor{font-size:24px;font-weight:800;line-height:1.15;white-space:nowrap;outline:none}
+.pg-txt{margin:0;color:var(--tinta2);font-size:14px;overflow-wrap:anywhere}
+.pg-sub{margin:0;font-size:12px;font-weight:700;color:var(--tinta2)}
+.pg-linhas ul{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:2px}
+.pg-linhas li{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:3px 0;border-top:1px solid var(--linha)}
+.pg-linhas li>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pg-nota{margin:0;font-size:12px;color:var(--tinta2)}
+.pg-exemplos{display:flex;flex-wrap:wrap;gap:8px}
+.pg-ex{min-height:44px;padding:8px 14px;border:1px solid var(--linha);border-radius:22px;background:var(--folha);color:var(--tinta);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left}
+.pg-ex:hover{border-color:var(--tinta2)}
+@media screen and (max-width:640px){.pg-resp{margin:6px 4px 4px;padding:12px}.pg-valor{font-size:21px}.pg-acoes .bt{flex:1 1 auto;justify-content:center}}

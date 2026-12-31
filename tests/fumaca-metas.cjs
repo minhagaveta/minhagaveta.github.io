@@ -62,6 +62,50 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   // Excluir meta
   await card.getByRole('button', { name: 'Excluir Viagem' }).click(); await dlg().getByRole('button', { name: 'Excluir' }).click(); await p.waitForTimeout(300);
   ok(await p.locator('li.cofrinho').count() === 0, 'meta excluída');
+  // Projetos de vida: modelo de casamento (criar, prévia, Paguei, editar, apagar e desfazer, excluir)
+  const daqui = n => { const x = new Date(); x.setMonth(x.getMonth() + n); return x.toISOString().slice(0, 10); };
+  await p.getByRole('button', { name: 'Usar um modelo' }).first().click();
+  await dlg().getByRole('button', { name: 'Casamento', exact: true }).click();
+  ok(await dlg().getByRole('button', { name: 'Casamento', exact: true }).getAttribute('aria-pressed') === 'true', 'modelo escolhido');
+  await dlg().getByLabel('Data do casamento').fill(daqui(12)); await dlg().getByLabel('Quantos convidados').fill('100');
+  await dlg().getByText(/Guarde\s+R\$/).waitFor();
+  ok(await dlg().locator('.pj-previa li', { hasText: 'Buffet' }).count() === 1, 'prévia com os itens');
+  ok(await dlg().getByText(/Referência de dezembro de 2025, ajuste ao seu caso/).count() === 1, 'data da referência na prévia');
+  await dlg().getByLabel('Nível').selectOption('eco'); await p.waitForTimeout(100);
+  await dlg().getByRole('button', { name: 'Criar meta' }).click(); await p.waitForTimeout(300);
+  const pj = p.locator('li.cofrinho', { hasText: 'Casamento' });
+  ok(await pj.locator('.chip.projeto').count() === 1, 'projeto criado com selo do modelo');
+  await pj.locator('summary', { hasText: 'Itens do projeto' }).click();
+  ok(await pj.locator('.pj-item').count() === 13, 'treze itens');
+  await pj.getByRole('button', { name: 'Paguei Buffet' }).click(); await dlg().getByLabel('Quanto pagou no total').fill('9.000,00'); await dlg().getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(300);
+  ok(await pj.locator('.pj-item.feito', { hasText: 'Buffet' }).count() === 1, 'item pago');
+  ok(await pj.getByText(/acima\)/).count() === 1, 'pago acima do previsto aparece');
+  await pj.getByRole('button', { name: 'Editar item Lua de mel' }).click(); await dlg().getByLabel('Previsto').fill('0'); await dlg().getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(300);
+  await pj.getByRole('button', { name: 'Apagar item Filmagem' }).click(); await p.waitForTimeout(200);
+  ok(await pj.locator('.pj-item', { hasText: 'Filmagem' }).count() === 0, 'item apagado');
+  await p.locator('#toast button', { hasText: 'Desfazer' }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('li.cofrinho', { hasText: 'Casamento' }).locator('.pj-item', { hasText: 'Filmagem' }).count() === 1, 'desfazer devolve o item');
+  await shot('metas-projeto');
+  // Morar junto: custo do mês depois da data e parte de cada um
+  await p.getByRole('button', { name: 'Usar um modelo' }).first().click(); await dlg().getByRole('button', { name: 'Morar junto' }).click();
+  await dlg().getByLabel('Quando vão se mudar').fill(daqui(6)); await dlg().getByText(/mais caro/).first().waitFor().catch(async e => { console.log(await dlg().innerText()); throw e; });
+  await dlg().getByRole('button', { name: 'Criar meta' }).click(); await p.waitForTimeout(300);
+  const mj = p.locator('li.cofrinho', { hasText: 'Morar junto' });
+  ok(await mj.getByText(/seu mês fica/).count() === 1, 'mês mais caro depois da data');
+  ok(await mj.getByText(/Meio a meio:/).count() === 1, 'parte de cada um');
+  await mj.getByLabel('Renda da pessoa 1').fill('6.000,00'); await mj.getByLabel('Renda da pessoa 2').fill('3.000,00');
+  ok(await mj.getByText(/Pela renda:/).count() === 1, 'divide pela renda');
+  // Bebê com opcional e Viagem leva para Viagens
+  await p.getByRole('button', { name: 'Usar um modelo' }).first().click(); await dlg().getByRole('button', { name: 'Bebê' }).click();
+  await dlg().getByLabel('Data prevista do parto').fill(daqui(7)); await dlg().getByRole('checkbox', { name: /Parto particular/ }).check();
+  await dlg().locator('.pj-previa li', { hasText: 'Parto particular' }).waitFor();
+  await dlg().getByRole('button', { name: 'Criar meta' }).click(); await p.waitForTimeout(300);
+  ok(await p.locator('li.cofrinho', { hasText: 'Chegada do bebê' }).getByText(/os primeiros 24 meses/).count() === 1, 'bebê: custo por 24 meses');
+  for (const n of ['Casamento', 'Morar junto', 'Chegada do bebê']) { await p.locator('li.cofrinho', { hasText: n }).getByRole('button', { name: 'Excluir ' + n }).click(); await dlg().getByRole('button', { name: 'Excluir' }).click(); await p.waitForTimeout(250); }
+  ok(await p.locator('li.cofrinho').count() === 0, 'projetos excluídos');
+  await p.getByRole('button', { name: 'Usar um modelo' }).first().click(); await dlg().getByRole('button', { name: /Viagem/ }).click(); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => location.hash) === '#viagem', 'Viagem abre a tela de Viagens');
+  await p.evaluate(() => { location.hash = 'metas'; }); await p.waitForTimeout(400);
   await shot('metas-fim');
   await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(500);
   ok(await p.getByText(/Sua reserva cobre .* de gastos essenciais/).count() > 0, 'bloco na Visão geral');

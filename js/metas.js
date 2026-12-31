@@ -7,6 +7,8 @@ import { termo } from './glossario.js';
 import { avisoInvestimento } from './legal.js';
 import * as M from './metas-calc.js';
 import { diferencaGuardados } from './anuais.js';
+import * as P from './projetos-calc.js';
+import { lerDecimal } from './viagem-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -140,6 +142,142 @@ function explicacoes(app, R, temPerfil) {
       avisoInvestimento()))];
 }
 
+/* ---------- Projetos de vida (modelos que preenchem um cofrinho) ---------- */
+const faixaTxt = f => !f ? '' : f[1] == null ? `a partir de ${brl(f[0])}` : !f[0] && !f[1] ? 'sem referência' : f[0] === f[1] ? `cerca de ${brl(f[0])}` : `de ${brl(f[0])} a ${brl(f[1])}`;
+const refTxt = iso => iso ? `Referência de ${mesNome(iso.slice(0, 7)).toLowerCase()}, ajuste ao seu caso.` : '';
+const filhos = (...k) => k.flat(Infinity).filter(x => x != null && x !== false);
+const abertos = new Set(); // listas de itens abertas nesta visita (continuam abertas depois de salvar)
+const MOEDAS_PJ = [['USD', 'Dólar americano'], ['EUR', 'Euro'], ['GBP', 'Libra esterlina'], ['CAD', 'Dólar canadense'], ['AUD', 'Dólar australiano'], ['NZD', 'Dólar neozelandês']];
+/** Recalcula o alvo pela soma dos itens únicos, a menos que a pessoa tenha digitado outro. */
+const recalc = m => { if (!m.alvoManual) m.target = M.alvoItens(m.itens); m.upd = hoje(); };
+/** Lê os parâmetros do modelo do formulário. */
+function lerPar(modelo, f) {
+  const par = {};
+  for (const [k, rot, , tipo] of P.MODELOS[modelo].par) {
+    const v = String(f.get('par-' + k) ?? '').trim();
+    if (tipo === 'dinheiro') par[k] = lerValor(v, rot);
+    else if (tipo === 'moeda') par[k] = MOEDAS_PJ.some(([c]) => c === v) ? v : '';
+    else if (tipo === 'cotacao') { const n = v ? lerDecimal(v) : 0; if (n == null || n < 0) throw new Error(`${rot}: use um número como 5,43.`); par[k] = n; }
+    else { const n = v ? Number(v) : 0; if (!Number.isInteger(n) || n < 0 || n > 100000) throw new Error(`${rot}: use um número inteiro.`); par[k] = n; }
+  }
+  return par;
+}
+function campoPar(modelo, [k, rot, pad, tipo]) {
+  const nome = 'par-' + k;
+  if (tipo === 'moeda') return campo(rot, h('select', { name: nome, value: pad }, MOEDAS_PJ.map(([c, n]) => h('option', { value: c }, `${n} (${c})`))));
+  if (tipo === 'cotacao') return campo(rot, h('input', { name: nome, inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ex.: 5,43' }), 'Opcional. Serve para o visto e para mostrar o total na moeda do destino. Confira a cotação do dia.');
+  if (tipo === 'dinheiro') return campo(rot, dinheiro(nome, pad));
+  return campo(rot, h('input', { name: nome, type: 'number', inputmode: 'numeric', min: 0, max: 100000, step: 1, value: pad }));
+}
+/** Escolher um modelo e ver os itens antes de criar. */
+function usarModelo(app, inicial = '') {
+  const g = app.state.goals, chips = h('div', { class: 'linha pj-chips', role: 'group', 'aria-label': 'Modelos' }), corpo = h('div', { class: 'pilha' }), previa = h('div', { class: 'pilha j pj-previa', 'aria-live': 'polite' });
+  let sel = '';
+  const lerForm = () => { const f = new FormData(corpo.closest('form')); return { nivel: f.get('nivel') || 'medio', due: /^\d{4}-\d{2}-\d{2}$/.test(f.get('due')) ? f.get('due') : '', par: lerPar(sel, f), opcionais: f.getAll('opc') }; };
+  const atualiza = () => {
+    if (!sel) return previa.replaceChildren();
+    let o; try { o = lerForm(); } catch (e) { return previa.replaceChildren(h('p', { class: 'nota erro' }, e.message)); }
+    const lig = new Set(o.opcionais), its = P.itensDoModelo(sel, o.nivel, { ...o.par, pessoas: P.MODELOS[sel].pessoas || 0 }, o.due).filter(i => !i.opc || lig.has(i.k));
+    const un = its.filter(i => i.tipo !== 'mensal'), ms = its.filter(i => i.tipo === 'mensal'), total = un.reduce((a, i) => a + i.prev, 0), mensal = ms.reduce((a, i) => a + i.prev, 0), rt = M.ritmo(total, hoje(), o.due);
+    const lista = l => h('ul', { class: 'pj-itens' }, l.map(i => h('li', null, h('span', null, i.nome, h('small', { class: 'mudo' }, ' · ' + faixaTxt(i.faixa))), h('strong', { class: 'num' }, brl(i.prev)))));
+    const cot = o.par.cotacao > 0 && o.par.moeda ? h('p', { class: 'mudo peq' }, `Na moeda do destino: cerca de ${dec(total / 100 / o.par.cotacao, 0)} ${o.par.moeda}, com a cotação de ${dec(o.par.cotacao, 4)}.`) : null;
+    previa.replaceChildren(...filhos(h('h3', null, 'Itens previstos'), un.length ? lista(un) : null, h('p', null, 'Total: ', h('strong', null, brl(total)), '.'), cot,
+      rt && !rt.vencida && total > 0 ? h('p', null, 'Guarde ', h('strong', null, `${brl(rt.porMes)} por mês`), ` até ${mesNome(o.due.slice(0, 7)).toLowerCase()}.`) : !o.due ? h('p', { class: 'mudo peq' }, 'Escolha a data para ver quanto guardar por mês.') : rt?.vencida ? h('p', { class: 'nota aviso' }, 'A data já passou ou é hoje. Escolha uma data futura.') : null,
+      o.due && M.dias(hoje(), o.due) > 3653 ? h('p', { class: 'nota aviso' }, 'A data está a mais de 10 anos. Os preços de hoje vão mudar até lá: revise os valores de tempos em tempos.') : null,
+      ms.length ? [h('h3', null, 'Gastos que passam a vir todo mês'), lista(ms), h('p', null, `Depois da data, seu mês fica cerca de `, h('strong', null, `${brl(mensal)} mais caro`), P.MODELOS[sel].mensalMeses ? ` (conta para os primeiros ${P.MODELOS[sel].mensalMeses} meses).` : '.')] : null,
+      h('p', { class: 'mudo peq' }, refTxt(P.MODELOS[sel].ref), ' Os valores são estimativas de fontes publicadas, não preços garantidos. Dá para editar, apagar e acrescentar itens depois.')));
+  };
+  const escolhe = k => {
+    sel = k; for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+    const Mo = P.MODELOS[k], opc = P.itensDoModelo(k).filter(i => i.opc), dataMin = M.hojeLocal();
+    corpo.replaceChildren(...filhos(
+      h('p', { class: 'mudo' }, Mo.resumo),
+      campo('Nome', h('input', { name: 'n', required: true, maxlength: 60, value: Mo.titulo })),
+      h('div', { class: 'grade' }, campo(Mo.data, h('input', { type: 'date', name: 'due', required: true, min: dataMin })),
+        !Mo.semNivel && campo('Nível', h('select', { name: 'nivel', value: 'medio' }, ['eco', 'medio', 'alto'].map(n => h('option', { value: n }, P.nomeNivel(k, n))))),
+        Mo.par.map(p => campoPar(k, p))),
+      opc.length > 0 && h('fieldset', null, h('legend', null, 'Incluir também (opcional)'), h('div', { class: 'opcoes' }, opc.map(i => h('label', null, h('input', { type: 'checkbox', name: 'opc', value: i.k }), h('span', null, i.nome, i.nota && h('small', { class: 'mudo' }, ' ' + i.nota)))))),
+      Mo.aviso && h('p', { class: 'mudo peq' }, Mo.aviso), k === 'bebe' && h('p', { class: 'mudo peq' }, 'O app só pede a data prevista. Nos avisos do celular com o modo discreto ligado, o nome do projeto não aparece.'),
+      previa));
+    atualiza();
+  };
+  for (const [k, Mo] of Object.entries(P.MODELOS)) chips.append(h('button', { type: 'button', class: 'chip-filtro', 'data-k': k, 'aria-pressed': 'false', onclick: () => escolhe(k) }, Mo.nome));
+  chips.append(h('button', { type: 'button', class: 'chip-filtro', onclick: e => { e.target.closest('dialog')?.close(); app.ir('viagem'); } }, 'Viagem ↗'));
+  corpo.addEventListener('input', atualiza); corpo.addEventListener('change', atualiza);
+  if (inicial) setTimeout(() => escolhe(inicial), 0);
+  return janela('Usar um modelo', h('div', { class: 'pilha' }, h('p', { class: 'mudo' }, 'Escolha o projeto. Viagem abre a tela de Viagens, que já faz esse planejamento.'), chips, corpo),
+    { ok: 'Criar meta', onOk: f => {
+      if (!sel) throw new Error('Escolha um modelo.');
+      if (g.list.length >= M.MAX_METAS) throw new Error(`O limite é de ${M.MAX_METAS} metas.`);
+      const o = lerForm(); if (!o.due) throw new Error('Informe a data.'); if (o.due <= hoje()) throw new Error('Escolha uma data futura.');
+      const nova = P.monta({ modelo: sel, ...o, nome: f.get('n'), hoje: hoje() });
+      g.list.push(nova); app.salvar(); toast(`Meta ${nova.name} criada com ${plural(nova.itens.length, 'item', 'itens')}.`);
+    } });
+}
+/** Despesas recentes para ligar a um item (opcional), as de valor mais parecido primeiro. */
+const candidatos = (s, alvo) => (s.tx || []).filter(t => t.amount < 0 && !String(t.cat).startsWith('_') && t.date >= M.hojeLocal(new Date(Date.now() - 120 * 864e5))).sort((a, b) => Math.abs(-a.amount - alvo) - Math.abs(-b.amount - alvo) || b.date.localeCompare(a.date)).slice(0, 15);
+function pagarItem(app, m, it) {
+  const c = candidatos(app.state, it.prev - it.pago || it.prev);
+  return janela(`Paguei: ${it.nome}`, h('div', { class: 'pilha' },
+    campo('Quanto pagou no total', dinheiro('v', it.pago || it.prev, { required: true, autofocus: true }), it.prev ? `Previsto: ${brl(it.prev)}.` : null),
+    h('label', { class: 'marca-linha' }, h('input', { type: 'checkbox', name: 'feito', checked: true }), h('span', null, 'Item resolvido (não falta pagar nada dele)')),
+    c.length > 0 && campo('Ligar a um lançamento do extrato (opcional)', h('select', { name: 'tx' }, h('option', { value: '' }, 'Não ligar'), c.map(t => h('option', { value: t.id }, `${dia(t.date)} · ${t.desc} · ${brl(-t.amount)}`))), 'Só para lembrar de onde saiu o dinheiro. O app não lança nada sozinho.')),
+  { ok: 'Salvar', onOk: f => {
+    const v = lerValor(f.get('v'), 'Valor'), tx = f.get('tx');
+    Object.assign(it, { pago: v, feito: f.get('feito') === 'on' }); if (tx && !it.tx.includes(tx)) it.tx = [...it.tx, tx].slice(-20);
+    recalc(m); app.salvar(); toast(v > it.prev && it.prev ? `${it.nome}: pago ${brl(v)}, ${brl(v - it.prev)} acima do previsto.` : `${it.nome}: pago ${brl(v)}.`);
+  } });
+}
+function editarItem(app, m, it) {
+  return janela(it ? 'Editar item' : 'Acrescentar item', h('div', { class: 'pilha' },
+    campo('Nome', h('input', { name: 'n', required: true, maxlength: 60, value: it?.nome || '' })),
+    h('div', { class: 'grade' }, campo('Previsto', dinheiro('prev', it?.prev)), campo('Tipo', h('select', { name: 'tipo', value: it?.tipo || 'unico' }, h('option', { value: 'unico' }, 'Uma vez (entra no alvo)'), h('option', { value: 'mensal' }, 'Todo mês, depois da data'))))),
+  { ok: it ? 'Salvar' : 'Acrescentar', onOk: f => {
+    const nome = String(f.get('n') || '').trim().slice(0, 60), prev = lerValor(f.get('prev'), 'Previsto'), tipo = f.get('tipo') === 'mensal' ? 'mensal' : 'unico';
+    if (!nome) throw new Error('Dê um nome ao item.');
+    if (it) Object.assign(it, { nome, prev, tipo }); else { if (m.itens.length >= M.MAX_ITENS) throw new Error(`O limite é de ${M.MAX_ITENS} itens.`); m.itens.push({ id: crypto.randomUUID(), nome, tipo, prev, pago: 0, feito: false, tx: [] }); }
+    recalc(m); app.salvar(); toast(it ? 'Item atualizado.' : 'Item acrescentado.');
+  } });
+}
+function linhaItem(app, m, it) {
+  const ref = P.referenciaDoItem(m, it), mensal = it.tipo === 'mensal', exc = !mensal && it.pago > it.prev ? it.pago - it.prev : 0;
+  return h('li', { class: 'pj-item' + (it.feito ? ' feito' : '') },
+    h('div', { class: 'pj-nome' }, h('strong', null, it.nome), mensal && h('span', { class: 'chip' }, 'por mês'), it.feito && h('span', { class: 'chip paga' }, 'Pago'),
+      ref && h('small', { class: 'mudo' }, 'Faixa: ' + faixaTxt(ref.faixa) + (ref.nota ? '. ' + ref.nota : ''))),
+    h('div', { class: 'pj-valores num' }, h('span', null, `Previsto ${brl(it.prev)}`), !mensal && it.pago > 0 && h('span', { class: exc ? 'pj-exc' : 'pos' }, `Pago ${brl(it.pago)}${exc ? ` (${brl(exc)} acima)` : ''}`)),
+    h('div', { class: 'linha' }, !mensal && h('button', { class: 'bt', 'aria-label': `Paguei ${it.nome}`, onclick: () => pagarItem(app, m, it) }, 'Paguei'),
+      h('button', { class: 'bt txt', 'aria-label': `Editar item ${it.nome}`, onclick: () => editarItem(app, m, it) }, 'Editar'),
+      h('button', { class: 'bt txt perigo', 'aria-label': `Apagar item ${it.nome}`, onclick: () => { const i = m.itens.indexOf(it); if (i < 0) return; m.itens.splice(i, 1); recalc(m); app.salvar();
+        toast(`${it.nome} apagado. Os depósitos continuam.`, false, { rotulo: 'Desfazer', fn: () => { m.itens.splice(Math.min(i, m.itens.length), 0, it); recalc(m); app.salvar(); } }); } }, 'Apagar')));
+}
+/** Painel do projeto: previsto x pago, o que falta, o ritmo cabe no mês? e quanto o mês fica mais caro depois. */
+function blocoProjeto(app, m, st) {
+  const s = app.state, t = P.totais(m), c = P.custoMensalDepois(m), Mo = P.MODELOS[m.modelo], un = m.itens.filter(i => i.tipo !== 'mensal'), ms = m.itens.filter(i => i.tipo === 'mensal');
+  const porMes = st.ritmo && !st.ritmo.vencida ? st.ritmo.porMes : 0, cab_ = porMes ? P.cabeNoMes(s, porMes, hoje()) : null;
+  const rendas = [h('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', 'aria-label': 'Renda da pessoa 1' }), h('input', { inputmode: 'decimal', autocomplete: 'off', placeholder: '0,00', 'aria-label': 'Renda da pessoa 2' })], partesOut = h('p', { 'aria-live': 'polite' });
+  const mostraPartes = () => { const r = rendas.map(x => { try { return lerValor(x.value, 'Renda'); } catch { return 0; } }), igual = !r[0] && !r[1], p = P.partes(t.mensal, igual ? [] : r);
+    partesOut.replaceChildren(igual ? `Meio a meio: ${brl(p[0])} para cada um por mês.` : `Pela renda: ${brl(p[0])} para a pessoa 1 e ${brl(p[1])} para a pessoa 2 por mês.`); };
+  for (const x of rendas) x.addEventListener('input', mostraPartes);
+  if (m.modelo === 'juntos') mostraPartes();
+  return h('div', { class: 'pilha j pj-painel' },
+    trio([['Previsto', brl(t.previsto)], ['Pago', brl(t.pago)], ['Falta pagar', brl(t.faltaPagar)], t.excesso > 0 && ['Passou do previsto', brl(t.excesso)]]),
+    m.alvoManual && h('p', { class: 'mudo peq linha' }, h('span', null, `Alvo digitado por você (${brl(m.target)}). A soma dos itens é ${brl(M.alvoItens(m.itens))}.`), h('button', { class: 'bt txt', onclick: () => { m.alvoManual = false; recalc(m); app.salvar(); toast('O alvo voltou a ser a soma dos itens.'); } }, 'Usar a soma dos itens')),
+    cab_ && (cab_.sem ? h('p', { class: 'mudo peq' }, `Sem receita no extrato, o app não tem como dizer se ${brl(porMes)} por mês cabem no seu mês.`)
+      : h('p', { class: cab_.cabe ? 'mudo peq' : 'nota aviso' }, cab_.livre > 0 ? `Guardar ${brl(porMes)} por mês usa ${pct(cab_.pct)} do que costuma sobrar depois dos gastos essenciais (receita típica de ${brl(cab_.receita)} menos ${brl(cab_.essencial)} de essenciais).` : `Pelo extrato, os gastos essenciais (${brl(cab_.essencial)}) já usam toda a receita típica (${brl(cab_.receita)}).`,
+        cab_.cabe ? '' : ' Pode ficar apertado: dá para mudar a data, o nível ou os itens.')),
+    c.porMes > 0 && h('div', { class: 'pj-depois pilha j' }, h('p', null, `Depois de ${dia(c.de)}, seu mês fica `, h('strong', null, `${brl(c.porMes)} mais caro`), c.ate ? `, até ${dia(c.ate)} (os primeiros ${c.meses} meses).` : '.'),
+      m.modelo === 'juntos' && h('div', { class: 'pilha j' }, h('p', { class: 'mudo peq' }, 'Parte de cada um nas contas do mês: deixe em branco para meio a meio, ou digite a renda de cada um para dividir na proporção.'), h('div', { class: 'grade' }, campo('Renda da pessoa 1', rendas[0]), campo('Renda da pessoa 2', rendas[1])), partesOut),
+      h('div', null, h('button', { class: 'bt', onclick: () => { app.ir('plano'); toast(`Some ${brl(c.porMes)} aos gastos do mês no plano a partir de ${dia(c.de)}.`); } }, 'Levar ao planejamento'))),
+    m.modelo === 'carro' && h('p', { class: 'mudo peq linha' }, h('span', null, 'Combustível, seguro e manutenção depois da compra: o Diário do carro calcula o custo por ano.'), h('button', { class: 'bt txt', onclick: () => app.ir('carro') }, 'Abrir o Diário do carro')),
+    h('details', { class: 'pj-detalhes', open: abertos.has(m.id), ontoggle: e => e.target.open ? abertos.add(m.id) : abertos.delete(m.id) }, h('summary', null, `Itens do projeto (${t.feitos} de ${t.unicos} pagos${ms.length ? `, ${plural(ms.length, 'gasto mensal', 'gastos mensais')}` : ''})`),
+      h('div', { class: 'pilha j' },
+        un.length > 0 && h('ul', { class: 'pj-lista' }, un.map(i => linhaItem(app, m, i))),
+        ms.length > 0 && [h('h4', null, 'Todo mês, depois da data'), h('ul', { class: 'pj-lista' }, ms.map(i => linhaItem(app, m, i)))],
+        h('div', null, m.itens.length < M.MAX_ITENS && h('button', { class: 'bt txt', onclick: () => editarItem(app, m) }, 'Acrescentar item')),
+        h('p', { class: 'mudo peq' }, refTxt(m.ref), ' São estimativas, não preços garantidos. O app não corrige pela inflação.'),
+        Mo.fontes?.length > 0 && h('p', { class: 'mudo peq' }, 'Fontes: ', Mo.fontes.map((f, i) => [i ? '; ' : '', h('a', { href: f.link, target: '_blank', rel: 'noopener noreferrer' }, f.nome), ` (${dia(f.data)})`]), '.'))));
+}
+
 /* ---------- Cofrinhos com prazo ---------- */
 function editarMeta(app, m) {
   const g = app.state.goals;
@@ -160,7 +298,7 @@ function editarMeta(app, m) {
 function cartaoMeta(app, m) {
   const st = M.statusMeta(m, hoje()), g = app.state.goals;
   return h('li', { class: 'cofrinho' + (st.concluida ? ' feito' : ''), id: 'meta-' + m.id },
-    h('div', { class: 'linha' }, h('h3', null, m.name), st.concluida ? h('span', { class: 'chip paga' }, 'Concluída') : st.atrasado ? h('span', { class: 'chip hoje' }, 'Abaixo do ritmo') : m.due && h('span', { class: 'chip' }, `até ${dia(m.due)}`)),
+    h('div', { class: 'linha' }, h('h3', null, m.name), m.modelo && h('span', { class: 'chip projeto' }, P.MODELOS[m.modelo].nome), st.concluida ? h('span', { class: 'chip paga' }, 'Concluída') : st.atrasado ? h('span', { class: 'chip hoje' }, 'Abaixo do ritmo') : m.due && h('span', { class: 'chip' }, `até ${dia(m.due)}`)),
     barra(st.pct, st.concluida ? 'ok' : ''),
     h('p', null, h('strong', null, brl(st.tem)), ` de ${brl(m.target)}`, st.concluida ? '. Meta alcançada.' : `. Faltam ${brl(st.falta)}.`),
     textoRitmo(st.ritmo, m.due, st.falta),
@@ -168,6 +306,7 @@ function cartaoMeta(app, m) {
     h('div', { class: 'linha' }, !st.concluida && h('button', { class: 'bt pri', onclick: () => guardar(app, m.id) }, 'Guardar'), st.tem > 0 && h('button', { class: 'bt', onclick: () => guardar(app, m.id, true) }, 'Retirar'),
       h('button', { class: 'bt txt', 'aria-label': `Editar ${m.name}`, onclick: () => editarMeta(app, m) }, 'Editar'),
       h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${m.name}`, onclick: async () => { if (await confirmar(`Excluir ${m.name}`, 'A meta e o histórico de depósitos saem do app. O dinheiro guardado continua onde está.', 'Excluir')) { g.list = g.list.filter(x => x.id !== m.id); app.salvar(); toast('Meta excluída.'); } } }, 'Excluir')),
+    m.modelo && blocoProjeto(app, m, st),
     historico(app, m.deposits));
 }
 function secaoCofrinhos(app) {
@@ -175,7 +314,9 @@ function secaoCofrinhos(app) {
   return h('section', { class: 'folha pilha', id: 'cofrinhos' }, h('h2', null, 'Cofrinhos com prazo'),
     h('p', { class: 'mudo' }, 'Separe dinheiro para objetivos com data: uma viagem, a troca do celular, o IPVA do ano que vem. Ver o valor por dia ajuda a manter o hábito.'),
     ord.length ? h('ul', { class: 'pilha cofrinhos' }, ord.map(m => cartaoMeta(app, m))) : h('div', { class: 'vazio' }, h('p', null, 'Nenhuma meta ainda. Que tal começar por algo que você quer para os próximos meses?')),
-    h('div', null, g.list.length < M.MAX_METAS ? h('button', { class: 'bt' + (ord.length ? '' : ' pri'), onclick: () => editarMeta(app) }, 'Nova meta') : h('p', { class: 'mudo peq' }, `Você chegou ao limite de ${M.MAX_METAS} metas.`)));
+    g.list.length < M.MAX_METAS ? h('div', { class: 'linha' }, h('button', { class: 'bt' + (ord.length ? '' : ' pri'), onclick: () => editarMeta(app) }, 'Nova meta'), h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo'))
+      : h('p', { class: 'mudo peq' }, `Você chegou ao limite de ${M.MAX_METAS} metas.`),
+    h('p', { class: 'mudo peq' }, 'Os modelos (bebê, casamento, morar junto ou sozinho, reforma, intercâmbio e carro) já vêm com os itens e valores de referência, que você ajusta ao seu caso.'));
 }
 
 /* ---------- Constância: sequência e conquistas ---------- */
@@ -275,7 +416,8 @@ function metas(app, t) {
   if (novos.length) app.session.save();
   const alvo = app.params.guardar;
   if (alvo) { app.params = {}; if (listaDe(s.goals, alvo)) setTimeout(() => guardar(app, alvo), 0); }
-  return [cab(t, s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => editarMeta(app) }, 'Nova meta')),
+  if (app.params.modelo) { const k = app.params.modelo; app.params = {}; if (s.goals.list.length < M.MAX_METAS) setTimeout(() => usarModelo(app, P.MODELOS[k] ? k : ''), 0); }
+  return [cab(t, s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => editarMeta(app) }, 'Nova meta'), s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo')),
     h('div', { class: 'pilha' },
       h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Primeiro a reserva para imprevistos, depois os sonhos com data, e por fim as metas de longo prazo. Tudo fica salvo no seu cofre cifrado.'),
       secaoPoupeMais(app), secaoParaOnde(app), secaoReserva(app),
@@ -287,8 +429,12 @@ export const FERR = [['metas', 'Reserva de emergência e cofrinhos', 'Calcula a 
 
 /** Check-in semanal: no máximo um aviso, citando a meta e quanto falta. */
 export function avisos(app) {
-  const c = M.checkin(app.state, faixaDe(app.state)); if (!c) return [];
-  return [[`Faltam ${brl(c.falta)} para ${c.nome}. Guardou algo esta semana?`, 'Guardar agora', () => app.ir('metas', { guardar: c.id })]];
+  const out = [], c = M.checkin(app.state, faixaDe(app.state));
+  if (c) out.push([`Faltam ${brl(c.falta)} para ${c.nome}. Guardou algo esta semana?`, 'Guardar agora', () => app.ir('metas', { guardar: c.id })]);
+  // Projeto de vida cuja data chegou: cartão no app (não vira aviso no celular).
+  const pj = P.dataChegou(app.state, hoje())[0];
+  if (pj) out.push([`A data de ${pj.name} chegou: a partir de agora, seu mês fica ${brl(P.custoMensalEm(pj, hoje()))} mais caro. Que tal levar isso ao planejamento do mês?`, 'Levar ao planejamento', () => app.ir('plano')]);
+  return out;
 }
 
 export function blocoVisao(app) {

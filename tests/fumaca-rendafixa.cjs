@@ -38,15 +38,36 @@ async function rodada(br0, simula) {
   const main = p.locator('main');
   if (simula) { await main.getByText('15%', { exact: true }).first().waitFor(); assert.ok(pedidos.filter(u => u.includes('/ultimos/1')).length === 3, 'três séries buscadas'); await main.getByText(/Buscadas no Banco Central/).waitFor(); }
   else await main.getByText(/Não consegui falar com o Banco Central/).waitFor();
-  // Comparador
+  // Comparador de ofertas
   assert.equal(await main.getByRole('tab', { name: 'Comparar' }).getAttribute('aria-selected'), 'true');
+  assert.equal(await main.locator('.rf-oferta').count(), 3, 'três ofertas de início');
+  assert.equal(await p.locator('#rf-of-tipo-3').inputValue(), 'selic');
   await p.locator('#rf-valor').fill('20.000,00'); await p.locator('#rf-dias').fill('730');
-  await main.getByText(/Em 730 dias, com R\$\s?20\.000,00/).waitFor();
-  assert.equal(await main.locator('.rf-item').count(), 6, 'seis produtos');
-  const txt = await main.innerText(); assert.ok(!/falsefalse|undefined|NaN/.test(txt), 'sem lixo na tela'); assert.ok(/Equivale a um CDB de 100% do CDI/.test(txt), 'CDB de 100% equivale a 100%');
-  await main.getByRole('button', { name: '1 mês' }).click(); assert.equal(await p.locator('#rf-dias').inputValue(), '30'); await p.locator('#rf-dias').fill('20'); await main.getByText(/Prazo menor que 30 dias/).waitFor();
-  await p.locator('#rf-dias').fill('365'); await p.locator('#rf-emitida').fill('2027-01-01'); await main.getByText(/5% de IR na fonte \(Lei 15\.588\/2026\)\. Coberta/).waitFor(); await main.getByText(/emissão em 01\/01\/2027: 5% de IR \(Lei 15\.588\)/).waitFor(); await p.locator('#rf-emitida').fill('2026-12-31'); await main.getByText(/isenta de IR \(aplicado até 31\/12\/2026\)\. Coberta/).waitFor(); await main.getByRole('button', { name: /Vou aplicar agora/ }).click(); assert.equal(await p.locator('#rf-emitida').inputValue(), ''); await main.getByText(/aplicação hoje/).waitFor();
-  await p.locator('#rf-cdb').fill('abc'); await main.getByText(/Confira a % do CDI do CDB/).waitFor(); await p.locator('#rf-cdb').fill('110');
+  await main.getByText(/Em 730 dias, com R\$\s?20\.000,00, o maior líquido estimado/).waitFor();
+  assert.equal(await main.locator('.rf-item').count(), 4, 'três ofertas e a poupança');
+  assert.equal(await main.locator('.rf-ref').count(), 1, 'poupança como referência');
+  let txt = await main.innerText(); assert.ok(!/falsefalse|undefined|NaN|\[object/.test(txt), 'sem lixo na tela'); assert.ok(/Equivale a um CDB de 100% do CDI/.test(txt), 'CDB de 100% equivale a 100%');
+  assert.ok(!/melhor|vale a pena/i.test(txt), 'sem "melhor" nem "vale a pena"'); assert.ok(/Conta educativa com as regras vigentes; não é recomendação de investimento/.test(txt), 'rodapé da CVM');
+  await main.getByRole('button', { name: '1 ano' }).click(); const d1 = +await p.locator('#rf-dias').inputValue(); assert.ok(d1 === 365 || d1 === 366, String(d1)); assert.ok(await p.locator('#rf-venc').inputValue());
+  await p.locator('#rf-dias').fill('20'); await main.getByText(/Prazo menor que 30 dias/).waitFor(); assert.equal(await p.locator('#rf-venc').inputValue(), '', 'digitar o prazo limpa o vencimento');
+  await p.locator('#rf-dias').fill('90'); await main.getByText(/não dá para resgatar antes de 6 meses/).first().waitFor();
+  await p.locator('#rf-dias').fill('365');
+  const of2 = main.locator('.rf-oferta').nth(1); await of2.locator('summary', { hasText: 'Mais detalhes' }).click();
+  await p.locator('#rf-of-emitida-2').fill('2027-01-01'); await of2.getByText(/Imposto: 5% de IR \(Lei 15\.588\)/).waitFor();
+  await p.locator('#rf-of-emitida-2').fill('2026-12-31'); await of2.getByText(/isento \(aplicado até 31\/12\/2026\)/).waitFor();
+  await p.locator('#rf-of-taxa-1').fill('abc'); await main.getByText(/Confira a taxa da oferta 1/).waitFor(); await p.locator('#rf-of-taxa-1').fill('110');
+  await main.getByText(/CDB de 110% do CDI/).first().waitFor();
+  // Tirar até sobrar uma: pede a segunda; depois + Oferta (CRA) mostra o aviso de sem FGC; com 4, some o botão.
+  await main.getByRole('button', { name: 'Tirar a oferta 3' }).click(); await main.getByRole('button', { name: 'Tirar a oferta 2' }).click();
+  await main.getByText(/Coloque pelo menos 2 ofertas/).waitFor();
+  await main.locator('.rf-mais summary').click(); await main.getByRole('group', { name: 'Tipo da nova oferta' }).getByRole('button', { name: 'CRA' }).click();
+  await main.getByText(/Sem FGC: se a empresa não pagar/).first().waitFor(); await main.getByText(/O IPCA futuro é uma hipótese/).waitFor();
+  await main.locator('.rf-premissas summary').click(); await p.locator('#rf-p-ipca').fill('6'); await main.getByText(/a conta usa 6% ao ano/).waitFor();
+  for (const t of ['Tesouro Prefixado', 'LCD']) { await main.locator('.rf-mais summary').click(); await main.getByRole('group', { name: 'Tipo da nova oferta' }).getByRole('button', { name: t, exact: true }).click(); }
+  assert.equal(await main.locator('.rf-oferta').count(), 4); assert.equal(await main.locator('.rf-mais').count(), 0, 'com 4 ofertas some o + Oferta'); await main.getByText('Até 4 ofertas por vez.').waitFor();
+  await main.getByText(/Prefixado e IPCA\+ podem valer menos se vendidos antes/).waitFor();
+  await p.locator('#rf-of-tipo-4').selectOption('cdb'); assert.equal(await p.locator('#rf-of-taxa-4').inputValue(), '100', 'trocar o tipo põe a taxa padrão');
+  txt = await main.innerText(); assert.ok(!/falsefalse|undefined|NaN|\[object/.test(txt), 'sem lixo depois das mudanças');
   await foto('comparar');
   // Marcação a mercado
   await main.getByRole('tab', { name: 'Sobe e desce do preço' }).click();

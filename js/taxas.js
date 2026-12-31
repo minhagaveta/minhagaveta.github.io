@@ -103,3 +103,33 @@ export async function ipcaPeriodo(inicio, fim) {
     const r = { valor: acumula(l.map(x => x.valor)), meses: l.length, de: l[0]?.data.slice(0, 7) || '', ate: l.at(-1)?.data.slice(0, 7) || '' }; memo.set(k, r); return r;
   } catch { return null; }
 }
+
+/* ---------- Índices mensais (reajuste de aluguel e contratos) ---------- */
+/** Séries mensais do SGS (variação % no mês): IGP-M 189, IPCA 433, IGP-DI 190. O IVAR (FGV IBRE) não tem série no Banco Central. */
+export const INDICES = { igpm: 189, ipca: 433, igpdi: 190 };
+const KEY_IND = 'gaveta-indices', falhouInd = new Map();
+const lerInd = () => { try { const o = JSON.parse(localStorage.getItem(KEY_IND) || 'null'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
+const mesOk = (m, v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && Number.isFinite(v) && v > -50 && v < 50;
+/**
+ * Variações mensais de um índice (`codigo`: 'igpm' | 'ipca' | 'igpdi') dos meses de `de` até `ate` (datas 'AAAA-MM-DD' ou meses 'AAAA-MM').
+ * Devolve { lista: [{ ym, valor }], valor (acumulado %), meses, de, ate, cache } ou null. Nunca lança: sem rede (ou com resposta estranha),
+ * usa os meses já guardados no aparelho e marca cache: true. Os dados são públicos e ficam fora do cofre.
+ */
+export async function indicePeriodo(codigo, de, ate) {
+  const n = INDICES[codigo]; if (!n || typeof de !== 'string' || typeof ate !== 'string') return null;
+  const m0 = de.slice(0, 7), m1 = ate.slice(0, 7); if (!mesOk(m0, 0) || !mesOk(m1, 0) || m0 > m1) return null;
+  const k = 'ind|' + n + '|' + m0 + '|' + m1; if (memo.has(k)) return memo.get(k);
+  const monta = (lista, cache) => { lista.sort((a, b) => a.ym.localeCompare(b.ym)); return { lista, valor: acumula(lista.map(x => x.valor)), meses: lista.length, de: lista[0]?.ym || '', ate: lista.at(-1)?.ym || '', cache }; };
+  const guardado = () => { const g = lerInd()[codigo]; return g && typeof g === 'object' ? Object.entries(g).filter(([m, v]) => m >= m0 && m <= m1 && mesOk(m, v)).map(([ym, valor]) => ({ ym, valor })) : []; };
+  if (Date.now() - (falhouInd.get(k) || 0) < 5 * 60000 || typeof fetch !== 'function') { const g = guardado(); return g.length ? monta(g, true) : null; }
+  try {
+    const fim = new Date(Date.UTC(+m1.slice(0, 4), +m1.slice(5, 7), 0)).toISOString().slice(0, 10), lim = hoje();
+    const l = (await serie(n, `?formato=json&dataInicial=${br(m0 + '-01')}&dataFinal=${br(fim < lim ? fim : lim)}`)).map(x => ({ ym: x.data.slice(0, 7), valor: x.valor })).filter(x => x.ym >= m0 && x.ym <= m1 && mesOk(x.ym, x.valor));
+    if (!l.length) throw new Error('sem dados');
+    const uniq = [...new Map(l.map(x => [x.ym, x])).values()];
+    try { const o = lerInd(); o[codigo] = { ...(o[codigo] && typeof o[codigo] === 'object' ? o[codigo] : {}), ...Object.fromEntries(uniq.map(x => [x.ym, x.valor])) }; localStorage.setItem(KEY_IND, JSON.stringify(o)); } catch {}
+    const r = monta(uniq, false); memo.set(k, r); return r;
+  } catch {
+    falhouInd.set(k, Date.now()); const g = guardado(); return g.length ? monta(g, true) : null;
+  }
+}

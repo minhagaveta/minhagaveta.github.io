@@ -3,6 +3,7 @@ import * as M from '../js/metas-calc.js';
 import { emptyState, normalizeState } from '../js/state.js';
 
 const tx = (date, amount, cat) => ({ id: date + cat + amount, date, desc: 'x', amount, cat });
+const perto = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} != ${b}`);
 const base = () => { const s = emptyState(); s.goals = M.normaliza({}).goals; return s; };
 
 test('normaliza: vazio, lixo e limites', () => {
@@ -128,4 +129,86 @@ test('normaliza: projetos de vida mantêm modelo, nível, parâmetros, itens, re
   const st = M.statusMeta(m, '2027-01-10'); assert.equal(st.concluida, false); assert.equal(st.pct, 0);
   // Pelo estado inteiro também.
   assert.equal(normalizeState({ tx: [{ id: 't1', date: '2026-12-01', amount: -100, cat: 'outros' }], goals: { list: [bebe] } }).goals.list[0].itens[2].tx[0], 't1');
+});
+
+import * as P from '../js/projetos-calc.js';
+test('projetos de vida: cada modelo monta uma meta válida que sobrevive à normalização', () => {
+  for (const k of M.MODELOS) {
+    const m = P.monta({ modelo: k, due: '2027-10-10', hoje: '2026-12-31' });
+    assert.equal(m.modelo, k); assert.equal(m.ref, P.MODELOS[k].ref); assert.equal(m.target, M.alvoItens(m.itens)); assert.ok(m.itens.length > 0 && m.itens.length <= M.MAX_ITENS, k);
+    assert.ok(m.itens.every(i => i.id.startsWith(i.id.split('~')[0] + '~') && Number.isSafeInteger(i.prev) && i.prev >= 0), k);
+    const n = M.normaliza({ goals: { list: [m] } }).goals.list[0]; assert.deepEqual(n, m, k);
+    for (const i of m.itens) assert.ok(P.referenciaDoItem(m, i), `${k}: faixa de ${i.nome}`);
+  }
+  assert.throws(() => P.monta({ modelo: 'nave' }), /Modelo/);
+  assert.equal(P.referenciaDoItem(P.monta({ modelo: 'bebe', due: '2027-08-01' }), { id: crypto.randomUUID(), nome: 'Meu item' }), null, 'item criado pela pessoa não tem faixa');
+});
+
+test('projetos de vida: níveis, parâmetros e opcionais', () => {
+  const tot = (k, o = {}) => P.monta({ modelo: k, due: '2027-10-10', ...o }).target;
+  for (const k of ['bebe', 'casamento', 'sozinho', 'reforma', 'intercambio']) assert.ok(tot(k, { nivel: 'eco' }) < tot(k, { nivel: 'medio' }) && tot(k, { nivel: 'medio' }) < tot(k, { nivel: 'alto' }), k);
+  // Casamento: média ÷ 124 × convidados (derivado), mais civil e lua de mel.
+  const c = P.monta({ modelo: 'casamento', nivel: 'eco', par: { convidados: 124 }, due: '2027-10-10' });
+  const festa = c.itens.filter(i => !['civil', 'luademel'].includes(i.id.split('~')[0])).reduce((a, i) => a + i.prev, 0);
+  assert.ok(Math.abs(festa - P.CASAMENTO.media) <= 11, String(festa)); assert.ok(tot('casamento', { par: { convidados: 200 } }) > tot('casamento', { par: { convidados: 50 } }));
+  assert.equal(tot('casamento', { par: { convidados: 0 } }), tot('casamento', { par: { convidados: 124 } }), 'convidados 0 ou vazio usa a média');
+  // Morar sozinho: 40 m² a R$ 50,98 → cerca de R$ 3.568 por mês.
+  const s = P.monta({ modelo: 'sozinho', due: '2027-10-10' }); assert.equal(P.totais(s).mensal, 356835);
+  const j = P.monta({ modelo: 'juntos', due: '2027-10-10' }); assert.equal(j.par.pessoas, 2); assert.equal(P.totais(j).mensal, 356835 + 84595 + 23320, 'mercado e transporte por pessoa');
+  assert.deepEqual(P.partes(100001, [0, 0]), [50001, 50000]); assert.deepEqual(P.partes(90000, [200000, 100000]), [60000, 30000]); assert.deepEqual(P.partes(100, [300000, 0]), [100, 0]); assert.deepEqual(P.partes(100), [50, 50]);
+  // Reforma: imprevistos e perda saem da obra; caçamba e projeto ficam zerados.
+  const r = P.monta({ modelo: 'reforma', nivel: 'medio', par: { m2: 10 }, due: '2027-10-10' }), v = k => r.itens.find(i => i.id.startsWith(k + '~')).prev;
+  assert.equal(v('obra'), 2250000); assert.equal(v('imprevistos'), 337500); assert.equal(v('perda'), 225000); assert.equal(v('cacamba'), 0);
+  assert.deepEqual(P.referenciaDoItem({ ...r, nivel: 'alto' }, r.itens[0]).faixa, [3000000, null], 'reforma pesada: a partir de');
+  // Intercâmbio: semanas interpoladas; visto só com cotação e se ligado; IOF de 3,5%.
+  assert.deepEqual(P.pacote({ semanas: 4 }), [1435000, 4170000]); assert.deepEqual(P.pacote({ semanas: 12 }), [3180000, 9970000]); assert.deepEqual(P.pacote({ semanas: 8 }), [2307500, 7070000]); assert.deepEqual(P.pacote({ semanas: 0 }), P.pacote({ semanas: 4 }));
+  const sem = P.monta({ modelo: 'intercambio', due: '2027-10-10', par: { semanas: 12, moeda: 'USD', cotacao: 5.43 } }); assert.ok(!sem.itens.some(i => i.id.startsWith('visto~')), 'visto começa desligado');
+  const com = P.monta({ modelo: 'intercambio', due: '2027-10-10', par: { semanas: 12, moeda: 'USD', cotacao: 5.43 }, opcionais: ['visto'] }), visto = com.itens.find(i => i.id.startsWith('visto~'));
+  assert.equal(visto.prev, Math.round(435 * 5.43 * 100)); assert.equal(P.monta({ modelo: 'intercambio', due: '2027-10-10', par: { cotacao: 0, moeda: 'USD' }, opcionais: ['visto'] }).itens.find(i => i.id.startsWith('visto~')).prev, 0);
+  const iof = com.itens.find(i => i.id.startsWith('iof~')).prev, base = ['curso', 'moradia', 'vida', 'seguro'].reduce((a, k) => a + com.itens.find(i => i.id.startsWith(k + '~')).prev, 0); assert.equal(iof, Math.round(base * 0.035));
+  // Carro: preço digitado, transferência de MG e IPVA proporcional (4%, meses que faltam no ano).
+  const car = P.monta({ modelo: 'carro', par: { preco: 10000000 }, due: '2027-07-15' }), cv = k => car.itens.find(i => i.id.startsWith(k + '~')).prev;
+  assert.equal(cv('carro'), 10000000); assert.equal(cv('documentacao'), 28371); assert.equal(cv('ipva'), Math.round(10000000 * 0.04 * 6 / 12)); assert.equal(car.nivel, 'medio');
+  // Bebê: opcionais desligados por padrão; ligados entram.
+  const b = P.monta({ modelo: 'bebe', due: '2027-08-01' }); assert.ok(!b.itens.some(i => /^(parto|prenatal|formula|bercario|baba|plano)~/.test(i.id)));
+  assert.ok(P.monta({ modelo: 'bebe', due: '2027-08-01', opcionais: ['parto', 'baba'] }).itens.some(i => i.id.startsWith('parto~')));
+});
+
+test('projetos de vida: totais, pago acima do previsto, alvo manual e custo depois da data', () => {
+  const m = P.monta({ modelo: 'bebe', due: '2027-08-01', hoje: '2026-12-31' }), [enx, farm] = m.itens.filter(i => i.tipo === 'unico');
+  Object.assign(enx, { pago: enx.prev + 50000, feito: true }); Object.assign(farm, { pago: 50000 });
+  const t = P.totais(m); assert.equal(t.excesso, 50000); assert.equal(t.faltaPagar, farm.prev - 50000); assert.equal(t.abertos, 1); assert.equal(t.feitos, 1); assert.ok(t.faltaPagar >= 0);
+  // Bebê: o mês fica mais caro só por 24 meses a partir da data.
+  const c = P.custoMensalDepois(m); assert.equal(c.de, '2027-08-01'); assert.equal(c.ate, '2029-08-01'); assert.equal(c.porMes, P.totais(m).mensal);
+  assert.equal(P.custoMensalEm(m, '2027-07-31'), 0); assert.equal(P.custoMensalEm(m, '2028-01-01'), c.porMes); assert.equal(P.custoMensalEm(m, '2029-08-01'), 0);
+  assert.equal(P.custoMensalDepois(P.monta({ modelo: 'sozinho', due: '2027-03-01' })).ate, '', 'morar sozinho não tem fim');
+  // Parto antecipado: mudar a data recalcula o período.
+  m.due = '2027-07-01'; assert.equal(P.custoMensalDepois(m).ate, '2029-07-01');
+  // Alvo manual não muda com os itens; apagar item não mexe nos depósitos.
+  m.deposits = [{ id: 'd', date: '2027-01-05', value: 10000 }];
+  const n = M.normaliza({ goals: { list: [{ ...m, target: 123400, alvoManual: true, itens: m.itens.slice(1) }] } }).goals.list[0];
+  assert.equal(n.target, 123400); assert.equal(n.deposits.length, 1); assert.equal(n.itens.length, m.itens.length - 1);
+  // Data a mais de 10 anos e data vencida: o ritmo continua funcionando.
+  assert.equal(M.ritmo(100000, '2026-12-31', '2026-12-31').vencida, true); assert.ok(M.ritmo(100000, '2026-12-31', '2038-01-01').porMes > 0);
+});
+
+test('projetos de vida: cabe no mês só com receita no extrato', () => {
+  const s = base(); assert.deepEqual(P.cabeNoMes(s, 50000, '2026-12-20'), { sem: true, porMes: 50000 });
+  s.tx = [tx('2026-10-05', 500000, '_receita'), tx('2026-11-05', 500000, '_receita'), tx('2026-10-06', -200000, 'moradia'), tx('2026-11-06', -200000, 'moradia')];
+  const c = P.cabeNoMes(s, 100000, '2026-12-20'); assert.equal(c.receita, 500000); assert.equal(c.essencial, 200000); assert.equal(c.livre, 300000); assert.equal(c.cabe, true); perto(c.pct, 100 / 3);
+  assert.equal(P.cabeNoMes(s, 400000, '2026-12-20').cabe, false);
+  assert.deepEqual(M.receitaTipica(s, '2026-12-20'), { valor: 500000, meses: 2 });
+});
+
+test('projetos de vida: lembretes 30 dias antes, ritmo e modo discreto', () => {
+  const s = base(), m = P.monta({ modelo: 'bebe', due: '2027-03-01', hoje: '2026-06-01' }); s.goals.list = [m, { id: 'x', name: 'Comum', target: 1000, due: '2027-03-01', created: '2026-06-01', upd: '', deposits: [] }];
+  const l = P.lembretes(s, '2026-12-31', '2027-02-28');
+  assert.deepEqual(l.map(x => [x.data, x.tipo, x.tela]), [['2027-01-01', 'projeto', 'metas'], ['2027-01-30', 'projeto', 'metas']]);
+  assert.match(l[1].texto, /Faltam 2 itens sem pagar em Chegada do bebê/); assert.match(l[0].texto, /atrás do ritmo/);
+  const d = P.lembretes(s, '2026-12-31', '2027-02-28', { discreto: true }); assert.ok(d.every(x => !/beb|Chegada/i.test(x.texto + x.titulo)), 'discreto não revela o modelo');
+  for (const i of m.itens) i.feito = true; m.deposits = [{ id: 'd', date: '2026-12-01', value: m.target }];
+  assert.deepEqual(P.lembretes(s, '2026-12-31', '2027-02-28'), [], 'tudo pago e guardado: sem lembrete');
+  // Data chegou: cartão no app (até 30 dias depois) quando o mês fica mais caro.
+  const j = P.monta({ modelo: 'sozinho', due: '2027-01-10' }); s.goals.list = [j];
+  assert.deepEqual(P.dataChegou(s, '2027-01-05'), []); assert.equal(P.dataChegou(s, '2027-01-20').length, 1); assert.deepEqual(P.dataChegou(s, '2027-03-01'), []);
 });
