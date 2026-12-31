@@ -6,6 +6,7 @@ import * as C from './config.js';
 import { termo } from './glossario.js';
 import * as N from './notificacoes-calc.js';
 import * as K from './avisos-config-calc.js';
+import './avisos-extras.js'; // lembretes das funções novas (golpe, saldo, dívidas, desejos, garantias, desafios, dinheiro esquecido)
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);

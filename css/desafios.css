@@ -1,0 +1,26 @@
+/* Estilos de: desafios (Desafios e conquistas). Sem vermelho: deslize aparece em tom neutro, nunca como fracasso. */
+.des-modelo{margin:0;font-weight:650;color:var(--traco)}
+.des-modelos{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.des-cartao{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:1px solid var(--linha);border-radius:8px;padding:12px 14px;background:var(--folha)}
+.des-cartao>div{flex:1 1 240px}
+.des-cartao .bt{min-height:40px}
+.des-quanto{color:var(--tinta)}
+.des-dias{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px;max-width:560px}
+.des-dias li{height:34px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:600;background:var(--trilho);color:var(--tinta2);border:1px solid transparent}
+.des-dias .d-ok,.des-legenda .d-ok{background:var(--okf);color:var(--ok);border-color:var(--ok)}
+.des-dias .d-folga,.des-legenda .d-folga{background:var(--aviso);color:var(--ouro-t);border-color:var(--latao)}
+.des-dias .d-fora,.des-legenda .d-fora{background:var(--claro);color:var(--tinta2);border-color:var(--campob)}
+.des-dias .d-aguarda,.des-legenda .d-aguarda{background:transparent;border:1px dashed var(--campob)}
+.des-legenda{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}
+.des-legenda li{display:flex;align-items:center;gap:6px}
+.des-legenda i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid transparent}
+.des-i{background:var(--traco)}
+.des-lanc>summary{cursor:pointer;font-weight:600;padding:4px 0}
+.des-lanc ul{margin-top:6px}
+.des-fora{opacity:.7}
+.des-check{display:flex;gap:10px;align-items:center;cursor:pointer}
+.des-hist>summary{cursor:pointer;list-style:none}
+.des-hist>summary h2{display:inline}
+.des-hist>summary::-webkit-details-marker{display:none}
+.des-hist ul{margin-top:10px}
+@media (max-width:480px){.des-cartao .bt{flex:1 1 100%}.des-dias{grid-template-columns:repeat(7,1fr)}}

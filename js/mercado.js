@@ -212,7 +212,7 @@ function detalheCompra(app, c) {
       c.chave && h('p', { class: 'mudo peq' }, 'Chave de acesso: ', M.chaveFormatada(c.chave))),
     folha('Itens', h('ul', { class: 'mc-itens' }, c.itens.map(i => h('li', null, h('div', { class: 'linha' }, h('span', null, i.desc), h('span', { class: 'num empurra' }, brl(i.total))),
       h('small', { class: 'mudo' }, `${qtdTxt(i.qtd, i.un)} × ${brl(i.unit)} · ${M.NOME_SECAO[i.secao]}`))))),
-    h('div', null, h('button', { class: 'bt txt perigo', onclick: async () => {
+    h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => app.ir('compras', { aba: 'garantias', nova: { nome: '', loja: c.loja.slice(0, 40), compra: c.data, valor: c.total, compraMercado: c.id } }) }, 'Guardar garantia'), h('button', { class: 'bt txt perigo', onclick: async () => {
       if (!await confirmar('Excluir esta compra', `A compra sai do Mercado e o uso do vale é desfeito.${c.tx.length ? ` ${plural(c.tx.length, 'O lançamento criado com ela continua', 'Os lançamentos criados com ela continuam')} em Lançamentos.` : ''}`, 'Excluir')) return;
       const i = S.compras.indexOf(c); if (i < 0) return; const usos = S.vales.map(v => [v, v.usos.filter(u => u.compra === c.id)]);
       S.compras.splice(i, 1); M.desfazUsos(S.vales, c.id); app.params = {}; app.salvar();

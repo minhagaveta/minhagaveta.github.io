@@ -50,6 +50,9 @@ export const SINONIMOS = {
   previsto: 'saldo previsto fluxo caixa previsao livre ate salario quanto posso gastar gastar por dia cheque especial negativo quando cai salario 5 dia util previsao mes',
   nota: 'nota saude financeira score pontuacao indice isfb finhealth diagnostico checkup como estou situacao financeira termometro avaliacao',
   cobrancas: 'assinatura streaming netflix cancelar assinatura gasto escondido cacador conta subiu cobranca duplicada tarifa cesta servicos pacote banco juros cheque especial rotativo iof anuidade raio x servicos essenciais gratuitos',
+  antigolpe: 'golpe golpes fraude med devolucao pix contestar contestacao estorno falsa central falso gerente conta segura mao fantasma falso advogado falso parente numero novo bo boletim ocorrencia delegacia virtual 145 banco central pix errado pix grande pausa sos deepfake',
+  compras: 'desejo desejos quero comprar lista desejos fila desejos compra impulso black friday horas trabalho garantia garantias nota fiscal defeito conserto assistencia tecnica troca devolucao arrependimento 7 dias garantia estendida procon consumidor reclamar',
+  desafios: 'desafio desafios conquista conquistas medalha selo mes sem delivery sem ifood semana sem gastar gastar menos economizar guardar por dia poupar todo dia pague se primeiro 52 semanas habito sequencia',
   esquecido: 'dinheiro esquecido valores receber svr banco central pis pasep pis antigo cotas abono abono salarial fgts inativo conta inativa restituicao restituicao nao resgatada lote nota fiscal paulista gaucha mineira cashback pontos milhas vale cartao presente consorcio dividendos esquecidos acoes esquecidas',
   'clt:salario': 'liquido inss imposto ir holerite',
   'clt:ferias': 'ferias decimo 13 terceiro',
@@ -59,7 +62,7 @@ export const SINONIMOS = {
   'rendafixa:comparar': 'comparar cdb lci lca tesouro',
   'rendafixa:cdi': 'rendeu rendimento comparar',
   'ferramentas:semanas': 'desafio 52 semanas guardar poupar habito',
-  'ferramentas:dividas': 'divida quitar bola neve avalanche juros',
+  'ferramentas:dividas': 'divida quitar bola neve avalanche juros acordo renegociar renegociacao proposta desenrola nome sujo negativado serasa registrato superendividamento repactuacao',
 };
 /** Palavras com dono: quando a busca é uma delas, a tela dona vem primeiro (ex.: "empréstimo" leva a Quem me deve, antes do CET). */
 const DONO = { emprestimo: 'emprestimos', emprestei: 'emprestimos', imposto: 'impostos', boleto: 'boleto', gasolina: 'carro', cofrinho: 'metas', caixinha: 'metas', duplicado: 'duplicados', viagem: 'viagem', mercado: 'mercado', supermercado: 'mercado', cupom: 'mercado' };
@@ -149,7 +152,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

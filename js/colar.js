@@ -6,6 +6,7 @@ import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify, markDuplicates, recategorize } from './finance.js';
 import { termo } from './glossario.js';
 import * as C from './colar-calc.js';
+import { pareceGolpe } from './esquecido-calc.js';
 import { conferirNovos, gravarConferidos, quando } from './duplicados.js'; import { procuraParecidos, horaValida, NIVEIS, ORIGENS, origem } from './duplicados-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -54,7 +55,8 @@ function cartao(app, x, total) {
       campo('Tipo', h('select', { id: id('dir'), value: x.amount > 0 ? 'in' : 'out', onchange: e => { x.amount = (e.target.value === 'in' ? 1 : -1) * Math.abs(x.amount); x.reconhecido = true; if (e.target.value === 'in' && x.cat === 'outros') x.cat = RECEITA; caixa.querySelector('select[id^="colar-cat"]').value = x.cat; repetidos(s, [x]); notas(); total(); caixa.querySelector('.num').textContent = (x.amount > 0 ? '+ ' : '− ') + brl(Math.abs(x.amount)); } }, h('option', { value: 'out' }, 'Saída'), h('option', { value: 'in' }, 'Entrada'))),
       campo(termo('centro-custo', 'Centro de custo'), h('select', { id: id('cat'), onchange: e => { x.cat = e.target.value; x.review = false; } }, opcoes(s, x.cat))),
       campo('Conta', h('input', { id: id('conta'), maxlength: 60, list: 'colar-contas', value: x.account, onchange: e => { x.account = e.target.value.trim() || 'Manual'; x.escolhido = null; repetidos(s, [x]); ok.checked = usa(x); caixa.classList.toggle('fora', !usa(x)); notas(); total(); } }))),
-    nota, x.origem && h('details', { class: 'peq' }, h('summary', null, 'Texto lido'), h('p', { class: 'colar-origem mudo' }, x.origem)));
+    nota, x.tipo === 'pix-enviado' && x.amount < 0 && h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt colar-golpe', onclick: () => app.ir('antigolpe', { modo: 'sos', colar: { date: x.date, time: x.time || '', amount: Math.abs(x.amount) } }) }, 'Foi golpe?')), // atalho do Kit antigolpe
+    x.origem && h('details', { class: 'peq' }, h('summary', null, 'Texto lido'), h('p', { class: 'colar-origem mudo' }, x.origem)));
   notas(); return caixa;
 }
 
@@ -87,13 +89,17 @@ function resultado(app, res) {
     h('p', { class: 'mudo' }, 'Na tela de boleto e Pix você vê para quem é, o valor e o vencimento antes de pagar no app do banco.'),
     h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => { const codigo = mem.texto; mem = null; app.ir('boleto', { codigo }); } }, 'Abrir a tela de boleto e Pix'))));
   repetidos(s, r.itens);
+  // Kit antigolpe: mensagem de "dinheiro esquecido" com link costuma ser golpe. Só avisa, com calma.
+  const isca = pareceGolpe(mem.texto) && h('div', { class: 'nota aviso pilha j', id: 'colar-isca' }, h('strong', null, 'Cuidado: esta mensagem tem jeito de golpe.'),
+    h('p', null, 'Ela fala de dinheiro a receber e traz um link. Banco, governo e Receita não mandam link assim. Não abra o link; se quiser conferir, entre você mesmo no site oficial.'),
+    h('div', null, h('button', { type: 'button', class: 'bt txt', onclick: () => app.ir('antigolpe') }, 'Abrir o Kit antigolpe')));
   const ign = r.ignorados.length > 0 && h('div', { class: 'pilha j' }, r.ignorados.map(g => h('p', { class: 'nota aviso' }, g.motivo, g.origem && h('small', { class: 'colar-origem mudo' }, ` "${g.origem.slice(0, 120)}${g.origem.length > 120 ? '…' : ''}"`))));
-  if (!r.itens.length) return res.replaceChildren(folha('Nada para incluir', ign || h('p', { class: 'nota aviso' }, 'Não achei valores em reais no texto. Confira se copiou a mensagem inteira, com o valor (por exemplo, R$ 45,90).')));
+  if (!r.itens.length) return res.replaceChildren(...[isca, folha('Nada para incluir', ign || h('p', { class: 'nota aviso' }, 'Não achei valores em reais no texto. Confira se copiou a mensagem inteira, com o valor (por exemplo, R$ 45,90).'))].filter(Boolean));
   total();
   res.replaceChildren(folha(`Confira antes de incluir: ${plural(r.itens.length, 'lançamento encontrado', 'lançamentos encontrados')}`,
     h('p', { class: 'mudo' }, 'Corrija o que precisar. Nada é gravado até você tocar em Incluir. Se mudar o centro de custo, o app aprende para a próxima vez.'),
     h('datalist', { id: 'colar-contas' }, [...new Set(['Manual', ...s.accounts.map(a => a.name)])].map(n => h('option', { value: n }))),
-    ign, h('div', { class: 'pilha' }, r.itens.map(x => cartao(app, x, total))), resumo, err, h('div', { class: 'linha' }, bt, h('button', { type: 'button', class: 'bt txt', onclick: () => { mem = null; app.tela(); } }, 'Descartar'))));
+    isca, ign, h('div', { class: 'pilha' }, r.itens.map(x => cartao(app, x, total))), resumo, err, h('div', { class: 'linha' }, bt, h('button', { type: 'button', class: 'bt txt', onclick: () => { mem = null; app.tela(); } }, 'Descartar'))));
 }
 
 function guia() {

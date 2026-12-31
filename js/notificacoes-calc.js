@@ -78,6 +78,9 @@ const vencFatura = (fecha, cfg) => cfg.due ? noMes(cfg.due > cfg.close ? fecha.s
  * Avisos dos próximos `dias` dias, em ordem de envio: [{ id, tipo, quando (Date), titulo, texto, tela, tag }].
  * Só entram os que ainda não passaram. Cada tipo é calculado à parte: um erro num tipo não derruba os outros.
  */
+/** Outras fontes de avisos (cada módulo registra a sua em js/avisos-extras.js): fn(state, hoje, fim, prefs) -> [{ tipo, data, titulo, texto, tela, tag }]. */
+const FONTES = [];
+export const registraFonte = fn => { if (typeof fn === 'function' && !FONTES.includes(fn)) FONTES.push(fn); };
 export function planejar(state, prefs = state?.notificacoes, agora = new Date(), { dias = JANELA_DIAS, renovar = true } = {}) {
   const p = normaliza({ notificacoes: prefs }).notificacoes, s = O(state), hoje = isoLocal(agora), fim = somaDias(hoje, dias), limite = agora.getTime() + dias * 864e5;
   const out = [], v = (txt, valor) => p.discreto || !valor ? txt : `${txt} ${reais(valor)}`;
@@ -134,6 +137,7 @@ export function planejar(state, prefs = state?.notificacoes, agora = new Date(),
     for (let ym = somaMes(hoje.slice(0, 7), 1); ym <= fim.slice(0, 7); ym = somaMes(ym, 1)) { const ant = somaMes(ym, -1);
       add('resumo', ym + '-01', 'Resumo do mês', `${nomeMes(ant)[0].toUpperCase() + nomeMes(ant).slice(1)} acabou. Veja quanto entrou, quanto saiu e quanto sobrou.`, 'fechamento', ant); }
   });
+  for (const f of FONTES) tenta(() => { for (const l of f(s, hoje, fim, p) || []) if (l?.tipo && l.data) add(l.tipo, l.data, l.titulo, l.texto, l.tela, l.tag); });
   out.sort((a, b) => a.quando - b.quando || a.id.localeCompare(b.id));
   const lista = out.slice(0, MAX_AVISOS - (renovar ? 1 : 0));
   // Se a pessoa não abrir o app por quase um mês, a fila acaba: um último aviso pede para abrir e renovar.

@@ -9,6 +9,7 @@ export const CLASSES = {
   etf: 'ETFs', acoes: 'Ações', exterior: 'Exterior e BDRs', cripto: 'Criptoativos', outros: 'Outros',
 };
 import { normalizaExtras } from './extras-estado.js';
+import { extrasDivida, normalizaSaida } from './saida-calc.js';
 export const uid = () => crypto.randomUUID();
 export const emptyState = () => ({ schema: 1, demo: false, centers: DEFAULT_CENTERS.map(c => ({ ...c })), rules: [], tx: [], accounts: [], imports: [], assets: [], profile: null, consent: null, backupAt: '', groups: [], plan: emptyPlan(), tools: emptyTools(), bills: [], ...normalizaExtras({}) });
 export const emptyPlan = () => ({ method: '', income: 0, save: 0, maps: {}, amounts: {}, notes: {} });
@@ -29,7 +30,8 @@ export const dividasQuitadas = debts => (debts || []).filter(d => d.quitada);
 /** Dívida com saldo 0 vira quitada com data (a que veio ou hoje), em vez de sumir. Saldo de volta acima de 0 reabre. Até 30 abertas e 30 quitadas. */
 function dividas(lista, V) {
   const ds = L(lista).map(d => {
-    const n = { id: S(d.id, 60) || uid(), name: S(d.name, 60) || 'Dívida', balance: V(d.balance), rate: Number.isInteger(d.rate) && d.rate >= 0 && d.rate <= 10000 ? d.rate : 0, min: V(d.min) };
+    // Campos novos opcionais (Saída do vermelho): tipo, credor, venc, negativada, origem, propostas, acordo. Só entram se vierem válidos.
+    const n = { id: S(d.id, 60) || uid(), name: S(d.name, 60) || 'Dívida', balance: V(d.balance), rate: Number.isInteger(d.rate) && d.rate >= 0 && d.rate <= 10000 ? d.rate : 0, min: V(d.min), ...extrasDivida(d) };
     if (n.balance > 0) return n;
     if ((d.balance !== 0 || !S(d.name, 60)) && !D(d.quitada)) return null; // saldo inválido (lixo): sai, como antes
     return { ...n, quitada: D(d.quitada) || hojeLocal(), ...(V(d.antes) > 0 && { antes: V(d.antes) }) };
@@ -65,7 +67,7 @@ export function normalizeState(o) {
     amounts: Object.fromEntries(Object.entries(obj(P.amounts)).filter(([m]) => m === 'basezero' || m === 'envelopes').map(([m, x]) => [m, Object.fromEntries(Object.entries(obj(x)).filter(([c, v]) => (centros.has(c) || c === '_poupar') && V(v) > 0))])),
     notes: Object.fromEntries(Object.entries(obj(P.notes)).filter(([k, v]) => /^\d{4}-\d{2}$/.test(k) && typeof v === 'string' && v.trim()).sort().slice(-24).map(([k, v]) => [k, v.slice(0, 2000)])) };
   const T = obj(o.tools), DS = obj(T.desafio);
-  s.tools = { debts: dividas(T.debts, V), extra: V(T.extra),
+  s.tools = { debts: dividas(T.debts, V), extra: V(T.extra), ...(T.saida && typeof T.saida === 'object' && { saida: normalizaSaida(T.saida) }),
     desafio: { start: D(DS.start), base: V(DS.base) || 100, reverse: DS.reverse === true, done: [...new Set(Array.isArray(DS.done) ? DS.done.filter(n => Number.isInteger(n) && n >= 1 && n <= 52) : [])].sort((a, b) => a - b) } };
   // Contas a vencer: mensais (dia do mês) ou únicas (data). paid guarda os meses pagos (AAAA-MM).
   s.bills = L(o.bills).map(b => ({ id: S(b.id, 60) || uid(), name: S(b.name, 60), amount: V(b.amount), kind: b.kind === 'unica' ? 'unica' : 'mensal', day: Number.isInteger(b.day) && b.day >= 1 && b.day <= 31 ? b.day : 1, date: D(b.date), cat: centros.has(b.cat) ? b.cat : '', paid: [...new Set(Array.isArray(b.paid) ? b.paid.filter(m => /^\d{4}-\d{2}$/.test(m)) : [])].sort().slice(-36) })).filter(b => b.name && (b.kind === 'mensal' || b.date)).slice(0, 100);

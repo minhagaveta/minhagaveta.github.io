@@ -4,7 +4,7 @@ import { h, svg, brl0, dec, plural, mesNome, icone, vibra } from './ui.js';
 import * as F from './finance.js'; import * as R from './profile.js'; import * as P from './plano.js'; import * as M from './metas-calc.js';
 import * as A from './anuais-calc.js'; import * as V from './viagem-calc.js'; import * as K from './carro-calc.js'; import * as E from './emprestimos-calc.js';
 import * as RC from './recorrentes-calc.js'; import * as DC from './duplicados-calc.js'; import * as C from './cotacoes-calc.js'; import * as Cot from './cotacoes.js';
-import * as ES from './esquecido-calc.js'; import * as NT from './nota-calc.js'; import { rendaMensalMedia } from './proventos-calc.js'; import { patrimonio } from './patrimonio-calc.js'; import { taxaAtual } from './taxas.js'; import { VERBETES } from './glossario.js';
+import * as ES from './esquecido-calc.js'; import * as NT from './nota-calc.js'; import * as AG from './antigolpe-calc.js'; import { rendaMensalMedia } from './proventos-calc.js'; import { patrimonio } from './patrimonio-calc.js'; import { taxaAtual } from './taxas.js'; import { VERBETES } from './glossario.js';
 
 /* ---------- Dados vivos: cada um devolve texto, [texto, tom] ou nada ---------- */
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -23,6 +23,7 @@ const VIVO = {
   fechamento: s => { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); if (md >= 1226 || md <= 131) { const a = md >= 1226 ? d.getFullYear() : d.getFullYear() - 1; return [`Feche ${a} e planeje ${a + 1}`, 'acc']; }
     if (!s.tx.length) return null; d.setDate(1); d.setMonth(d.getMonth() - 1); return `Resumo de ${d.toLocaleDateString('pt-BR', { month: 'long' })}`; },
   nota: s => { const r = NT.notaResumo(s, hoje()); return r ? [`Nota ${r.nota} de 100 (${r.faixa})`, r.nota >= 60 ? 'pos' : 'acc'] : null; },
+  antigolpe: s => AG.vivo(s),
   esquecido: (s, app) => ES.linhaViva(s.esquecido, hoje(), s.mercado?.vales),
   metas: s => { const Rs = M.reserva(s, R.reserveTarget(s.profile?.answers)); if (!Rs.essencial) return s.goals?.list?.length ? plural(s.goals.list.length, 'meta', 'metas') : null; const c = Math.round(Rs.cobertos * 10) / 10;
     return [`Reserva cobre ${dec(c)} ${c >= 2 || c === 0 ? 'meses' : 'mês'}`, c >= Rs.meses ? 'pos' : 'acc']; },
@@ -62,15 +63,16 @@ export const AREAS = [
   { id: 'dinheiro', nome: 'Dinheiro', sub: 'Lançamentos e contas', ic: 'bolsa', hub: 'hub-dinheiro', ilu: 'a-dinheiro', vivo: 'lancamentos', frase: 'Tudo o que entra e sai: lançamentos, contas, cartões e o que vem do banco.', blocos: [
     ['No dia a dia', [c('lancamentos', 'Lançamentos', 'Cada entrada e saída, separada por dia. Toque para corrigir.'), c('contas', 'Contas a vencer', 'Aluguel, luz e internet com aviso antes do vencimento.'),
       c('cartoes', 'Cartões e parcelas', 'Parcelas de cada fatura, o melhor dia de compra e o custo real de parcelar.'), c('recorrentes', 'Lançamentos automáticos', 'Salário, aluguel e assinaturas entram sozinhos na data.'),
-      c('mercado', 'Mercado', 'Cupom fiscal pelo QR code, lista de compras, preços e saldo dos vales.')]],
+      c('mercado', 'Mercado', 'Cupom fiscal pelo QR code, lista de compras, preços e saldo dos vales.'),
+      c('compras', 'Compras grandes', 'Fila de desejos com espera e preço em horas de trabalho, e as garantias de cada compra.')]],
     ['Trazer do banco', [c('importar', 'Importar extrato', 'OFX, Excel, CSV ou a fatura em PDF, lidos neste aparelho.'), c('colar', 'Colar do banco', 'Cole o SMS, a notificação ou o comprovante e confira.'),
       c('boleto', 'Ler boleto ou Pix', 'A câmera lê o código e cria a conta a vencer.'), c('bancos', 'Como exportar do banco', 'Onde baixar o extrato no app de cada banco, passo a passo.')]],
     ['Organizar', [c('cobrancas', 'Conferir cobranças', 'Assinaturas, contas que subiram e tarifas e juros do banco.'), c('duplicados', 'Revisar duplicados', 'Lançamentos que parecem o mesmo gasto, para ficar com um só.'), c('centros', 'Centros de custo', 'As caixas onde cada gasto cai: moradia, mercado, lazer…')]]] },
   { id: 'planejar', nome: 'Planejar', sub: 'Plano e caixinhas', ic: 'alvo', hub: 'hub-planejar', ilu: 'a-planejar', vivo: 'metas', frase: 'Decida para onde vai o dinheiro do mês, guarde para o que importa e cuide da casa e das dívidas.', blocos: [
     ['Seu mês', [c('plano', 'Plano do mês', 'Kakebo, 50/30/20 ou o seu jeito, comparado com o que aconteceu.')]],
     ['Guardar', [c('metas', 'Reserva e caixinhas', 'A reserva de emergência e as metas com data, com quanto guardar por mês.'), c('anuais', 'Despesas do ano', 'IPVA, IPTU, matrícula e seguros divididos em parcelas mensais.'),
-      c('ferramentas', 'Desafio das 52 semanas', 'Um valor que cresce toda semana até virar uma reserva.', { ilu: 'semanas', params: { ferramenta: 'semanas' } })]],
-    ['Dívidas, casa e família', [c('ferramentas', 'Sair das dívidas', 'Bola de neve ou avalanche: qual ordem termina antes e paga menos juros.', { ilu: 'dividas', params: { ferramenta: 'dividas' } }),
+      c('desafios', 'Desafios e conquistas', 'Um desafio curto por vez, como um mês sem delivery, mais as 52 semanas e as suas conquistas.', { ilu: 'semanas' })]],
+    ['Dívidas, casa e família', [c('ferramentas', 'Sair das dívidas', 'Bola de neve ou avalanche, avaliar proposta de acordo e saber quando o nome sai do cadastro.', { ilu: 'dividas', params: { ferramenta: 'dividas' } }),
       c('dividir', 'Dividir despesas', 'Contas da casa pela renda ou meio a meio, com o Pix do acerto.'), c('emprestimos', 'Quem me deve', 'Dinheiro emprestado a amigos e família, com devoluções e prazos.')]],
     ['Projetos', [c('viagem', 'Viagens', 'Orçamento, quanto guardar até a data e os gastos da viagem.'), c('carro', 'Diário do carro', 'Abastecimentos, consumo, revisão e quanto custa ter o carro.'),
       c('ferramentas', 'Todas as ferramentas', 'A lista completa, com busca, para achar qualquer cálculo.')]]] },
@@ -85,7 +87,7 @@ export const AREAS = [
   { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, senha e cópias', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [
     ['Ajuda', [c('tutorial', 'Ajuda e tutorial', 'Trilhas curtas na própria tela e um chat que tira dúvidas.'), c('glossario', 'Glossário e guias', 'Cada palavra do mundo das finanças com exemplo em reais.'),
       c('ajuda', 'Como usar', 'O caminho de cada ferramenta, do primeiro extrato ao relatório.'), c('sobre', 'Sobre a Gaveta', 'Por que ela existe e como cuida dos seus dados.')]],
-    ['Conta e segurança', [c('conta', 'Segurança e dados', 'Senha, chave de recuperação, cópia cifrada, nuvem e grupos.'), c('trava', 'Trava com digital', 'Tranque a tela com a digital, o rosto ou um PIN.'), c('notificacoes', 'Notificações', 'Avisos de contas, fatura e metas, mesmo com o app fechado.'),
+    ['Conta e segurança', [c('antigolpe', 'Kit antigolpe', 'Confira antes de um Pix e saiba o que fazer se caiu num golpe.'), c('conta', 'Segurança e dados', 'Senha, chave de recuperação, cópia cifrada, nuvem e grupos.'), c('trava', 'Trava com digital', 'Tranque a tela com a digital, o rosto ou um PIN.'), c('notificacoes', 'Notificações', 'Avisos de contas, fatura e metas, mesmo com o app fechado.'),
       c('legal', 'Privacidade e termos', 'O resumo da Política de Privacidade, os Termos de Uso e o seu aceite.')]]] }];
 let existe = () => true; // o app informa quais telas existem: um cartão de tela que ainda não existe não aparece
 export const conhece = f => { existe = f; };
@@ -118,6 +120,8 @@ const ILU = {
   previsto: [['l', 8, 54, 56, 54, 'l'], ['p', 'M8 22l10 6 9-10 9 18 10-8 10 4', 'l'], ['c', 36, 36, 4.5, 'o'], ['p', 'M8 22l10 6 9-10 9 18 10-8 10 4V54H8z', 's']],
   nota: [['p', 'M10 44a22 22 0 0 1 44 0', 'aS'], ['p', 'M10 44a22 22 0 0 1 34-18.5', 'aO'], ['l', 32, 44, 42, 30, 'l'], ['c', 32, 44, 4, 'k'], ['l', 8, 52, 56, 52, 'l']],
   cobrancas: [['r', 10, 8, 30, 44, 4, 'b l'], ['l', 16, 18, 34, 18, 'l'], ['l', 16, 26, 30, 26, 'l'], ['l', 16, 34, 26, 34, 'l'], ['c', 42, 40, 10, 's l'], ['l', 49, 47, 56, 54, 'l'], ['c', 42, 40, 4, 'o']],
+  compras: [['p', 'M14 22h36l-3 30H17z', 'b l'], ['p', 'M24 22v-4a8 8 0 0 1 16 0v4', 'l'], ['p', 'M44 30l10 4v6c0 6-4 9-10 11-6-2-10-5-10-11v-6z', 'o'], ['p', 'M40 40l3 3 5-6', 'w']],
+  antigolpe: [['p', 'M32 8l20 7v14c0 13-9 21-20 25-11-4-20-12-20-25V15z', 'b l'], ['c', 32, 30, 9, 's'], ['p', 'M28 30l3 3 6-7', 'lo']],
   esquecido: [['c', 26, 30, 15, 'o'], ['c', 26, 30, 8, 'w'], ['c', 26, 30, 19, 'l'], ['l', 40, 44, 54, 58, 'l'], ['c', 48, 14, 4, 's']],
   mercado: [['p', 'M6 14h8l6 26h28l6-18H17', 'b l'], ['r', 22, 26, 26, 8, 2, 's'], ['c', 24, 48, 4, 'k'], ['c', 44, 48, 4, 'k'], ['c', 40, 15, 4, 'o']],
   carro: [['p', 'M8 44v-7l6-11h26l10 11h4a2 2 0 0 1 2 2v5z', 'b l'], ['p', 'M17 29h10v8H13z', 's'], ['p', 'M31 29h8l7 8H31z', 's'], ['r', 51, 39, 5, 3, 1, 'o'], ['c', 20, 45, 6, 'b l'], ['c', 45, 45, 6, 'b l'], ['c', 20, 45, 2, 'k'], ['c', 45, 45, 2, 'k']],
@@ -161,7 +165,7 @@ const vaiPara = (app, k) => e => { e.preventDefault(); vibra(6); app.ir(k.tela, 
 const linhaVivo = (app, tela) => { const v = vivo(app, tela); return v && h('span', { class: 'hub-vivo', 'data-tom': v[1] }, h('i', { 'aria-hidden': 'true' }), v[0]); };
 function cartao(app, k) {
   return h('a', { class: 'hub-cartao', href: '#' + k.tela, onclick: vaiPara(app, k), 'data-tela': k.tela + (k.params?.ferramenta ? ':' + k.params.ferramenta : '') },
-    h('span', { class: 'hub-ilu' }, ilustra(k.ilu)), h('span', { class: 'hub-txt' }, h('b', { class: 'hub-nome' }, k.nome), h('span', { class: 'hub-desc' }, k.frase), linhaVivo(app, k.ilu === 'semanas' || k.ilu === 'dividas' ? '' : k.tela)),
+    h('span', { class: 'hub-ilu' }, ilustra(k.ilu)), h('span', { class: 'hub-txt' }, h('b', { class: 'hub-nome' }, k.nome), h('span', { class: 'hub-desc' }, k.frase), linhaVivo(app, (k.ilu === 'semanas' && k.tela !== 'desafios') || k.ilu === 'dividas' ? '' : k.tela)),
     h('span', { class: 'hub-seta', 'aria-hidden': 'true' }, icone('direita')));
 }
 function hubTela(app, a, t) {

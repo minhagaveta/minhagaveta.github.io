@@ -13,6 +13,13 @@ export const MEDALHAS = [
   ['reserva-metade', 'Metade da reserva', 'Você chegou à metade da meta da reserva de emergência.'],
   ['reserva-completa', 'Reserva completa', 'A reserva cobre todos os meses que você escolheu.'],
   ['meta-1', 'Primeira meta concluída', 'Um cofrinho chegou ao valor-alvo.'],
+  // Desafios e conquistas (r19): só marcos que melhoram a vida financeira, nunca por usar o app ou gastar.
+  ['reserva-3', 'Três meses de reserva', 'A reserva já cobre três meses de gastos essenciais.'],
+  ['reserva-6', 'Seis meses de reserva', 'A reserva já cobre seis meses de gastos essenciais.'],
+  ['divida-quitada', 'Dívida quitada', 'Você quitou uma dívida em Sair das dívidas ou devolveu um empréstimo em Quem me deve.'],
+  ['mes-azul', 'Mês fechado no azul', 'Um mês terminou com tudo lançado e sem gastar mais do que entrou.'],
+  ['tres-no-plano', 'Três meses no plano', 'Três meses seguidos dentro do plano do mês, sem estourar nada.'],
+  ['desafio-1', 'Primeiro desafio cumprido', 'Você terminou um desafio com todos os dias no plano (contando as folgas).'],
 ];
 
 /* ---------- Validação ---------- */
@@ -149,13 +156,20 @@ export function sequencia(datas, hoje = hojeLocal()) {
   return { semanas: n, folga: n > 0 && folga, estaSemana: tem.has(cur) };
 }
 
-/** Marcos que valem agora. As datas de conquista ficam em goals.medals (nunca se perdem). */
+/** Marcos que valem agora. As datas de conquista ficam em goals.medals (nunca se perdem).
+ * mes-azul e tres-no-plano dependem dos meses encerrados e do plano: saem de desafios-calc (conquistasDosMeses). */
 export function marcos(state, faixa, hoje = hojeLocal()) {
   const r = reserva(state, faixa, hoje), ok = new Set();
   if (r.essencial > 0 && r.cobertos >= 1) ok.add('reserva-1');
   if (r.alvo > 0 && r.tem >= r.alvo / 2) ok.add('reserva-metade');
   if (r.completa) ok.add('reserva-completa');
   if (state.goals.list.some(m => statusMeta(m, hoje).concluida)) ok.add('meta-1');
+  if (r.essencial > 0 && r.cobertos >= 3) ok.add('reserva-3');
+  if (r.essencial > 0 && r.cobertos >= 6) ok.add('reserva-6');
+  // Dívida quitada: a que ficou marcada como quitada em Sair das dívidas, ou um "peguei emprestado" devolvido inteiro em Quem me deve.
+  const pago = x => (Array.isArray(x.movs) ? x.movs : []).reduce((s, m) => s + (m?.valor > 0 ? m.valor : 0), 0);
+  if ((state.tools?.debts || []).some(d => d.quitada) || (state.emprestimos?.regs || []).some(x => x.tipo === 'peguei' && x.valor > 0 && pago(x) >= x.valor)) ok.add('divida-quitada');
+  if ((state.desafios?.hist || []).some(x => x.ok && !x.enc)) ok.add('desafio-1');
   return ok;
 }
 /** Grava a data dos marcos novos. Devolve os ids que acabaram de ser conquistados. */

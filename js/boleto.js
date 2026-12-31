@@ -3,12 +3,15 @@ import { h, brl, dia, toast, campo, icone, vibra } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as C from './boleto-calc.js';
+import { pausa as pausaPix } from './antigolpe-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
 const reais = c => c ? (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const MAX_CONTAS = 100;
+/** Interpreta e, se for Pix, guarda o texto só na memória para voltar da pausa do Kit antigolpe. */
+const lerCodigo = txt => { const r = C.interpreta(txt, hoje()); if (r.tipo === 'pix') r.bruto = String(txt).replace(/[\r\n\t]/g, '').trim(); return r; };
 
 /** Abre a tela do leitor. Para ligar em Contas a vencer: abrirLeitor(app). `codigo` já interpreta um Pix copia e cola ou uma linha. */
 export const abrirLeitor = (app, codigo) => app.ir('boleto', codigo ? { codigo: String(codigo) } : {});
@@ -52,7 +55,7 @@ function blocoCamera(achou) {
       if (video.readyState >= 2) {
         try {
           for (const r of await det.detect(video)) {
-            try { const lido = C.interpreta(r.rawValue, hoje()); pararCamera(); vibra(30); achou(lido); return; } catch (e) { status.textContent = `Li um código, mas ${e.message.charAt(0).toLowerCase() + e.message.slice(1)} Continue apontando.`; }
+            try { const lido = lerCodigo(r.rawValue); pararCamera(); vibra(30); achou(lido); return; } catch (e) { status.textContent = `Li um código, mas ${e.message.charAt(0).toLowerCase() + e.message.slice(1)} Continue apontando.`; }
           }
         } catch {}
       }
@@ -76,7 +79,7 @@ function blocoFoto(achou) {
     let img; try { img = await createImageBitmap(f); } catch { status.textContent = 'Não consegui abrir esta imagem. Tente outra foto.'; return; }
     try {
       const rs = await det.detect(img); let erro = '';
-      for (const r of rs) { try { achou(C.interpreta(r.rawValue, hoje())); return; } catch (x) { erro = x.message; } }
+      for (const r of rs) { try { achou(lerCodigo(r.rawValue)); return; } catch (x) { erro = x.message; } }
       status.textContent = erro ? `Achei um código, mas ${erro.charAt(0).toLowerCase() + erro.slice(1)}` : 'Não achei código na foto. Tire outra mais de perto, com o código reto e boa luz, ou digite os números.';
     } catch { status.textContent = 'Não consegui ler a foto. Digite os números abaixo.'; } finally { img.close?.(); }
   } });
@@ -86,7 +89,7 @@ function blocoFoto(achou) {
 function blocoDigitar(achou, inicial) {
   const texto = h('textarea', { id: 'bl-codigo', name: 'codigo', rows: 3, maxlength: 600, autocomplete: 'off', spellcheck: 'false', placeholder: 'Ex.: 00190.50095 40144.816069 06809.350314 3 37370000000100', value: inicial || '' });
   const err = h('div', { role: 'alert' });
-  const ler = () => { err.replaceChildren(); try { achou(C.interpreta(texto.value, hoje())); } catch (e) { err.replaceChildren(h('p', { class: 'nota erro' }, e.message)); } };
+  const ler = () => { err.replaceChildren(); try { achou(lerCodigo(texto.value)); } catch (e) { err.replaceChildren(h('p', { class: 'nota erro' }, e.message)); } };
   return folha('Digitar ou colar',
     h('p', { class: 'mudo' }, 'Digite os números que ficam em cima do código de barras (a ', termo('linha-digitavel', 'linha digitável'), '), ou cole o ', termo('pix-copia-cola', 'Pix copia e cola'), '. Pontos e espaços não importam.'),
     campo('Código do boleto ou do Pix', texto), err, h('div', null, h('button', { type: 'button', class: 'bt pri', onclick: ler }, 'Ler código')));
@@ -154,9 +157,19 @@ function formulario(app, r, voltar) {
       h('div', { class: 'linha' }, h('button', { class: 'bt pri' }, 'Criar conta a vencer'), h('button', { type: 'button', class: 'bt txt', onclick: voltar }, 'Ler outro código'))),
     h('p', { class: 'mudo peq' }, 'Só o nome, o valor e a data ficam guardados. O código do boleto não é salvo, porque alguns trazem dados de quem paga.'));
 }
+/** Kit antigolpe: antes de um Pix a partir do limite (ou sem valor no código), sugere uma pausa. Não trava nada. */
+function pausaKit(app, r) {
+  if (r.tipo !== 'pix' || (app.params?.pausou && app.params.codigo === r.bruto)) return null;
+  const p = pausaPix(r, app.state.antigolpe?.limitePix); if (!p.mostrar) return null;
+  const codigo = r.bruto || '';
+  return h('div', { class: 'nota pilha j bl-pausa', id: 'bl-pausa' },
+    h('strong', null, p.motivo === 'acima' ? `Pix de ${brl(p.valor)}: vale uma pausa de 1 minuto antes de pagar.` : 'Pix sem valor no código: se for alto, vale uma pausa antes de pagar.'),
+    h('p', null, 'Quatro conferências rápidas, do Kit antigolpe. Você decide; nada é travado.'),
+    h('div', null, h('button', { type: 'button', class: 'bt', onclick: () => app.ir('antigolpe', { modo: 'pix', pix: { recebedor: r.recebedor || '', valor: r.valor || 0, tipoChave: r.tipoChave || '', dinamico: !!r.dinamico, valorAberto: !!r.valorAberto }, volta: 'boleto', codigo }) }, 'Fazer a pausa')));
+}
 function resultado(app, r, voltar) {
   const ds = dados(r).filter(Boolean), soltas = ds.filter(x => x.classList.contains('bl-solta'));
-  return [folha('O que o código diz', h('dl', { class: 'bl-dados' }, ds.filter(x => !soltas.includes(x))), soltas, seguranca(r),
+  return [folha('O que o código diz', h('dl', { class: 'bl-dados' }, ds.filter(x => !soltas.includes(x))), soltas, seguranca(r), pausaKit(app, r),
     h('p', { class: 'nota' }, h('strong', null, 'A Gaveta não paga nada. '), 'Para pagar, abra o app do seu banco e leia o mesmo código ou cole o Pix copia e cola. Aqui você só anota a conta para não esquecer.'),
     r.tipo === 'banco' && h('p', { class: 'mudo peq' }, 'Se for a ', termo('fatura', 'fatura do cartão'), ', você também pode acompanhar as parcelas em Cartões e parcelas.')),
   formulario(app, r, voltar)];
@@ -171,7 +184,7 @@ function leitor(app, t) {
       ...[erro && h('p', { class: 'nota erro', role: 'alert' }, erro), blocoCamera(achou), blocoDigitar(achou, codigo), blocoFoto(achou)].filter(Boolean));
   };
   const achou = r => { pararCamera(); corpo.replaceChildren(...resultado(app, r, () => { entrada(''); scrollTo({ top: 0 }); })); scrollTo({ top: 0 }); };
-  if (inicial) { try { achou(C.interpreta(inicial, hoje())); } catch (e) { entrada(inicial, e.message); } } else entrada('');
+  if (inicial) { try { achou(lerCodigo(inicial)); } catch (e) { entrada(inicial, e.message); } } else entrada('');
   return [cab(t, h('button', { class: 'bt txt', onclick: () => app.ir('contas') }, 'Contas a vencer')), corpo];
 }
 

@@ -1,0 +1,38 @@
+/* Estilos de: compras (Compras grandes: Desejos | Garantias) */
+.cp-abas{overflow-x:auto;margin-bottom:18px;scrollbar-width:thin}.cp-abas button{white-space:nowrap;min-height:44px}
+.cp-lista{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.cp-cartao{border:1px solid var(--linha);border-radius:12px;padding:14px 16px;background:var(--folha);display:grid;gap:8px}
+.cp-cartao h3{margin:0;font-size:17px;overflow-wrap:anywhere}
+.cp-topo{align-items:baseline;gap:10px;flex-wrap:wrap}
+.cp-preco{font-weight:700;font-size:17px}
+.cp-sub{margin:0;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.cp-hrs{font-weight:650;color:var(--ouro-t)}
+.cp-decidir{border-color:var(--latao);box-shadow:inset 3px 0 0 var(--latao)}
+.cp-pronto{border-color:var(--ok);box-shadow:inset 3px 0 0 var(--ok)}
+.cp-desistiu,.cp-comprado,.cp-vencida{background:var(--folha2)}
+.cp-pergunta{margin:0;font-weight:700;font-size:16px}
+.cp-barra{margin:2px 0}
+.cp-botoes{flex-wrap:wrap;gap:6px}.cp-botoes .bt{min-height:40px}
+.cp-mais{flex-wrap:wrap;gap:4px;justify-content:flex-end}
+.cp-selo-bf{background:var(--tinta);color:var(--folha)}
+.cp-filtros{flex-wrap:wrap;gap:8px}
+.cp-renda{margin:0}
+.cp-horas{margin:0}
+.cp-precos>summary,.cp-bf p{cursor:pointer}
+.cp-hist{list-style:none;margin:0;padding:0;display:grid;gap:2px}.cp-hist li{padding:3px 0;border-bottom:1px dashed var(--linha)}
+.cp-bf p{margin:0}
+.cp-check{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha);cursor:pointer}
+.cp-check input{margin-top:3px;flex:none}
+.cp-dica{display:block;font-weight:400;margin-top:2px}
+.cp-canal{border:0;padding:0;margin:0;display:grid;gap:6px}.cp-canal legend{font-weight:600;margin-bottom:6px}
+.cp-nota-fiscal{margin:0}
+.cp-tempo{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--linha);display:grid;gap:8px}
+.cp-tempo li{position:relative;display:grid;gap:1px}
+.cp-tempo li::before{content:'';position:absolute;left:-21px;top:5px;width:10px;height:10px;border-radius:50%;background:var(--folha);border:2px solid var(--tinta2)}
+.cp-tempo li.agora::before{background:var(--ok);border-color:var(--ok)}
+.cp-tempo li.passou{opacity:.62}.cp-tempo li.passou::before{background:var(--linha);border-color:var(--linha)}
+.cp-marco strong{font-weight:650}
+.cp-fds{color:var(--ouro-t);font-size:13px}
+.cp-texto{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid var(--campob);border-radius:8px;background:var(--campo);color:var(--tinta);resize:vertical}
+.cp-links{flex-wrap:wrap;gap:8px}
+@media (max-width:480px){.cp-botoes .bt{flex:1 1 calc(50% - 6px)}.cp-cartao{padding:12px}}
