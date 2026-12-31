@@ -19,7 +19,7 @@
 </div></header>
 <main>
 <h1>Política de Privacidade</h1>
-<p class="versao">Versão 1.3, em vigor desde 30/12/2026.</p>
+<p class="versao">Versão 1.4, em vigor desde 31/12/2026.</p>
 <p class="intro">Esta política explica, em linguagem simples, quais dados a Gaveta trata, para quê, onde eles ficam, com quem são compartilhados e como você exerce os seus direitos pela Lei Geral de Proteção de Dados (Lei 13.709/2018, a LGPD).</p>
 <p class="destaque">O ponto mais importante: as suas informações financeiras são cifradas no seu aparelho antes de saírem dele. O servidor guarda só esse conteúdo embaralhado, o seu e-mail de login e alguns dados técnicos. Nem quem administra a Gaveta consegue ler os seus lançamentos, a sua carteira ou os seus planos.</p>
 
@@ -61,7 +61,7 @@
     <li><strong>Registros técnicos do serviço de login</strong>, mantidos pelo provedor da nuvem: datas e horas de cadastro e de acesso, endereço IP e dados do navegador usados nessas operações.</li>
   </ul>
   <h3>2.2 Dados financeiros (sempre cifrados)</h3>
-  <p>Lançamentos, contas, extratos importados, carteira de investimentos, perfil do investidor, metas, planos do mês, contas a vencer, cartões, proventos, operações para o imposto de renda, dívidas, viagens, carro, divisão de despesas, pessoas que devem a você e o token pessoal da brapi ficam no seu <strong>cofre</strong>. O cofre é cifrado no seu aparelho com AES-256-GCM antes de ser gravado. No servidor, ele é um conteúdo embaralhado que só abre com a sua senha ou com a sua chave de recuperação.</p>
+  <p>Lançamentos, contas, extratos importados, carteira de investimentos, perfil do investidor, metas, planos do mês, contas a vencer, cartões, proventos, operações para o imposto de renda, dívidas, viagens, carro, compras do mercado (itens do cupom fiscal, lista de compras e vales), divisão de despesas, pessoas que devem a você e o token pessoal da brapi ficam no seu <strong>cofre</strong>. O cofre é cifrado no seu aparelho com AES-256-GCM antes de ser gravado. No servidor, ele é um conteúdo embaralhado que só abre com a sua senha ou com a sua chave de recuperação.</p>
   <h3>2.3 Metadados técnicos (no servidor)</h3>
   <ul>
     <li>Data da última gravação do cofre, número de versão e tamanho do conteúdo cifrado.</li>
@@ -97,7 +97,7 @@
   <h2>4. Com quem os dados são compartilhados</h2>
   <h3>4.1 Operadores (fornecedores que tratam dados em nome da Gaveta)</h3>
   <ul>
-    <li><strong>Supabase</strong> (Supabase Pte. Ltd., de Singapura, com apoio técnico da Supabase, Inc., dos Estados Unidos): hospeda o banco de dados, o login e a função que envia as notificações. O projeto da Gaveta fica na região <strong>São Paulo (Brasil)</strong>. Recebe o e-mail, a chave derivada, o cofre cifrado, os metadados e os registros técnicos. Os e-mails de login são enviados pelo serviço de e-mail do Supabase.</li>
+    <li><strong>Supabase</strong> (Supabase Pte. Ltd., de Singapura, com apoio técnico da Supabase, Inc., dos Estados Unidos): hospeda o banco de dados, o login, a função que envia as notificações e a função que busca a página da nota fiscal quando você pede. O projeto da Gaveta fica na região <strong>São Paulo (Brasil)</strong>. Recebe o e-mail, a chave derivada, o cofre cifrado, os metadados e os registros técnicos. Os e-mails de login são enviados pelo serviço de e-mail do Supabase.</li>
     <li><strong>GitHub Pages</strong> (GitHub, Inc., dos Estados Unidos): entrega os arquivos do app e destas páginas. Pela documentação do GitHub, o endereço IP de quem visita um site do GitHub Pages é registrado e guardado por segurança.</li>
   </ul>
   <h3>4.2 Serviços que você liga</h3>
@@ -107,6 +107,7 @@
   </ul>
   <h3>4.3 Fontes de cotações e taxas</h3>
   <p>O seu aparelho consulta diretamente, sem passar pelo servidor da Gaveta: <strong>brapi.dev</strong> (ações, fundos imobiliários, ETFs e Ibovespa), <strong>AwesomeAPI</strong> (dólar, euro e outras moedas), <strong>CoinGecko</strong> (criptomoedas) e as <strong>APIs públicas do Banco Central do Brasil</strong> (Selic, CDI e IPCA; e a PTAX, a taxa de câmbio oficial). As moedas e as criptomoedas que você escolhe acompanhar ficam no seu cofre cifrado; as fontes recebem só os códigos consultados. Esses serviços recebem o endereço IP, o tipo de navegador e o que foi consultado. Eles nunca recebem o seu e-mail, valores, quantidades ou saldos.</p>
+  <p>No Mercado, quando você toca em "Buscar os itens da nota", o endereço da nota que está no QR code do cupom (com a chave de acesso da nota) vai à função <strong>ler-nota</strong> do Supabase, que pede a página ao site da <strong>Secretaria da Fazenda</strong> do estado e a devolve ao seu aparelho. A função não guarda o endereço nem a página. O site da Fazenda recebe o pedido vindo do servidor do Supabase, não do seu aparelho. Se você colar o texto da nota no app, nada disso acontece.</p>
   <p>A brapi recebe também o token que você mesmo criou na brapi. Com isso, ela pode saber quais códigos de ativos a sua conta da brapi consultou. Sem o token, a Gaveta só consulta quatro ativos de demonstração. O uso da brapi segue os termos e a política de privacidade da própria brapi.</p>
   <h3>4.4 Autoridades</h3>
   <p>Dados só são entregues a autoridades quando a lei ou uma ordem judicial obrigar. Mesmo nesse caso, só existe em claro o que está descrito nos itens 2.1 e 2.3; o conteúdo do cofre continua cifrado e não pode ser aberto por quem administra a Gaveta.</p>
@@ -213,7 +214,7 @@
   <p>Veja também os <a href="termos.html">Termos de uso</a>.</p>
 </section>
 
-<p class="rodape">Gaveta · Política de Privacidade · Versão 1.3 · Em vigor desde 30/12/2026.</p>
+<p class="rodape">Gaveta · Política de Privacidade · Versão 1.4 · Em vigor desde 31/12/2026.</p>
 </main>
 </body>
 </html>

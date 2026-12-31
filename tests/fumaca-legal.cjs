@@ -30,7 +30,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   // 1. Páginas públicas, sem login.
   for (const n of ['privacidade', 'termos']) {
     await p.goto(url + n + '.html'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(200);
-    ok(await p.locator('h1').count() === 1 && /Versão 1\.3, em vigor desde 30\/12\/2026/.test(await p.locator('.versao').innerText()), `${n}: título e versão`);
+    ok(await p.locator('h1').count() === 1 && /Versão 1\.4, em vigor desde 31\/12\/2026/.test(await p.locator('.versao').innerText()), `${n}: título e versão`);
     const fontes = await p.evaluate(() => [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/"/g, '')));
     ok(fontes.includes('Fraunces') && fontes.includes('Manrope'), `${n}: fontes locais carregadas`);
     const itens = await p.locator('.sumario a').count(); ok(itens >= 12, `${n}: sumário com ${itens} itens`);
@@ -68,21 +68,21 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   ok(await main.getByRole('link', { name: 'Termos de uso' }).first().getAttribute('href') === 'termos.html', 'link para os termos');
   await lixo(); await foto('legal-antes');
   if (!jaAceito) {
-    await main.getByRole('button', { name: 'Aceitar a versão 1.3' }).click(); await p.waitForTimeout(200);
+    await main.getByRole('button', { name: 'Aceitar a versão 1.4' }).click(); await p.waitForTimeout(200);
     ok(await legal() === null, 'sem marcar as caixas, nada é gravado');
     for (const cb of await main.locator('form input[type=checkbox]').all()) await cb.check();
-    await main.getByRole('button', { name: 'Aceitar a versão 1.3' }).click(); await main.getByText(/Você aceitou a versão 1\.3 em/).waitFor();
-    const l = await legal(); ok(l && l.versao === '1.3' && /^\d{4}-\d{2}-\d{2}$/.test(l.aceito), 'aceite gravado no cofre: ' + JSON.stringify(l));
+    await main.getByRole('button', { name: 'Aceitar a versão 1.4' }).click(); await main.getByText(/Você aceitou a versão 1\.4 em/).waitFor();
+    const l = await legal(); ok(l && l.versao === '1.4' && /^\d{4}-\d{2}-\d{2}$/.test(l.aceito), 'aceite gravado no cofre: ' + JSON.stringify(l));
     await foto('legal-aceito');
     await ir('visao'); ok(!(await texto()).includes('Leia o resumo da Política de Privacidade'), 'aviso some depois do aceite');
   }
   // Versão antiga aceita: o aviso volta com "Ver as mudanças".
   await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.state.legal = { aceito: '2026-01-01', versao: '0.9' }; app.salvar(); });
-  await ir('visao'); await main.getByText(/mudaram \(versão 1\.3\)/).waitFor(); ok(true, 'aviso de versão nova');
-  await main.getByRole('button', { name: 'Ver as mudanças' }).click(); await main.getByText('O que mudou').waitFor(); await main.getByText(/Versão 1\.3, de 30\/12\/2026/).waitFor(); ok(true, 'lista das mudanças');
+  await ir('visao'); await main.getByText(/mudaram \(versão 1\.4\)/).waitFor(); ok(true, 'aviso de versão nova');
+  await main.getByRole('button', { name: 'Ver as mudanças' }).click(); await main.getByText('O que mudou').waitFor(); await main.getByText(/Versão 1\.4, de 31\/12\/2026/).waitFor(); ok(true, 'lista das mudanças');
   for (const cb of await main.locator('form input[type=checkbox]').all()) await cb.check();
-  await main.getByRole('button', { name: 'Aceitar a versão 1.3' }).click(); await main.getByText(/Você aceitou a versão 1\.3 em/).waitFor();
-  ok((await legal()).versao === '1.3', 'aceite atualizado');
+  await main.getByRole('button', { name: 'Aceitar a versão 1.4' }).click(); await main.getByText(/Você aceitou a versão 1\.4 em/).waitFor();
+  ok((await legal()).versao === '1.4', 'aceite atualizado');
   // Na Ferramentas, o cartão da tela.
   await ir('ferramentas'); ok((await texto()).includes('Privacidade e termos'), 'cartão em Ferramentas');
 

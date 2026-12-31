@@ -1,0 +1,25 @@
+/* Estilos de: mercado (cupom fiscal, lista de compras, preços e vales) */
+.mc-novo{flex-wrap:nowrap}
+.mc-novo input{flex:1 1 auto;min-width:0}
+.mc-grupos,.mc-lista,.mc-itens,.mc-compras,.mc-sug,.mc-secoes{list-style:none;margin:0;padding:0}
+.mc-secao{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--tinta2);margin:12px 0 4px}
+.mc-lista li{display:flex;align-items:center;gap:8px;min-height:44px;border-top:1px solid var(--linha)}
+.mc-lista li:first-child{border-top:0}
+.mc-lista label{cursor:pointer;flex:1 1 auto;min-width:0;align-items:center}
+.mc-lista label span{overflow-wrap:anywhere}
+.mc-lista input[type=checkbox]{width:22px;height:22px;flex:none}
+.mc-lista li.feito label span{text-decoration:line-through;color:var(--tinta2)}
+.mc-itens li{display:grid;gap:4px;padding:10px 0;border-top:1px solid var(--linha)}
+.mc-itens li:first-child{border-top:0;padding-top:0}
+.mc-itens li strong,.mc-itens li span{overflow-wrap:anywhere}
+.mc-itens select{max-width:220px}
+.mc-pag{flex-wrap:wrap}
+.mc-pag select,.mc-pag input{flex:1 1 140px;min-width:0}
+.mc-compra{width:100%;background:none;border:0;border-top:1px solid var(--linha);padding:10px 0;min-height:48px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.mc-compras li:first-child .mc-compra{border-top:0}
+.mc-sug li,.mc-secoes li{padding:6px 0;border-top:1px solid var(--linha);flex-wrap:wrap}
+.mc-sug li:first-child,.mc-secoes li:first-child{border-top:0}
+.mc-preco{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--linha)}
+.mc-mira{left:18%;right:18%;top:14%;bottom:14%;border-radius:12px}
+.mc-marca{flex-wrap:nowrap;align-items:flex-start;cursor:pointer}
+.mc-marca input{flex:none;width:22px;height:22px;margin-top:2px}

@@ -35,6 +35,7 @@ export const SINONIMOS = {
   bancos: 'exportar extrato banco nubank itau bradesco santander caixa inter baixar ofx onde',
   carro: 'gasolina combustivel abastecer abastecimento posto etanol alcool oleo revisao ipva moto consumo km litro',
   viagem: 'viagem viajar ferias passagem hotel dolar moeda orcamento exterior',
+  mercado: 'mercado supermercado compras lista cupom fiscal nota nfce qr preco vale alimentacao refeicao alelo sodexo pluxee ticket vr caju flash feira',
   emprestimos: 'emprestimo emprestei emprestar devolver deve devendo divida amigo cobrar quem',
   colar: 'sms notificacao comprovante pix copiar colar mensagem',
   boleto: 'boleto codigo barras pix qr code camera ler leitor',
@@ -57,7 +58,7 @@ export const SINONIMOS = {
   'ferramentas:dividas': 'divida quitar bola neve avalanche juros',
 };
 /** Palavras com dono: quando a busca é uma delas, a tela dona vem primeiro (ex.: "empréstimo" leva a Quem me deve, antes do CET). */
-const DONO = { emprestimo: 'emprestimos', emprestei: 'emprestimos', imposto: 'impostos', boleto: 'boleto', gasolina: 'carro', cofrinho: 'metas', caixinha: 'metas', duplicado: 'duplicados', viagem: 'viagem' };
+const DONO = { emprestimo: 'emprestimos', emprestei: 'emprestimos', imposto: 'impostos', boleto: 'boleto', gasolina: 'carro', cofrinho: 'metas', caixinha: 'metas', duplicado: 'duplicados', viagem: 'viagem', mercado: 'mercado', supermercado: 'mercado', cupom: 'mercado' };
 const DONO_R = Object.fromEntries(Object.entries(DONO).map(([k, v]) => [raiz(k), v]));
 /** Chave de sinônimo de um item: 'tela:aba' (ou ferramenta) quando houver, senão a tela. */
 export const chaveItem = (tela, p = {}) => p.aba ? `${tela}:${p.aba}` : p.ferramenta ? `${tela}:${p.ferramenta}` : tela;
@@ -144,7 +145,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'fechamento', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']));
+export const NOVOS = Object.fromEntries(['duplicados', 'fechamento', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

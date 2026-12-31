@@ -115,6 +115,16 @@ class SupabaseBackend {
       return { status: r.status, corpo };
     } catch { return { erroRede: true }; }
   }
+  /**
+   * Página da nota fiscal (NFC-e) no site da Secretaria da Fazenda, buscada pela Edge Function ler-nota (o navegador não pode pedir
+   * direto por causa do CORS). Vai com o login da pessoa; a função aceita só endereços https das Fazendas e não guarda nada.
+   */
+  async lerNota(url) {
+    let r; try { r = await this.#http('/functions/v1/ler-nota', { method: 'POST', body: { url } }); }
+    catch (e) { throw new Error(e.status === 404 ? 'o serviço de leitura de notas ainda não foi ligado no Supabase' : e.message || 'falha de conexão'); }
+    if (!r || typeof r.html !== 'string') throw new Error(r?.erro || 'a resposta veio vazia');
+    return r.html;
+  }
   async deleteAccount() { await this.#http('/rest/v1/rpc/delete_me', { method: 'POST', body: {} }); this.#s = null; }
   async signOut() { if (this.#s) { try { await this.#http('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* a sessão local é descartada de qualquer forma */ } } this.#s = null; this.uid = null; }
 }

@@ -1,5 +1,6 @@
 import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
 import { h, toast, campo, icone, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
+import * as Merc from './mercado-calc.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
 import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
 
@@ -24,12 +25,15 @@ let pedido = null;
 {
   const q = new URLSearchParams(location.search), hash = location.hash.slice(1), partes = [...new Set(['title', 'text', 'url'].map(k => (q.get(k) || '').trim()).filter(Boolean))];
   const atalho = { saida: 'saida', colar: 'colar', falar: 'falar' }[q.get('atalho')] || { 'lancar-saida': 'saida', falar: 'falar' }[hash];
-  if (q.has('compartilhado') || partes.length) pedido = { texto: partes.join('\n').slice(0, 20000) }; else if (atalho) pedido = { atalho };
+  const texto = partes.join('\n'), qr = partes.map(x => x.match(/https:\/\/\S+/)?.[0]).find(u => u && Merc.lerQR(u));
+  // Cupom fiscal: o endereço da nota (QR code compartilhado) ou o texto da página da nota vão ao Mercado; o resto vai ao Colar do banco.
+  if (qr) pedido = { mercado: { qr: Merc.lerQR(qr).url } }; else if (Merc.pareceNota(texto)) pedido = { mercado: { nota: texto.slice(0, 200000) } };
+  else if (q.has('compartilhado') || partes.length) pedido = { texto: texto.slice(0, 20000) }; else if (atalho) pedido = { atalho };
   if (pedido) history.replaceState(null, '', location.pathname); // tira o texto da barra de endereço e do histórico
 }
 function cumprePedido() {
   const p = pedido; pedido = null; if (!p) return;
-  if (p.texto != null) app.ir('colar', { texto: p.texto }); else if (p.atalho === 'colar') app.ir('colar'); else if (p.atalho === 'saida') novoTx(app, 'out'); else if (p.atalho === 'falar') lancarFalando(app);
+  if (p.mercado) app.ir('mercado', p.mercado); else if (p.texto != null) app.ir('colar', { texto: p.texto }); else if (p.atalho === 'colar') app.ir('colar'); else if (p.atalho === 'saida') novoTx(app, 'out'); else if (p.atalho === 'falar') lancarFalando(app);
 }
 
 /* ---------- Barra de baixo (celular): Início, Dinheiro, o + dourado, Planejar e Investir. Aprender e Conta ficam no ícone do perfil. ---------- */
