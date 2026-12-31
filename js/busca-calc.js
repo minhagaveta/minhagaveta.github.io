@@ -46,6 +46,7 @@ export const SINONIMOS = {
   simuladores: 'simulador simuladores renda fixa cdi cdb tesouro comparar financiamento sac price consorcio alugar ou comprar independencia financeira viver de renda',
   imposto: 'ir irpf imposto de renda declaracao receita darf acoes bolsa preco medio restituicao deducao',
   trabalho: 'trabalho clt salario liquido holerite fgts ferias 13 decimo terceiro rescisao demissao desemprego seguro desemprego autonomo mei das carne leao freelancer',
+  videos: 'video videos aula aulas videoaula curso tutorial tutoriais apresentacao assistir buffett graham bogle munger lynch juros compostos educacao financeira',
   seguranca: 'seguranca protecao senha copia backup restaurar chave de recuperacao trava digital pin avisos notificacoes golpe antigolpe pix grupo compartilhar perfil funcoes privacidade excluir conta',
   mesada: 'mesada semanada filhos filho filha crianca criancas cofrinho potes gastar guardar doar educacao financeira infantil juros dos pais meta da crianca',
   contratos: 'aluguel reajuste igpm igp-m ipca ivar igp-di inquilino locador locacao multa caucao fiador garantia imobiliaria contrato plano de saude convenio ans teto reajuste anual retroativo faixa etaria idade reembolso mensalidade operadora',
@@ -166,7 +167,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31'], ['mesada', '2026-12-31'], ['contratos', '2026-12-31'], ['trazer', '2026-12-31'], ['compromissos', '2026-12-31'], ['dividas', '2026-12-31'], ['simuladores', '2026-12-31'], ['imposto', '2026-12-31'], ['trabalho', '2026-12-31'], ['seguranca', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31'], ['mesada', '2026-12-31'], ['contratos', '2026-12-31'], ['trazer', '2026-12-31'], ['compromissos', '2026-12-31'], ['dividas', '2026-12-31'], ['simuladores', '2026-12-31'], ['imposto', '2026-12-31'], ['trabalho', '2026-12-31'], ['seguranca', '2026-12-31'], ['videos', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

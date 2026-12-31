@@ -12,7 +12,7 @@ import { termo } from './glossario.js'; import { avisoInvestimento } from './leg
 import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
 import { topoVisao } from './previsto.js';
 import { seletorModos, modoAtual, embutir } from './fusao.js'; import { ligaImportar, TELAS as TRAZER } from './trazer.js'; import { TELAS as COMPROMISSOS } from './compromissos.js';
-import { faixaExplorar } from './navegacao.js'; import { preparaConsulta, casaTx } from './busca-calc.js'; import { ligacoes } from './alimenta-calc.js';
+import { faixaExplorar } from './navegacao.js'; import { abrirApresentacao } from './videos.js'; import { preparaConsulta, casaTx } from './busca-calc.js'; import { ligacoes } from './alimenta-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -110,7 +110,7 @@ function visao(app, t) {
     h('li', null, h('div', null, h('h3', null, 'Importe o extrato do banco'), h('p', { class: 'mudo peq' }, 'Arquivo OFX, Excel ou CSV. Três meses já dão um bom retrato.')), irBt(app, 'importar', 'Importar extrato', 'pri')),
     h('li', null, h('div', null, h('h3', null, 'Traga a carteira de investimentos'), h('p', { class: 'mudo peq' }, 'Relatório de Posição da B3, planilha modelo ou cadastro manual.')), irBt(app, 'carteira', 'Abrir carteira')),
     h('li', null, h('div', null, h('h3', null, 'Responda o perfil do investidor'), h('p', { class: 'mudo peq' }, 'São 9 perguntas de múltipla escolha.')), irBt(app, 'perfil', 'Responder'))),
-    h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios'))), atalhosVisao(app), faixaExplorar(app)];
+    h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios'), h('button', { class: 'bt', onclick: () => abrirApresentacao(app) }, 'Ver a apresentação em vídeo'))), atalhosVisao(app), faixaExplorar(app)];
   const avisos = [], sm = F.summary(s, app.mes), p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), falta = app.mes && F.missingCard(s, app.mes);
   if (sm.review) avisos.push([`${plural(sm.review, 'lançamento precisa', 'lançamentos precisam')} de revisão neste mês.`, 'Revisar', () => { app.filtro = '?'; app.ir('lancamentos'); }, 45]);
   if (falta) avisos.push([`Há ${brl(falta)} de fatura de cartão paga, mas nenhuma fatura importada. Esses gastos não aparecem nos centros de custo.`, 'Importar fatura', () => app.ir('importar')]);
@@ -154,11 +154,12 @@ function visao(app, t) {
 const atalhosVisao = app => h('section', { class: 'visao-atalhos nao-print', 'aria-label': 'Lançar' }, opcoesLancar(app, novoTx).slice(0, 5).map(([n, sub, ic, tom, f]) => h('button', { type: 'button', class: 'atalho-cartao', onclick: f }, h('span', { class: 'ic-tom', 'data-tom': tom }, icone(ic)), h('span', { class: 'atalho-txt' }, h('b', null, CURTO[n] || n), h('small', null, sub)))));
 
 /* ---------- Novidades da Gaveta (cartão fechável na Visão geral) ---------- */
-const VERSAO_NOVIDADES = '2026-12-30', CHAVE_NOVIDADES = 'gaveta-novidades-vistas';
+const VERSAO_NOVIDADES = '2026-12-31', CHAVE_NOVIDADES = 'gaveta-novidades-vistas';
 const novidadesVistas = () => { try { return localStorage.getItem(CHAVE_NOVIDADES) === VERSAO_NOVIDADES; } catch { return false; } };
 function novidades(app) {
   if (novidadesVistas()) return null;
   const itens = [
+    ['Vídeos e aulas', 'Apresentação, tutoriais e videoaulas de finanças, com a voz do celular e legendas.', () => app.ir('videos')],
     ['Aviso de lançamento repetido', 'Ao lançar, a Gaveta avisa se o gasto parece já estar no app.', () => app.ir('duplicados')],
     ['Busca em todo o app', 'Ache telas, lançamentos por valor ou data e respostas, pela lupa ou com Ctrl+K.', () => app.buscar()],
     ['Botão de dúvidas', 'O "?" no canto abre o chat de ajuda sem sair da tela.', () => app.duvidas()],

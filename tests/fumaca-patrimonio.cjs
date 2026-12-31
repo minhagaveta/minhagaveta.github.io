@@ -50,8 +50,8 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(clip.startsWith('Mês\tReceitas') && clip.includes('2026-10\t'), 'copiar para planilha põe TSV na área de transferência');
   await p.getByText(/Fotos dos meses/).click(); await p.getByRole('button', { name: /Excluir a foto de Outubro/ }).click(); await dlg().getByRole('button', { name: 'Excluir' }).click(); await p.waitForTimeout(300);
   ok(await p.locator('svg.graf.linhas').count() === 0, 'excluir foto do mês');
-  await vai('ferramentas'); await p.getByRole('article').filter({ hasText: 'Independência financeira' }).getByRole('button', { name: 'Abrir' }).click(); await p.waitForTimeout(300);
-  ok((await p.locator('main h1').innerText()) === 'Independência financeira', 'cartão em Ferramentas abre a independência');
+  await vai('independencia'); await p.waitForTimeout(300);
+  ok((await p.locator('main h1').innerText()) === 'Independência financeira', 'tela da independência abre');
   await p.locator('#fire-gasto').fill('5.000,00'); await p.locator('#fire-gasto').dispatchEvent('change');
   await p.locator('#fire-idade').fill('30'); await p.locator('#fire-idade').dispatchEvent('change'); await p.locator('#fire-idade-meta').fill('60'); await p.locator('#fire-idade-meta').dispatchEvent('change'); await p.waitForTimeout(200);
   const txt = (await p.locator('main').innerText()).replace(/\u00a0/g, ' ');

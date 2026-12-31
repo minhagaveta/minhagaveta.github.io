@@ -30,6 +30,17 @@ export const SLIDES = [
   ['Lance sem digitar', 'Extrato, fatura em PDF, texto colado do banco, boleto pela câmera ou a sua voz.'],
 ];
 
+/* ---------- Apresentação em vídeo (player de js/video.js; aqui ainda não há app nem dados) ---------- */
+const cssVideos = () => { if (!document.querySelector('link[href$="css/videos.css"]')) document.head.append(h('link', { rel: 'stylesheet', href: 'css/videos.css' })); };
+export function botaoVideo() {
+  cssVideos();
+  return h('button', { type: 'button', class: 'apr-video', onclick: async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const [{ abrirVideo }, { APRESENTACAO }] = await Promise.all([import('./video.js'), import('./videos-apresentacao.js')]); await abrirVideo(APRESENTACAO, { app: null }); }
+    catch (x) { console.error(x); } finally { b.disabled = false; }
+  } }, h('span', { class: 'apr-video-ic', 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' }, svg('path', { d: 'M8 5v14l11-7z' }))), 'Ver a apresentação em vídeo');
+}
+
 /** Monta a casca da entrada: apresentação (aside) + espaço do formulário (main.quadro). `on`: { criar, entrar }. */
 export function casca(on, { direto } = {}) {
   let i = 0;
@@ -55,6 +66,7 @@ export function casca(on, { direto } = {}) {
     h('div', { class: 'apr-topo' }, h('div', { class: 'logo' }, h('img', { src: 'icon.svg', alt: '' }), h('span', null, 'Gaveta')), h('button', { type: 'button', class: 'apr-pular', onclick: sai(on.entrar) }, 'Pular')),
     h('p', { class: 'apr-frase' }, 'Cada coisa no seu lugar, inclusive o dinheiro.'),
     carrossel,
+    botaoVideo(),
     h('p', { class: 'apr-seguro' }, h('span', null, icone('cadeado')), h('span', null, h('b', null, 'Seus dados cifrados: nem nós conseguimos ler. '), 'Tudo é trancado neste aparelho com a sua senha antes de ser gravado.')),
     h('div', { class: 'apr-acoes' }, h('button', { type: 'button', class: 'bt apr-criar', onclick: sai(on.criar) }, 'Criar conta'), h('button', { type: 'button', class: 'bt apr-tenho', onclick: sai(on.entrar) }, 'Já tenho conta')));
   const quadro = h('main', { class: 'quadro' });

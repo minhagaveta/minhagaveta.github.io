@@ -83,6 +83,7 @@ export const AREAS = [
     c('esquecido', 'INSS e dinheiro esquecido', 'Confira o benefício do INSS e procure dinheiro parado em seu nome.', { abas: [['esquecido', 'Dinheiro esquecido'], ['inss', 'Benefício do INSS', null, 'inss']] })]]] },
   { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, segurança e privacidade', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [['', [
     c('tutorial', 'Ajuda', 'Uma busca só para trilhas, perguntas, glossário e Como usar, com o tutorial na própria tela.'),
+    c('videos', 'Vídeos e aulas', 'Apresentação, tutoriais e videoaulas de finanças, com voz e legendas.', { ilu: 'tutorial' }),
     c('seguranca', 'Segurança', 'Cópias, senha, trava com digital, avisos, kit antigolpe e as funções que aparecem.', { ilu: 'conta' }),
     c('legal', 'Privacidade e termos', 'O resumo da Política de Privacidade, os Termos de Uso e o seu aceite.')]]] }];
 
