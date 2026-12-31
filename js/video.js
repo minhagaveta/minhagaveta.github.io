@@ -69,14 +69,14 @@ export function problemas(v, { ilus } = {}) {
 /* ---------- O player ---------- */
 const sint = () => globalThis.speechSynthesis;
 const temVoz = () => !!(sint() && globalThis.SpeechSynthesisUtterance);
-let vozEscolhida, vozFalhou = false;
+let vozEscolhida, vozFalhou = false, listaVazia = false; // listaVazia: o navegador fala mas não lista as vozes (acontece no Android); tenta falar em pt-BR com a voz padrão
 async function achaVoz() {
   if (vozEscolhida !== undefined && !vozFalhou) return vozEscolhida;
   if (!temVoz()) return (vozEscolhida = null);
   let l = []; try { l = sint().getVoices() || []; } catch {}
   if (!l.length) await new Promise(ok => { const t = setTimeout(ok, 1500); try { sint().addEventListener('voiceschanged', () => { clearTimeout(t); ok(); }, { once: true }); } catch { ok(); } });
   try { l = sint().getVoices() || []; } catch {}
-  vozFalhou = false;
+  vozFalhou = false; listaVazia = l.length === 0;
   return (vozEscolhida = escolheVoz(l, { online: navigator.onLine !== false }));
 }
 /** Garante o css do player (o index.html pode ainda não ter o link). Resolve quando carregou (ou depois de 1,5 s). */
@@ -105,7 +105,7 @@ export async function abrirVideo(video, { app = null, aoFechar, inicio = 0 } = {
   aberto?.close();
   const cenas = video.cenas || [], n = cenas.length, pr = prefs(), quem = document.activeElement;
   const st = { i: Math.max(0, Math.min(n - 1, inicio)), tocando: false, fim: false, frase: 0, decorrido: 0, t0: 0, token: 0, timer: 0, guarda: 0, u: null, falando: false, semVozAvisado: false };
-  const usaVoz = () => pr.voz && !!voz && !vozFalhou;
+  const usaVoz = () => pr.voz && (!!voz || listaVazia) && !vozFalhou;
 
   /* --- partes --- */
   const titulo = h('h2', { class: 'vid-titulo', id: 'vid-titulo' }, video.titulo);
