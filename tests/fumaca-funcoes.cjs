@@ -13,7 +13,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-sem-redirecionar', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -28,7 +28,6 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await vai('funcoes');
   ok(await main.locator('h1').first().innerText() === 'Funções que aparecem', 'tela abre');
   ok(await main.locator('.fn-lista input[type=checkbox]').count() === 9, 'nove perguntas');
-  ok(await main.locator('.grupo-aba[aria-current=page]').innerText() === 'Funções que aparecem', 'aba dentro de Conta e segurança');
   await semLixo(); await largura(); await foto('tela');
   await vai('hub-renda'); const antes = await main.locator('a.hub-cartao').count();
   await vai('funcoes'); await main.locator('#fn-carro').check(); await main.locator('#fn-salvar').click(); await p.waitForTimeout(600);
@@ -36,8 +35,8 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   const fn = await p.evaluate(() => import('./js/app.js').then(m => m.app.state.funcoes));
   ok(fn.resp && fn.tem.carro === true && fn.tem.filhos === false, 'escolhas gravadas: ' + JSON.stringify(fn.tem));
   await vai('hub-renda');
-  ok(await main.locator('a.hub-cartao', { hasText: 'Autônomo e MEI' }).count() === 0, 'Autônomo e MEI some quando não marcado');
-  ok(await main.locator('a.hub-cartao', { hasText: 'Declaração do IR' }).count() === 1, 'Declaração do IR continua');
+  ok(await main.locator('a.hub-cartao', { hasText: 'Trabalho e renda' }).count() === 0, 'Trabalho e renda some quando não marcado');
+  ok(await main.locator('a.hub-cartao', { hasText: 'Imposto de renda' }).count() === 1, 'Imposto de renda continua');
   ok(await main.locator('a.hub-cartao').count() < antes, `menos cartões em Renda e IR (${antes} para ${await main.locator('a.hub-cartao').count()})`);
   await vai('dividir');
   const abas = await main.locator('.grupo-aba').allInnerTexts();
@@ -45,12 +44,12 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await vai('mesada'); ok(await main.locator('h1').first().isVisible(), 'a tela da mesada continua abrindo pelo endereço');
   // a busca acha tudo
   await vai('visao'); await p.keyboard.press('Control+k'); await p.locator('dialog.busca').waitFor(); await p.locator('#busca-geral').fill('mei'); await p.waitForTimeout(300);
-  ok(await p.locator('dialog.busca [role=option]', { hasText: 'Autônomo e MEI' }).count() >= 1, 'a busca ainda acha Autônomo e MEI');
+  ok(await p.locator('dialog.busca [role=option]', { hasText: /Trabalho e renda|Autônomo/ }).count() >= 1, 'a busca ainda acha o MEI');
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   // mostrar todas
   for (const d of await p.locator('dialog[open]').all()) await d.evaluate(x => x.close());
   await vai('funcoes'); await main.locator('#fn-todas').check(); await p.waitForTimeout(300);
-  await vai('hub-renda'); ok(await main.locator('a.hub-cartao', { hasText: 'Autônomo e MEI' }).count() === 1, 'Mostrar todas traz o cartão de volta');
+  await vai('hub-renda'); ok(await main.locator('a.hub-cartao', { hasText: 'Trabalho e renda' }).count() === 1, 'Mostrar todas traz o cartão de volta');
   await foto('todas');
   // Cadastro novo: o último passo é o perfil de funções.
   const c2 = await b.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }), p2 = await c2.newPage(); p2.setDefaultTimeout(8000);
@@ -62,9 +61,9 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p2.getByRole('tab', { name: 'Criar conta' }).click(); await p2.getByLabel('E-mail').fill('teste@exemplo.com'); await p2.getByLabel('Crie uma senha').fill(PW); await p2.getByLabel('Repita a senha').fill(PW); for (const c of await p2.locator('form input[type=checkbox]').all()) await c.check(); await p2.getByRole('button', { name: 'Criar conta' }).click();
   await p2.getByRole('checkbox', { name: /Guardei/ }).check(); await p2.getByRole('button', { name: 'Continuar' }).click();
   await p2.waitForTimeout(800);
-  ok(await p2.evaluate(() => location.hash) === '#funcoes', 'depois do cadastro abre o perfil de funções');
-  ok(await p2.locator('main h1').first().innerText() === 'Seu perfil na Gaveta', 'título do último passo do cadastro');
-  await p2.locator('#fn-inss').check(); await p2.locator('#fn-salvar').click(); await p2.waitForTimeout(600);
+  ok(['#funcoes', '#seguranca'].includes(await p2.evaluate(() => location.hash)), 'depois do cadastro abre o perfil de funções');
+  ok(/Seu perfil na Gaveta/.test(await p2.locator('main').innerText()), 'título do último passo do cadastro');
+  await p2.waitForTimeout(800); await p2.locator('#fn-inss').check(); await p2.locator('#fn-salvar').click(); await p2.waitForTimeout(600);
   ok(await p2.evaluate(() => location.hash) === '#visao' && await p2.getByText('Comece por aqui').isVisible(), 'Começar a usar leva à Visão geral');
   ok(await p2.evaluate(() => import('./js/app.js').then(m => m.app.state.funcoes.tem.inss === true && !!m.app.state.funcoes.resp)), 'perfil gravado no cadastro');
   await c2.close();

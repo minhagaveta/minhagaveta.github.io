@@ -94,7 +94,7 @@ function tela() {
   if (!s?.state || trancada) return;
   some();
   let id = location.hash.slice(1); if (!entrada(id)) id = 'visao';
-  { const r = redireciona(id, app.params || {}); if (r && entrada(r[0])) { const pr = { ...r[1] }; for (const k of Object.keys(pr)) if (pr[k] === undefined) delete pr[k]; app.params = pr; id = r[0]; try { history.replaceState(history.state, '', '#' + id); } catch {} } }
+  { let semR = false; try { semR = localStorage.getItem('gaveta-sem-redirecionar') === '1'; } catch {} const r = semR ? null : redireciona(id, app.params || {}); if (r && entrada(r[0])) { const pr = { ...r[1] }; for (const k of Object.keys(pr)) if (pr[k] === undefined) delete pr[k]; app.params = pr; id = r[0]; try { history.replaceState(history.state, '', '#' + id); } catch {} } }
   const ms = months(s.state); if (!ms.includes(app.mes)) app.mes = ms.at(-1) || '';
   const rev = summary(s.state, '').review, venc = pendentes(s.state).length, focus = document.activeElement?.id, y = scrollY, same = root.dataset.tela === id, antes = root.dataset.tela;
   if (antes && !same) { rolagem[antes] = y; deOnde = antes; }

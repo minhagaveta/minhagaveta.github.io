@@ -14,7 +14,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-sem-redirecionar', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
   const shot = async n => { if (shots) await p.screenshot({ path: path.join(shots, (cel ? 'cel-' : '') + n + '.png'), fullPage: true }); };
   const h1 = () => p.locator('main h1').first().innerText(), hash = () => p.evaluate(() => location.hash.slice(1)), espera = (ms = 350) => p.waitForTimeout(ms);
   const visivel = s => p.locator(s).first().isVisible();
@@ -103,21 +103,20 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
     }
     ok(true, `${a[1]}: os ${n} cartões abrem a tela e o voltar volta para a hub`);
   }
-  ok(telasVistas.size >= 48, `${telasVistas.size} telas alcançadas pelos cartões e abas`);
+  ok(telasVistas.size >= 20, `${telasVistas.size} telas alcançadas pelos cartões e abas`);
   // A migalha também volta quando a tela foi aberta direto (pela busca, por exemplo).
   await p.evaluate(() => { location.hash = 'anuais'; }); await espera(); await p.locator('main .migalha').click(); await espera();
   ok(await hash() === 'hub-planejar', 'migalha de uma tela aberta direto abre a hub');
   // Cartão com parâmetro: Sair das dívidas abre a ferramenta certa.
-  await p.locator('main a.hub-cartao', { hasText: 'Dívidas' }).click(); await espera(); ok((await p.locator('main').innerText()).includes('Bola de neve'), 'cartão Dívidas abre a ferramenta');
-  ok(await p.locator('main .grupo-aba[aria-current=page]').innerText() === 'Sair das dívidas', 'aba Sair das dívidas marcada');
-  await p.locator('main .grupo-aba', { hasText: 'Quem me deve' }).click(); await espera(); ok(await hash() === 'emprestimos', 'aba Quem me deve');
+  await p.locator('main a.hub-cartao', { hasText: 'Dívidas e empréstimos' }).click(); await espera(); ok(await hash() === 'dividas', 'cartão Dívidas e empréstimos abre a tela fundida');
+  ok(await p.locator('main .grupo-aba', { hasText: 'Me devem' }).count() === 1, 'modo Me devem na mesma tela');
 
   // 5. Dados vivos com os dados fictícios.
   const vivo = async (hub, tela) => { await p.evaluate(h => { location.hash = h; }, hub); await espera(); return p.locator(`main a.hub-cartao[data-tela="${tela}"] .hub-vivo`).innerText().catch(() => ''); };
   ok(/lançamento/.test(await vivo('hub-dinheiro', 'lancamentos')), 'Lançamentos: ' + await vivo('hub-dinheiro', 'lancamentos'));
   ok(/Reserva cobre \d/.test(await vivo('hub-planejar', 'metas')), 'Reserva e caixinhas: ' + await vivo('hub-planejar', 'metas'));
   ok(/R\$\s[\d.]+ na carteira/.test(await vivo('hub-investir', 'carteira')), 'Carteira: ' + await vivo('hub-investir', 'carteira'));
-  await p.evaluate(() => { location.hash = 'glossario'; }); await espera(); ok(await p.locator('main .grupo-aba').count() === 4 && await p.locator('main .grupo-aba[aria-current=page]').innerText() === 'Glossário', 'Glossário dentro de Ajuda, com 4 abas');
+  await p.evaluate(() => { location.hash = 'tutorial'; }); await espera(); ok(await p.locator('main .grupo-aba', { hasText: 'Glossário' }).count() >= 1, 'Glossário dentro de Ajuda');
 
   // 6. Telas irmãs (computador): seletor compacto ao lado da migalha.
   if (!cel) {

@@ -78,7 +78,7 @@ export const AREAS = [
     c('simuladores', 'Simuladores', 'Renda fixa e comparador, imóvel, financiamento e consórcio, e quanto juntar para viver de renda.', { ilu: 'rendafixa' }),
     c('perfil', 'Perfil do investidor', 'Nove perguntas para saber quanto risco combina com você.')]]] },
   { id: 'renda', nome: 'Renda e IR', sub: 'Trabalho, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês.', blocos: [['', [
-    c('trabalho', 'Trabalho e renda', 'Salário, férias, rescisão e holerite, se perder o emprego, e o DAS do MEI e o carnê-leão.', { ilu: 'clt' }),
+    c('trabalho', 'Trabalho e renda', 'Salário, férias, rescisão e holerite, se perder o emprego, e o DAS do MEI e o carnê-leão.', { ilu: 'clt', quando: ['clt', 'autonomo'] }),
     c('imposto', 'Imposto de renda', 'Veja se precisa declarar, junte as despesas que abatem e confira o DARF das ações do mês.', { ilu: 'impostos' }),
     c('esquecido', 'INSS e dinheiro esquecido', 'Confira o benefício do INSS e procure dinheiro parado em seu nome.', { abas: [['esquecido', 'Dinheiro esquecido'], ['inss', 'Benefício do INSS', null, 'inss']] })]]] },
   { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, segurança e privacidade', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [['', [
@@ -131,7 +131,7 @@ export const membros = k => k.abas ? k.abas.filter(a => existe(a.tela)) : [{ tel
 const mostra = (app, k) => !k.quando && !k.abas ? true : (k.quando ? aparece(app.state, k.quando) : true) && membros(k).some(a => aparece(app.state, a.quando));
 export const cartoes = a => a.blocos.flatMap(([, l]) => doBloco(l));
 /** Área de uma tela (ou da própria hub). Telas fora do mapa ficam no Início. */
-export const areaDe = id => AREAS.find(a => a.hub === id) || AREAS.find(a => cartoes(a).some(k => k.tela === id)) || AREAS.find(a => cartoes(a).some(k => membros(k).some(m => m.tela === id))) || AREAS[0];
+export const areaDe = id => AREAS.find(a => a.hub === id) || AREAS.find(a => cartoes(a).some(k => k.tela === id)) || AREAS.find(a => cartoes(a).some(k => membros(k).some(m => m.tela === id))) || ((r => r && r[0] !== id ? areaDe(r[0]) : null)(redireciona(id))) || AREAS[0];
 /** O cartão com abas que contém a tela (a ferramenta de dívidas só quando aberta nela). */
 export function grupoDe(id, params = {}) {
   for (const a of AREAS) for (const k of cartoes(a)) if (k.abas && membros(k).some(m => m.tela === id && (m.tela !== 'ferramentas' || (m.params?.ferramenta || '') === (params.ferramenta || '')))) return k;
