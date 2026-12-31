@@ -1,5 +1,5 @@
 // Tela "IR das ações": operações, DARF do mês, prejuízo a compensar e informe para a declaração. Tudo calculado no aparelho.
-import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, tabela } from './ui.js';
+import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as I from './ir-calc.js';
@@ -197,9 +197,12 @@ function impostos(app, t) {
   const pend = ra.meses.filter(m => m.darf && !m.pago), frase = pend.length ? `${brl(ra.aPagar)} em ${plural(pend.length, 'DARF a pagar', 'DARFs a pagar')} em ${ano}.` : ra.darf ? `Todos os DARFs de ${ano} estão marcados como pagos.` : `Nenhum DARF a pagar em ${ano} pelas operações registradas.`;
   const ops = s.trades.filter(x => x.date.startsWith(ano)), evs = s.events.filter(e => e.date.startsWith(ano));
   const avisosVenda = r.avisos.filter(a => a.date.startsWith(ano));
-  return ligar([cab(t, sel, btNova, btImp), inp, h('div', { class: 'pilha' }, aviso, erro,
+  const ymHoje = hoje().slice(0, 7), mHoje = ra.meses.find(m => m.ym === ymHoje), p0 = pend[0];
+  const topo = p0 ? resumoTela({ rotulo: 'DARF a pagar', valor: brl(p0.darf), tom: 'neg', frase: `${mesNome(p0.ym)}${p0.venc ? `, vence em ${dia(p0.venc)}` : ''}.${pend.length > 1 ? ` Ao todo, ${brl(ra.aPagar)} em ${plural(pend.length, 'DARF', 'DARFs')} de ${ano}.` : ''} Estimativa; confira.` })
+    : resumoTela({ rotulo: ano === hoje().slice(0, 4) ? `DARF de ${mesNome(ymHoje).toLowerCase()}` : `DARFs de ${ano}`, valor: brl(ano === hoje().slice(0, 4) ? mHoje?.darf || 0 : ra.darf), tom: 'pos', frase: ra.darf ? `Nada pendente: os DARFs de ${ano} estão marcados como pagos.` : 'Nada a pagar pelas operações registradas. Estimativa; confira.' });
+  return ligar([cab(t, sel, btNova, btImp), inp, h('div', { class: 'pilha' }, topo, aviso, erro,
     avisosVenda.length > 0 && h('div', { class: 'nota aviso' }, `Há ${plural(avisosVenda.length, 'venda maior', 'vendas maiores')} que a quantidade em carteira (${avisosVenda.map(a => `${a.ticker} em ${dia(a.date)}`).join(', ')}). Falta alguma compra antiga ou um desdobramento. A parte que passou ficou com resultado zero.`),
-    folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Imposto em DARFs', brl(ra.darf)], ['Lucro isento com ações', brl(ra.lucroIsento)], ['Prejuízo a compensar', brl(ra.prej.comum + ra.prej.day + ra.prej.fii)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
+    verDetalhes('impostos', 'Ver mês a mês, posição, declaração e operações', folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Imposto em DARFs', brl(ra.darf)], ['Lucro isento com ações', brl(ra.lucroIsento)], ['Prejuízo a compensar', brl(ra.prej.comum + ra.prej.day + ra.prej.fii)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
       h('p', { class: 'mudo peq' }, 'Como o app calcula: o lucro de cada venda é o valor vendido menos o ', termo('preco-medio', 'preço médio'), ' de compra. Há três grupos, cada um com o próprio prejuízo: ', termo('swing-trade', 'operações comuns'), ' de ações, units, ', termo('etf', 'ETFs'), ' e ', termo('bdr', 'BDRs'), ' (15%), ', termo('day-trade', 'day trade'), ' (20%) e ', termo('fii', 'fundos imobiliários'), ' (20%).')),
     folha(`Mês a mês em ${ano}`, meses.length ? [h('ul', { class: 'ir-meses' }, meses.map(m => cartaoMes(app, m))), tabela(['Mês', 'Vendas de ações', 'Comuns', 'Day trade', 'FII', 'Isento', 'Compensado', 'Prejuízo acumulado', 'Imposto', 'IR retido', 'DARF', 'Vencimento', 'Pago'],
       meses.map(m => [mesNome(m.ym), brl(m.vendas.acoes), brl(m.res.comum), brl(m.res.day), brl(m.res.fii), brl(m.lucroIsento), brl(m.comp.comum + m.comp.day + m.comp.fii), brl(m.prej.comum + m.prej.day + m.prej.fii), brl(m.irDevido), brl(m.irrf.usado), brl(m.darf), m.venc ? dia(m.venc) : '–', m.darf ? (m.pago ? 'Sim' : 'Não') : '–']))]
@@ -213,7 +216,7 @@ function impostos(app, t) {
       h('details', null, h('summary', null, `Ver as ${plural(ops.length, 'operação', 'operações')}`), h('ul', { class: 'ir-ops' }, ops.slice().reverse().map(o => { const li = opItem(o); li.append(h('button', { class: 'bt txt perigo', 'aria-label': `Excluir operação de ${o.ticker} em ${dia(o.date)}`, onclick: async () => { if (!await confirmar('Excluir operação', `${o.side === 'V' ? 'Venda' : 'Compra'} de ${o.qty} ${o.ticker} em ${dia(o.date)}.`, 'Excluir')) return; s.trades = s.trades.filter(x => x.id !== o.id); app.salvar(); } }, 'Excluir')); if (o.fees) li.querySelector('small').append(`, custos ${brl(o.fees)}`); return li; }))),
       s.ir.imports.length > 0 && h('div', { class: 'pilha j' }, h('h3', null, 'Arquivos importados'), h('ul', { class: 'pilha j' }, [...s.ir.imports].reverse().map(i => h('li', { class: 'item-lista' }, h('span', { class: 'ir-op' }, h('strong', null, i.file), h('small', { class: 'mudo' }, `${new Date(i.at).toLocaleDateString('pt-BR')}, ${plural(i.count, 'operação', 'operações')}`)),
         h('button', { class: 'bt txt perigo', onclick: async () => { if (await confirmar('Desfazer importação', `Remove as ${plural(s.trades.filter(x => x.imp === i.id).length, 'operação', 'operações')} que vieram de ${i.file}.`, 'Desfazer')) desfazer(app, i.id); } }, 'Desfazer')))))),
-    ondeAchar, regras(), novidades())]);
+    ondeAchar, regras(), novidades()))]);
 }
 const ligar = x => x.flat(Infinity).filter(Boolean);
 function regras() {

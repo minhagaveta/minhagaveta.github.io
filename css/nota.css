@@ -33,3 +33,6 @@
 .sf-como ul{margin:0;padding-left:18px}
 .sf-como p{margin:0}
 @media (max-width:480px){.sf-pilar .linha .bt{flex:1 1 100%}.sf-numero strong{font-size:58px}}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.sf .resumo-valor{white-space:normal}

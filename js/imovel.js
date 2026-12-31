@@ -1,5 +1,5 @@
 // Tela "Imóvel, carro e grandes compras": SAC x Price, alugar ou comprar, consórcio, carro x aplicativo e horas de trabalho.
-import { h, svg, brl, brl0, dec, plural, campo, tabela, barras } from './ui.js';
+import { h, svg, brl, brl0, dec, plural, campo, tabela, barras, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import { avisoInvestimento } from './legal.js';
@@ -93,7 +93,7 @@ function sacprice(app) {
     A.saida,
     folha('E se eu pagar um valor a mais?', h('p', { class: 'mudo' }, 'Todo valor extra abate direto o saldo devedor. Como os juros de cada mês são calculados sobre o saldo, pagar antes economiza juros. Você escolhe se quer terminar antes ou pagar parcelas menores.'),
       fx.el, tipo, modo, res),
-    explicaSacPrice()));
+    verDetalhes('imovel-sacprice-explica', 'Qual a diferença entre SAC e Price?', explicaSacPrice())));
 }
 function resultadoSacPrice(f, x) {
   const pv = Math.max(0, f.valor - f.entrada);
@@ -102,14 +102,15 @@ function resultadoSacPrice(f, x) {
   const lado = (nome, id, r, etq) => cartao(termo(id, nome), etq, dl([['Primeira parcela', brl(r.primeira)], ['Última parcela', brl(r.ultima)], ['Total de juros', brl(r.juros)], ['Total pago', brl(r.pago), r.encargos ? `inclui ${brl(r.encargos)} de seguros e taxa` : null]]));
   const menosJuros = pr.juros - sac.juros, aMais = sac.primeira - pr.primeira, n = sac.linhas.length;
   const resumo = r => tabela(['Ano', 'Pago no ano', 'Juros', 'Amortização', 'Saldo no fim'], C.porAno(r.linhas).map(a => [`${a.ano}º ano`, brl(a.total), brl(a.juros), brl(a.amort), brl(a.saldo)]));
-  return [folha('Resultado',
+  return [resumoTela({ rotulo: 'Primeira parcela', valor: `SAC ${brl(sac.primeira)} · Price ${brl(pr.primeira)}`,
+    frase: menosJuros > 0 ? `No SAC você paga ${brl0(menosJuros)} a menos de juros, mas a primeira parcela é ${brl0(aMais)} maior.` : 'Com esses números, os dois sistemas ficam praticamente iguais.' }),
+  verDetalhes('imovel-sacprice', 'Ver juros, gráfico e tabela ano a ano', folha('Resultado',
     h('p', null, `Valor financiado: ${brl(pv)} (imóvel menos a entrada). Juros de ${p2(f.juros)} ao ano equivalem a ${dec(im, 3)}% ao mês, por ${meses(f.prazo)}.`),
     h('div', { class: 'duas im-lados' }, lado('SAC', 'sac', sac, sac.juros <= pr.juros ? 'Menos juros' : null), lado('Price', 'price', pr, 'Parcela fixa')),
-    h('p', { class: 'frase im-frase' }, menosJuros > 0 ? `No SAC você paga ${brl0(menosJuros)} a menos de juros, mas a primeira parcela é ${brl0(aMais)} maior.` : 'Com esses números, os dois sistemas ficam praticamente iguais.'),
     grafico([{ nome: 'SAC', valores: sac.linhas.map(l => l.total) }, { nome: 'Price', valores: pr.linhas.map(l => l.total) }], { rotulo: `Parcela mês a mês: no SAC começa em ${brl(sac.primeira)} e cai até ${brl(sac.ultima)}; no Price fica perto de ${brl(pr.primeira)}`, xTexto: k => `${(k + 1) / 12}º ano`, marcas: marcasAnos(n).map(m => m - 1) }),
     h('p', { class: 'mudo peq' }, 'Parcela de cada mês, com seguros e taxa. A linha cheia é o SAC e a tracejada é o Price.'),
     h('p', { class: 'nota' }, 'Os bancos costumam aceitar parcela de até 30% da renda (', termo('comprometimento-renda', 'comprometimento da renda'), '). Para a primeira parcela do SAC, isso pede renda de uns ', h('strong', null, brl0(sac.primeira / 0.3)), '; no Price, de uns ', h('strong', null, brl0(pr.primeira / 0.3)), '.'),
-    h('div', { class: 'pilha j' }, h('p', { class: 'peq' }, h('strong', null, 'SAC, ano a ano')), resumo(sac), h('p', { class: 'peq' }, h('strong', null, 'Price, ano a ano')), resumo(pr)))];
+    h('div', { class: 'pilha j' }, h('p', { class: 'peq' }, h('strong', null, 'SAC, ano a ano')), resumo(sac), h('p', { class: 'peq' }, h('strong', null, 'Price, ano a ano')), resumo(pr))))];
 }
 function resultadoExtra(f, x) {
   if (!x.valor) return [h('p', { class: 'mudo peq' }, 'Coloque um valor extra para ver quanto de juros você economiza.')];
@@ -144,7 +145,7 @@ function alugar(app) {
   return A.ligar(h('div', { class: 'pilha' },
     folha('Os dois caminhos', h('p', { class: 'mudo' }, 'Quem compra dá a entrada, paga os custos de compra e as parcelas, e fica com o imóvel. Quem aluga investe a entrada e os custos, paga o aluguel e investe a diferença sempre que o aluguel sai mais barato que a parcela. Quando a parcela fica menor, é quem comprou que investe a diferença.'),
       form.el, sist, fa.el, h('p', { class: 'mudo peq' }, 'IPTU e condomínio ficam de fora porque costumam ser iguais nos dois caminhos. Os seguros e a taxa mensal da aba SAC ou Price entram nas parcelas.'), A.erro),
-    A.saida, explicaAlugar()));
+    A.saida, verDetalhes('imovel-alugar-explica', 'Ver como a conta é feita', explicaAlugar())));
 }
 function resultadoAlugar(f, a) {
   const rend = rendDe(a.rend), p = { valor: f.valor, entrada: f.entrada, custos: a.custos, sistema: a.sistema, i: C.mensal(f.juros), n: f.prazo, mip: f.mip, dfi: f.dfi, adm: f.adm, aluguel: a.aluguel, reajuste: a.reajuste, valoriz: a.valoriz, rend, anos: a.anos };
@@ -155,8 +156,9 @@ function resultadoAlugar(f, a) {
   if (r.virada > 0) virada = r.ganha === 'comprar' ? `Comprar passa à frente no ${anoDe(r.virada)}º ano (mês ${r.virada}) e fica à frente até o fim do prazo.` : `Comprar chegou a ficar à frente, mas alugar e investir passa de novo no ${anoDe(r.virada)}º ano (mês ${r.virada}).`;
   else { const longo = C.alugarComprar({ ...p, anos: 50 }); virada = longo.ganha === 'comprar' && longo.virada > 0 ? `Alugar e investir fica à frente o tempo todo nesses ${plural(a.anos, 'ano', 'anos')}. Mantidas as premissas, comprar só passaria à frente no ${anoDe(longo.virada)}º ano.` : `Nesses ${plural(a.anos, 'ano', 'anos')}, ${ganhou} fica à frente o tempo todo.`; }
   const anuais = r.serie.filter(s => s.m % 12 === 0);
-  return [folha('Resultado',
-    h('p', { class: 'frase im-frase' }, `Em ${plural(a.anos, 'ano', 'anos')}, com essas premissas, ${ganhou} termina com ${brl0(r.diferenca)} a mais do que ${perdeu}.`),
+  return [resumoTela({ rotulo: r.ganha === 'comprar' ? 'Comprar fica à frente' : 'Alugar e investir fica à frente', valor: `${brl0(r.diferenca)} a mais`, tom: 'acc',
+    frase: `Em ${plural(a.anos, 'ano', 'anos')}, com essas premissas, ${ganhou} termina com ${brl0(r.diferenca)} a mais do que ${perdeu}. Estimativa; confira.` }),
+  verDetalhes('imovel-alugar', 'Ver os dois caminhos, o gráfico e a tabela', folha('Resultado',
     h('p', null, virada),
     h('div', { class: 'duas im-lados' },
       cartao('Comprando', r.ganha === 'comprar' ? 'Maior patrimônio' : null, dl([['Patrimônio no fim', h('strong', null, brl0(r.final.comprar))], ['O imóvel valeria', brl0(r.final.imovel)], ['Ainda faltaria pagar', brl0(r.final.saldo)], ['Investido com as sobras', brl0(r.final.comprar - r.final.imovel + r.final.saldo)], ['Custos da compra', brl0(r.custo), 'saem do bolso no início e não voltam']])),
@@ -165,7 +167,7 @@ function resultadoAlugar(f, a) {
       { rotulo: `Patrimônio ano a ano. No fim: comprando ${brl0(r.final.comprar)}, alugando ${brl0(r.final.alugar)}`, xTexto: k => k === 0 ? 'hoje' : `${k}º`, marcas: [0, ...marcasAnos(N).map(m => m / 12)] }),
     h('p', { class: 'mudo peq' }, 'Patrimônio de cada caminho no fim de cada ano. Comprando: imóvel menos o que falta pagar, mais o que foi investido. Alugando: tudo o que foi investido.'),
     tabela(['Ano', 'Comprando', 'Alugando', 'Aluguel do mês', 'Parcela do mês'], anuais.map(s => [`${s.m / 12}º`, brl0(s.comprar), brl0(s.alugar), brl(s.aluguel), brl(s.parcela)])),
-    h('p', { class: 'nota' }, 'Mude as premissas e veja o resultado virar: o que mais pesa costuma ser a valorização do imóvel, o rendimento da aplicação e o aluguel comparado ao preço. A conta não decide por você: comprar traz a segurança de não precisar mudar; alugar traz liberdade para mudar de bairro ou cidade.'))];
+    h('p', { class: 'nota' }, 'Mude as premissas e veja o resultado virar: o que mais pesa costuma ser a valorização do imóvel, o rendimento da aplicação e o aluguel comparado ao preço. A conta não decide por você: comprar traz a segurança de não precisar mudar; alugar traz liberdade para mudar de bairro ou cidade.')))];
 }
 const explicaAlugar = () => folha('Como a conta é feita', h('ol', { class: 'passos-num' },
   h('li', null, 'Os dois caminhos gastam o mesmo dinheiro por mês: o maior valor entre a parcela e o aluguel. Assim a comparação é justa.'),
@@ -186,20 +188,21 @@ function consorcio(app) {
   return A.ligar(h('div', { class: 'pilha' },
     folha('Consórcio', h('p', { class: 'mudo' }, 'No ', termo('consorcio', 'consórcio'), ' um grupo de pessoas paga parcelas todo mês e, a cada mês, algumas recebem a carta de crédito para comprar o bem, por sorteio ou por lance. Não há juros, mas há a taxa de administração e a espera.'), fc.el),
     folha('Financiamento e aplicação', h('p', { class: 'mudo' }, 'Para comparar: o mesmo valor financiado pelo sistema Price, e a opção de guardar a parcela do consórcio numa aplicação até juntar o valor e comprar à vista.'), ff.el, A.erro),
-    A.saida, explicaConsorcio()));
+    A.saida, verDetalhes('imovel-consorcio-explica', 'O que saber antes', explicaConsorcio())));
 }
 function resultadoConsorcio(c) {
   if (!c.carta) return folha('Resultado', h('p', { class: 'nota aviso' }, 'Coloque o valor do bem.'));
   if (c.contemplacao > c.prazo) return folha('Resultado', h('p', { class: 'nota aviso' }, 'O mês da contemplação precisa estar dentro do prazo do consórcio.'));
   const r = C.consorcio({ ...c, i: C.mensal(c.juros), rend: rendDe(c.rend) }), k = r.cons, f = r.fin, g = r.guardar;
   const custos = [{ nome: 'Consórcio', valor: k.custo, texto: brl0(k.custo), dica: `Consórcio: ${brl(k.custo)} de taxas` }, { nome: 'Financiamento', valor: f.custo, texto: brl0(f.custo), dica: `Financiamento: ${brl(f.custo)} de juros` }];
-  return [folha('Resultado',
+  return [resumoTela({ rotulo: 'Custo além do valor do bem', valor: `Consórcio ${brl0(k.custo)} · Financiamento ${brl0(f.custo)}`,
+    frase: f.custo > k.custo ? `O financiamento custa ${brl0(f.custo - k.custo)} a mais, em troca de ter o bem já no primeiro mês. No consórcio, a espera estimada é de ${meses(k.recebe)}, e nesse tempo pode haver aluguel ou outro gasto.` : `Com esses números o consórcio sai ${brl0(k.custo - f.custo)} mais caro que o financiamento. Confira a taxa de administração.` }),
+  verDetalhes('imovel-consorcio', 'Ver parcelas, prazos e a opção de guardar', folha('Resultado',
     h('div', { class: 'im-tres' },
       cartao('Consórcio', 'Sem juros, com espera', dl([['Parcela', brl(k.parcela), k.lance && k.parcelaDepois !== k.parcela ? `depois do lance: ${brl(k.parcelaDepois)}` : null], ['Total pago', brl(k.total)], ['Custo além do bem', brl(k.custo), `${brl(k.admValor)} de taxa de administração e ${brl(k.fundoValor)} de fundo de reserva`], ['Recebe o bem', `no ${k.recebe}º mês`, `até lá terá pago ${brl(k.antesDeReceber)}`]])),
       cartao('Financiamento', 'Recebe na hora', dl([['Parcela', brl(f.parcela)], ['Total pago', brl(f.total), f.entrada ? `inclui a entrada de ${brl(f.entrada)}` : null], ['Custo além do bem', brl(f.custo), 'juros'], ['Recebe o bem', 'no 1º mês']])),
       cartao('Guardar e comprar à vista', null, dl([['Guardando por mês', brl(g.parcela), 'o mesmo da parcela do consórcio'], ['Junta o valor em', g.meses ? meses(g.meses) : 'mais de 50 anos'], ['Total guardado do bolso', g.meses ? brl(g.total) : '-', 'o resto vem do rendimento']]))),
-    h('p', { class: 'peq' }, h('strong', null, 'Custo além do valor do bem')), barras(custos),
-    h('p', { class: 'nota' }, f.custo > k.custo ? `O financiamento custa ${brl0(f.custo - k.custo)} a mais, em troca de ter o bem já no primeiro mês. No consórcio, a espera estimada é de ${meses(k.recebe)}, e nesse tempo pode haver aluguel ou outro gasto.` : `Com esses números o consórcio sai ${brl0(k.custo - f.custo)} mais caro que o financiamento. Confira a taxa de administração.`))];
+    h('p', { class: 'peq' }, h('strong', null, 'Custo além do valor do bem')), barras(custos)))];
 }
 const explicaConsorcio = () => folha('O que saber antes', h('ul', { class: 'im-lista' },
   h('li', null, 'Contemplação é quando você é sorteado ou ganha pelo lance e recebe a carta para comprar o bem. Pode ser no primeiro mês ou no último.'),
@@ -224,15 +227,16 @@ function carro(app) {
 }
 function resultadoCarro(c) {
   const r = C.carro({ ...c, rend: rendDe(c.rend) }), km = c.km, porKm = v => km ? `${brl(v / km)} por km` : null;
-  return [folha('Resultado',
+  return [resumoTela({ rotulo: 'Custo por mês', valor: `Carro ${brl(r.total)} · Aplicativo ${brl(r.app)}`,
+    frase: r.total === r.app ? 'Com essas premissas, os dois custam o mesmo.' : `Com essas premissas, ${r.maisBarato === 'carro' ? 'o carro próprio' : 'o aplicativo'} sai ${brl0(Math.abs(r.diferenca))} mais barato por mês, ou ${brl0(Math.abs(r.diferenca) * 12)} por ano.` }),
+  verDetalhes('imovel-carro', 'Ver para onde vai o dinheiro do carro', folha('Resultado',
     h('div', { class: 'duas im-lados' },
       cartao('Carro próprio', r.maisBarato === 'carro' ? 'Mais barato aqui' : null, dl([['Custo por mês', h('strong', null, brl(r.total)), porKm(r.total)], ['Só os gastos fixos', brl(r.fixo), 'existem mesmo com o carro parado']])),
       cartao('Aplicativo', r.maisBarato === 'app' ? 'Mais barato aqui' : null, dl([['Custo por mês', h('strong', null, brl(r.app)), porKm(r.app)], ['Diferença', brl(Math.abs(r.diferenca)), r.diferenca > 0 ? 'o aplicativo custa mais' : r.diferenca < 0 ? 'o carro custa mais' : 'iguais']]))),
-    h('p', { class: 'frase im-frase' }, r.total === r.app ? 'Com essas premissas, os dois custam o mesmo.' : `Com essas premissas, ${r.maisBarato === 'carro' ? 'o carro próprio' : 'o aplicativo'} sai ${brl0(Math.abs(r.diferenca))} mais barato por mês, ou ${brl0(Math.abs(r.diferenca) * 12)} por ano.`),
     r.equilibrio != null && c.appModo === 'km' && h('p', { class: 'nota' }, `Ponto de equilíbrio: rodando mais de ${plural(r.equilibrio, 'km', 'km')} por mês, o carro próprio passa a sair mais barato que o aplicativo. Abaixo disso, o aplicativo sai mais barato.`),
     h('p', { class: 'peq' }, h('strong', null, 'Para onde vai o dinheiro do carro, por mês')),
     barras(r.itens.filter(x => x.valor > 0).map(x => ({ nome: x.nome, valor: x.valor, texto: brl(x.valor) }))),
-    h('p', { class: 'mudo peq' }, 'A perda de valor e o rendimento perdido são calculados sobre o valor de hoje. Não entram multas, pedágio, financiamento do carro e a comodidade de cada opção.'))];
+    h('p', { class: 'mudo peq' }, 'A perda de valor e o rendimento perdido são calculados sobre o valor de hoje. Não entram multas, pedágio, financiamento do carro e a comodidade de cada opção.')))];
 }
 
 /* ---------- Horas de trabalho ---------- */
@@ -242,9 +246,9 @@ function horas(app) {
   const A = aba(app, { form: [fh], calcula: () => {
     if (!x.salario) return folha('Resultado', h('p', { class: 'nota aviso' }, 'Coloque o seu salário líquido.'));
     const r = C.horasTrabalho(x), hd = x.horas / C.DIAS_UTEIS_MES;
-    return folha('Resultado', h('p', { class: 'frase im-frase' }, `Isso custa ${dec(r.horas, 1)} horas de trabalho, cerca de ${dec(r.dias, 1)} ${r.dias >= 0.95 && r.dias < 1.05 ? 'dia' : 'dias'} de trabalho.`),
-      dl([['Sua hora de trabalho vale', brl(r.valorHora)], ['Dias de trabalho', dec(r.dias, 1), `dias de ${dec(hd, 1)} horas`], ['Parte do salário do mês', `${dec(r.meses * 100, 1)}%`]]),
-      h('p', { class: 'mudo peq' }, 'Pensar no preço em horas ajuda a decidir se a compra vale o esforço. Não é para deixar de comprar: é para comprar sabendo quanto custou.'));
+    return [resumoTela({ rotulo: 'Custa em trabalho', valor: `${dec(r.horas, 1)} horas`, frase: `Isso custa ${dec(r.horas, 1)} horas de trabalho, cerca de ${dec(r.dias, 1)} ${r.dias >= 0.95 && r.dias < 1.05 ? 'dia' : 'dias'} de trabalho.` }),
+      verDetalhes('imovel-horas', 'Ver a hora de trabalho e a parte do salário', dl([['Sua hora de trabalho vale', brl(r.valorHora)], ['Dias de trabalho', dec(r.dias, 1), `dias de ${dec(hd, 1)} horas`], ['Parte do salário do mês', `${dec(r.meses * 100, 1)}%`]]),
+      h('p', { class: 'mudo peq' }, 'Pensar no preço em horas ajuda a decidir se a compra vale o esforço. Não é para deixar de comprar: é para comprar sabendo quanto custou.'))];
   } });
   return A.ligar(h('div', { class: 'pilha' }, folha('Quantas horas de trabalho isso custa?', h('p', { class: 'mudo' }, 'Troque o preço em reais pelo tempo que você trabalha para pagar por ele.'), fh.el, A.erro), A.saida));
 }

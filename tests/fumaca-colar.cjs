@@ -14,7 +14,7 @@ const TEXTO = ['ITAU: Compra aprovada no seu cartao final 1234 - SUPERMERCADO MO
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -29,6 +29,13 @@ const TEXTO = ['ITAU: Compra aprovada no seu cartao final 1234 - SUPERMERCADO MO
   ok(await p.locator('main h1').innerText() === 'Colar do banco', 'abre pela tela Ferramentas');
   ok(await p.getByText('não é enviado para lugar nenhum').isVisible(), 'aviso de privacidade na tela');
   await p.screenshot({ path: path.join(shots, `1-vazio${cel}.png`), fullPage: true });
+  // Tela enxuta: sem a chave que abre tudo, o campo fica no topo e as explicações começam fechadas.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = 'colar'; }); await p.waitForTimeout(400);
+  ok(await p.locator('#colar-texto').isVisible() && await p.locator('main .resumo-tela').count() === 0, 'campo de texto no topo, sem resumo');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.getByRole('heading', { name: 'Como trazer o texto do banco' }).isHidden(), 'explicações começam fechadas');
+  await p.screenshot({ path: path.join(shots, `1b-enxuta${cel}.png`), fullPage: false });
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
 
   // 2. Cola vários textos e lê.
   await p.locator('#colar-texto').fill(TEXTO); await p.locator('#colar-ler').click(); await p.waitForTimeout(300);

@@ -15,7 +15,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED|ERR_NAME_NOT_RESOLVED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br|api\.coingecko\.com)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -53,7 +53,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
     ok(r && r[0] === 500000 && r[1] === 5 && r[2] === '_receita', 'salário vira lançamento automático no 5º dia útil');
   }
   ok(await main.locator('.pv-resumo').getByText('Livre até o salário (qui, 07/01)').isVisible(), 'livre até o salário de janeiro (5º dia útil = 07/01)');
-  ok(await main.locator('.pv-resumo .frase').getByText(/por dia|Faltam/).isVisible(), 'valor por dia');
+  ok(await main.locator('.pv-resumo .resumo-valor').getByText(/por dia|Faltam/).isVisible(), 'valor por dia');
   ok(await main.locator('svg.pv-graf').count() === 1 && await main.locator('svg.pv-graf path.pv-fixo').count() === 1, 'gráfico de 90 dias com a linha dos compromissos');
   ok(await main.getByRole('heading', { name: 'O que vem aí' }).isVisible(), 'lista o que vem aí');
   ok(await main.locator('#pv-lista').getByText('Salário', { exact: true }).first().isVisible(), 'salário na lista');
@@ -90,6 +90,17 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   await main.getByLabel('Folga que fica sempre na conta').fill('100,00'); await main.getByRole('button', { name: 'Salvar ajustes' }).click(); await espera();
   ok(await estado(async () => { const { app } = await import('/js/app.js'); return app.state.previsto.colchao === 10000; }), 'folga gravada');
   ok(await main.locator('.pv-resumo .mudo').first().innerText() !== antes, 'o livre muda com a folga');
+
+  // 5b. Tela enxuta: sem a chave que abre tudo, o resumo fica no topo e o "Ver detalhes" começa fechado.
+  await estado(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('previsto');
+  ok(await main.locator('.resumo-tela').first().isVisible() && await main.locator('.resumo-tela .resumo-valor').getByText(/por dia|Faltam/).isVisible(), 'resumo com o livre por dia no topo');
+  ok(await main.locator('details.ver-detalhes').count() >= 1 && await main.locator('details.ver-detalhes').evaluateAll(ds => ds.every(d => !d.open)), '"Ver detalhes" começa fechado');
+  ok(await main.locator('svg.pv-graf').isHidden(), 'gráfico recolhido');
+  await main.locator('details.ver-detalhes > summary').first().click(); await espera();
+  ok(await main.locator('svg.pv-graf').isVisible(), 'abrir mostra o gráfico');
+  await shot('2b-enxuta', false);
+  await estado(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
 
   // 6. Lançamentos automáticos: "Quando no mês" com o 5º dia útil e o último dia útil.
   await ir('recorrentes');

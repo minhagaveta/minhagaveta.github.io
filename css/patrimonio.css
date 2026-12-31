@@ -21,3 +21,6 @@
 .legenda i.pat-faixa{background:var(--teto);opacity:.6}
 .legenda i.pat-ref{background:none;border-top:2px dashed var(--latao);height:0;vertical-align:4px;border-radius:0}
 .duas.pat-topo{align-items:start}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.pat-tela .resumo-valor{white-space:normal}

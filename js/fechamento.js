@@ -1,6 +1,6 @@
 // Telas de: fechamento do mês e do ano. Todo dia 1º o app mostra o resumo do mês que passou e sugere um ajuste para o seguinte.
 // No Ano: o ano em poucos números e um roteiro de 6 passos para montar o ano seguinte, com prévia e Desfazer.
-import { h, brl, dec, dia, mesNome, plural, toast, janela, confirmar, vibra, campo } from './ui.js';
+import { h, brl, dec, dia, mesNome, plural, toast, janela, confirmar, vibra, campo, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as A from './anuais-calc.js';
 import * as P from './plano.js';
@@ -40,13 +40,21 @@ function seletor(app, meses, ym) {
     h('button', { class: 'bt', 'aria-label': 'Mês seguinte', disabled: i <= 0, onclick: () => vai(meses[i - 1]) }, '›'));
 }
 
+/** Topo do mês: sobrou ou faltou, com Compartilhar e o atalho para os ajustes. */
+function resumoMes(app, f) {
+  const sm = f.sm, n = f.sug.filter(x => !C.foiAplicada(app.state, f.ym, x.id)).length;
+  return resumoTela({ rotulo: `Fechamento de ${mesNome(f.ym).toLowerCase()}`, tom: sm.surplus >= 0 ? 'pos' : 'neg',
+    valor: `${sm.surplus >= 0 ? 'Sobrou' : 'Faltou'} ${brl(Math.abs(sm.surplus))}`,
+    frase: `Entrou ${brl(sm.income)} e saiu ${brl(sm.spend)}.${sm.taxa != null ? ` Taxa de poupança: ${pctTxt(sm.taxa)}.` : ''}`,
+    acoes: [n > 0 && [`Ver ${n === 1 ? 'o ajuste' : 'os ajustes'} para ${mesNome(C.somaMes(f.ym, 1)).toLowerCase()}`, () => document.getElementById('sugestoes')?.scrollIntoView({ behavior: 'smooth' }), 'pri'], ['Compartilhar resumo', () => compartilhar(f)]].filter(Boolean) });
+}
 function topo(app, f, seq) {
   const sm = f.sm, ym = f.ym;
   return h('section', { class: 'folha pilha fech-topo' },
     h('div', { class: 'linha' }, h('span', { class: 'fech-selo' }, `Fechamento de ${mesNome(ym).toLowerCase()}`), seq.meses > 1 && h('span', { class: 'chip fech-seq', title: 'Meses seguidos em que você abriu o fechamento' }, `${seq.meses} meses seguidos fechados`)),
     h('ul', { class: 'fech-frases' }, f.frases.map((x, i) => h('li', { class: i < 2 ? 'forte' : null }, x))),
     trio([['Entrou', brl(sm.income)], ['Saiu', brl(sm.spend)], [sm.surplus >= 0 ? 'Sobrou' : 'Faltou', brl(Math.abs(sm.surplus))], sm.taxa != null && [termo('taxa-poupanca', 'Taxa de poupança'), pctTxt(sm.taxa)]]),
-    h('div', { class: 'linha nao-print' }, h('button', { class: 'bt pri', onclick: () => compartilhar(f) }, 'Compartilhar resumo'), h('button', { class: 'bt', onclick: () => print() }, 'Imprimir ou salvar PDF')));
+    h('div', { class: 'linha nao-print' }, h('button', { class: 'bt', onclick: () => print() }, 'Imprimir ou salvar PDF')));
 }
 
 /** Linha planejado x real (o marcador é o planejado ou o normal). Só fica vermelha a linha que conta como estouro. */
@@ -206,11 +214,14 @@ function telaMes(app, t, hj) {
   const ctx = planoDe(s, ym), f = C.fechamento(s, ym, { plano: ctx.plano, hoje: hj }), seq = C.sequencia(s.fech.vistos, hj);
   return [cab(t, seletor(app, meses, ym)), abasVista(app, 'mes'),
     h('p', { class: 'so-print mudo' }, `Gerado em ${dia(hj)}${s.demo ? ', com dados fictícios' : ''}`),
-    h('div', { class: 'pilha' },
-      topo(app, f, seq),
-      sugestoesFolha(app, f),
-      h('div', { class: 'duas' }, ondeEstourou(app, f, ctx), h('div', { class: 'pilha' }, entradasSaidas(f), guardadosFolha(app, f))),
-      h('div', { class: 'duas' }, anotacao(app, f, ctx), h('div', { class: 'pilha' }, contasFolha(app, f), investFolha(app, f), notaFolha(app, ym), sequenciaFolha(seq, ym))))];
+    h('div', { class: 'pilha fech-tela' },
+      resumoMes(app, f),
+      f.sug.length > 0 && sugestoesFolha(app, f),
+      verDetalhes('fechamento-mes', 'Ver o mês em detalhes',
+        topo(app, f, seq),
+        !f.sug.length && sugestoesFolha(app, f),
+        h('div', { class: 'duas' }, ondeEstourou(app, f, ctx), h('div', { class: 'pilha' }, entradasSaidas(f), guardadosFolha(app, f))),
+        h('div', { class: 'duas' }, anotacao(app, f, ctx), h('div', { class: 'pilha' }, contasFolha(app, f), investFolha(app, f), notaFolha(app, ym), sequenciaFolha(seq, ym)))))];
 }
 /** A nota de saúde financeira guardada para o mês (só aparece se a pessoa abriu a tela da nota naquele mês). */
 function notaFolha(app, ym) {
@@ -268,14 +279,23 @@ function telaAno(app, hj) {
   const planeja = ano + 1, atual = +hj.slice(0, 4), seletorAno = anos.length > 1 && h('select', { 'aria-label': 'Ano', value: String(ano), onchange: e => app.ir('fechamento', { vista: 'ano', ano: +e.target.value }) }, anos.map(a => h('option', { value: String(a) }, String(a))));
   return [cab('Fechamento do ano', seletorAno), abasVista(app, 'ano'),
     h('p', { class: 'so-print mudo' }, `Gerado em ${dia(hj)}${s.demo ? ', com dados fictícios' : ''}`),
-    h('div', { class: 'pilha' },
-      anoTopo(app, R),
-      (pat => pat ? h('div', { class: 'duas' }, paraOndeFoi(R), pat) : paraOndeFoi(R))(anoPatrimonio(R)),
+    h('div', { class: 'pilha fech-tela' },
+      resumoAno(app, R, planeja >= atual && planeja),
+      verDetalhes('fechamento-ano', `Ver ${R.ano} em detalhes`,
+        anoTopo(app, R),
+        (pat => pat ? h('div', { class: 'duas' }, paraOndeFoi(R), pat) : paraOndeFoi(R))(anoPatrimonio(R))),
       planeja >= atual && roteiro(app, planeja, hj),
-      planeja >= atual && comecoDoAno(app, planeja, hj))];
+      planeja >= atual && verDetalhes('fechamento-comeco', `Para começar ${planeja}: datas e lembretes`, comecoDoAno(app, planeja, hj)))];
 }
 
 /* ---------- O ano em números ---------- */
+/** Topo do ano: sobrou ou faltou no ano, com Compartilhar e o atalho para planejar o ano seguinte. */
+function resumoAno(app, R, planeja) {
+  return resumoTela({ rotulo: R.parcial ? `${R.ano} até agora` : `Fechamento de ${R.ano}`, tom: R.sobra >= 0 ? 'pos' : 'neg',
+    valor: `${R.sobra >= 0 ? 'Sobrou' : 'Faltou'} ${brl(Math.abs(R.sobra))}`,
+    frase: `Entrou ${brl(R.entrou)} e saiu ${brl(R.saiu)}.${R.taxa != null ? ` Taxa de poupança: ${pctTxt(R.taxa)}.` : ''}`,
+    acoes: [planeja && [`Planejar ${planeja}`, () => document.getElementById('roteiro')?.scrollIntoView({ behavior: 'smooth' }), 'pri'], ['Compartilhar resumo', () => compartilharAno(R)]].filter(Boolean) });
+}
 function anoTopo(app, R) {
   const p = R.pat, nums = [
     ['Entrou', brl(R.entrou)], ['Saiu', brl(R.saiu)], [R.sobra >= 0 ? 'Sobrou' : 'Faltou', brl(Math.abs(R.sobra))],
@@ -291,7 +311,7 @@ function anoTopo(app, R) {
       h('thead', null, h('tr', null, h('th', null, 'Mês'), h('th', { class: 'num' }, 'Entrou'), h('th', { class: 'num' }, 'Saiu'), h('th', { class: 'num' }, 'Sobrou'))),
       h('tbody', null, R.meses.map(m => h('tr', null, h('td', null, h('a', { href: '#fechamento', onclick: e => { e.preventDefault(); app.ir('fechamento', { vista: 'mes', mes: m.ym }); } }, Mai(MESES[+m.ym.slice(5, 7) - 1]))),
         h('td', { class: 'num' }, brl(m.income)), h('td', { class: 'num' }, brl(m.spend)), h('td', { class: 'num' + (m.surplus < 0 ? ' neg' : '') }, brl(m.surplus)))))))),
-    h('div', { class: 'linha nao-print' }, h('button', { class: 'bt', onclick: () => compartilharAno(R) }, 'Compartilhar resumo'), h('button', { class: 'bt txt', onclick: () => print() }, 'Imprimir ou salvar PDF')));
+    h('div', { class: 'linha nao-print' }, h('button', { class: 'bt txt', onclick: () => print() }, 'Imprimir ou salvar PDF')));
 }
 function paraOndeFoi(R) {
   const max = Math.max(1, ...R.centros.map(c => c.total));

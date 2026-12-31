@@ -1,5 +1,5 @@
 // Telas de: cartoes. Cartões de crédito, parcelas futuras e calculadoras de crédito.
-import { h, brl, brl0, dec, dia, mesNome, plural, toast, campo, janela, confirmar, barras, tabela } from './ui.js';
+import { h, brl, brl0, dec, dia, mesNome, plural, toast, campo, janela, confirmar, barras, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { typical, mesLocal } from './finance.js';
 import { termo } from './glossario.js';
@@ -19,6 +19,7 @@ const mesCurto = ym => new Date(ym + '-15T12:00').toLocaleDateString('pt-BR', { 
 const diaMes = iso => dia(iso).slice(0, 5);
 const percent = (n, d = 2) => dec(n, d) + '%';
 const EDU = 'Conteúdo educativo, não é recomendação de investimento.';
+const VER = 5; // itens à vista antes do "Ver detalhes"
 
 const nomesCartoes = s => [...new Set([...s.accounts.filter(a => a.type === 'cartao').map(a => a.name), ...Object.keys(s.cards || {}), ...(s.installments || []).map(x => x.card).filter(Boolean)])];
 const configurado = c => c && c.close && c.due;
@@ -54,10 +55,10 @@ function parcelas(app) {
   if (!r.ativas.length && !r.terminadas.some(c => c.origem === 'manual')) return [intro, folha('Compras parceladas', h('div', { class: 'vazio' },
     h('p', null, 'Nenhuma compra parcelada por enquanto. A Gaveta procura as parcelas nas faturas de cartão importadas, em descrições como "PARC 03/10", "Parcela 3 de 10" ou "AMAZON 2/6".'),
     h('p', { class: 'mudo peq' }, 'Se a fatura não traz o número da parcela, inclua a compra à mão.'), novo))];
-  const out = [intro];
+  const out = [], det = [intro];
   // Limite preso por cartão
   const comLimite = nomes.filter(n => r.preso[n] || s.cards?.[n]?.limit);
-  if (comLimite.length) out.push(folha('Limite preso em parcelas', h('p', { class: 'mudo peq' }, 'É a soma das parcelas que ainda vão cair, incluindo a deste mês. Esse valor fica bloqueado no limite até cada parcela ser paga.'),
+  if (comLimite.length) det.push(folha('Limite preso em parcelas', h('p', { class: 'mudo peq' }, 'É a soma das parcelas que ainda vão cair, incluindo a deste mês. Esse valor fica bloqueado no limite até cada parcela ser paga.'),
     h('ul', { class: 'pilha j' }, comLimite.map(n => {
       const preso = r.preso[n] || 0, lim = s.cards?.[n]?.limit || 0, usado = lim ? preso / lim * 100 : 0;
       return h('li', { class: 'pilha j item-lista' }, h('div', { class: 'linha' }, h('strong', null, n), h('span', { class: 'empurra num' }, brl(preso))),
@@ -67,7 +68,7 @@ function parcelas(app) {
     }))));
   // Próximos 12 meses
   const algum = r.meses.some(m => m.total);
-  out.push(folha('Já comprometido nas próximas faturas', algum ? [
+  det.push(folha('Já comprometido nas próximas faturas', algum ? [
     barras(r.meses.map(m => ({ nome: mesCurto(m.ym), valor: m.total, texto: brl0(m.total), dica: `${mesNome(m.ym)}: ${brl(m.total)}` + Object.entries(m.porCartao).map(([c, v]) => `\n${c}: ${brl(v)}`).join('') }))),
     h('p', { class: 'mudo peq' }, 'Mês da fatura, ou seja, do vencimento. Compras novas e gastos à vista vêm por cima desses valores.'),
     tabela(['Mês', ...Object.keys(r.preso), 'Total'], r.meses.map(m => [mesNome(m.ym), ...Object.keys(r.preso).map(c => brl(m.porCartao[c] || 0)), brl(m.total)]))
@@ -79,11 +80,15 @@ function parcelas(app) {
     c.origem === 'manual' && h('button', { class: 'bt txt', 'aria-label': `Editar ${c.desc}`, onclick: () => editarParcelada(app, s.installments.find(x => x.id === c.id)) }, 'Editar'),
     c.origem === 'manual' && h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${c.desc}`, onclick: async () => { if (await confirmar(`Excluir ${c.desc}`, 'A compra sai do mapa de parcelas. Seus lançamentos não mudam.', 'Excluir')) { s.installments = s.installments.filter(x => x.id !== c.id); app.salvar(); } } }, 'Excluir'));
   const fim = r.terminadas.filter(c => c.origem === 'manual');
-  out.push(folha('Compras parceladas', h('div', null, novo), r.ativas.length ? h('ul', { class: 'pilha j' }, r.ativas.map(item)) : h('p', { class: 'mudo' }, 'Nenhuma compra com parcelas a pagar.'),
+  out.push(folha('Compras parceladas', r.ativas.length ? [h('ul', { class: 'pilha j' }, r.ativas.slice(0, VER).map(item)), r.ativas.length > VER && verDetalhes('cartoes-parcelas-lista', `Ver mais ${plural(r.ativas.length - VER, 'compra', 'compras')}`, h('ul', { class: 'pilha j' }, r.ativas.slice(VER).map(item)))] : h('p', { class: 'mudo' }, 'Nenhuma compra com parcelas a pagar.'),
     fim.length > 0 && h('details', null, h('summary', null, `Compras incluídas à mão que já terminaram (${fim.length})`), h('ul', { class: 'pilha j' }, fim.map(item))),
     h('p', { class: 'mudo peq' }, 'Nas faturas importadas, a Gaveta usa a parcela mais recente de cada compra e projeta as que faltam. Se você incluir à mão uma compra que também aparece na fatura, ela conta duas vezes: exclua a versão manual.')));
-  out.push(avisoParcelas(app));
-  return out;
+  det.push(avisoParcelas(app));
+  const doAno = r.meses.reduce((a, m) => a + m.total, 0), passou = nomes.filter(n => s.cards?.[n]?.limit && (r.preso[n] || 0) > s.cards[n].limit);
+  const topo = resumoTela({ rotulo: `Parcelas na fatura de ${mesNome(ym).split(' ')[0].toLowerCase()}`, valor: brl(r.meses[0].total), tom: passou.length ? 'neg' : null,
+    frase: `${plural(r.ativas.length, 'compra parcelada em andamento', 'compras parceladas em andamento')}. Nos próximos 12 meses: ${brl(doAno)}.${passou.length ? ` As parcelas passam do limite em ${passou.join(', ')}.` : ''}`,
+    acoes: [['Nova compra parcelada', () => editarParcelada(app), 'pri']] });
+  return [topo, ...out, verDetalhes('cartoes-parcelas', 'Ver o limite preso, os próximos 12 meses e o aviso', det)];
 }
 function avisoParcelas(app) {
   const s = app.state, prox = C.somaMes(mesLocal(), 1), total = C.mapa(C.todasCompras(s), prox, 1).meses[0].total, renda = typical(s).income;
@@ -140,24 +145,28 @@ function seusCartoes(app) {
       h('button', { class: 'bt txt', 'aria-label': `Configurar ${n}`, onclick: () => configurar(app, n) }, 'Alterar'),
       h('button', { class: 'bt txt perigo', 'aria-label': `Apagar a configuração de ${n}`, onclick: async () => { if (await confirmar(`Apagar a configuração de ${n}`, 'O fechamento, o vencimento e o limite deste cartão saem da Gaveta. Lançamentos e parcelas não mudam.', 'Apagar')) { delete s.cards[n]; app.salvar(); } } }, 'Apagar'));
   };
-  const out = [intro, folha('Seus cartões', nomes.length ? h('ul', { class: 'pilha j' }, nomes.map(item)) : h('p', { class: 'mudo' }, 'Nenhum cartão ainda. Importe uma fatura ou inclua o cartão aqui.'), h('div', null, incluir))];
-  const prontos = nomes.filter(n => configurado(s.cards[n]));
+  const out = [folha('Seus cartões', nomes.length ? h('ul', { class: 'pilha j' }, nomes.map(item)) : h('p', { class: 'mudo' }, 'Nenhum cartão ainda. Importe uma fatura ou inclua o cartão aqui.'), h('div', null, incluir))];
+  const prontos = nomes.filter(n => configurado(s.cards[n])), det = [intro];
   if (prontos.length) {
     const sel = h('select', { name: 'cartao' }, prontos.map(n => h('option', { value: n }, n))), data = h('input', { type: 'date', name: 'data', value: hj });
-    out.push(folha('Em que fatura cai esta compra?', ...calculadora('fatura', [['cartao', 'Cartão', sel], ['data', 'Data da compra', data]], v => {
+    det.push(folha('Em que fatura cai esta compra?', ...calculadora('fatura', [['cartao', 'Cartão', sel], ['data', 'Data da compra', data]], v => {
       const c = s.cards[v.cartao]; if (!c || !/^\d{4}-\d{2}-\d{2}$/.test(v.data)) return h('p', { class: 'mudo' }, 'Escolha o cartão e a data.');
       const f = C.faturaDaCompra(v.data, c);
       return [h('p', { class: 'frase' }, `Cai na fatura que vence em ${dia(f.vence)}.`), h('p', null, `Uma compra em ${dia(v.data)} entra na fatura que fecha em ${dia(f.fecha)}. São ${plural(f.dias, 'dia', 'dias')} até pagar.`)];
     }), h('p', { class: 'mudo peq' }, 'Alguns bancos já mandam as compras do próprio dia do fechamento para a fatura seguinte, e compras de fim de semana podem demorar a entrar. Na dúvida, confira o "melhor dia de compra" no app do banco.')));
   }
-  return out;
+  const fat = prontos.map(n => ({ n, f: C.faturaDaCompra(hj, s.cards[n]), d: C.diasAteFechar(hj, s.cards[n]) })).sort((a, b) => a.f.vence.localeCompare(b.f.vence))[0];
+  const naFatura = fat ? C.mapa(C.todasCompras(s), fat.f.vence.slice(0, 7), 1).meses[0].porCartao[fat.n] || 0 : 0;
+  const topo = fat ? resumoTela({ rotulo: 'Vencimento da próxima fatura', valor: dia(fat.f.vence), tom: fat.d <= 2 ? 'acc' : null,
+    frase: `${fat.n}: a fatura fecha ${fat.d === 0 ? 'hoje' : fat.d === 1 ? 'amanhã' : `em ${diaMes(fat.f.fecha)}`}.${naFatura ? ` Parcelas que já caem nela: ${brl(naFatura)}.` : ''}${prontos.length > 1 ? ` Mais ${plural(prontos.length - 1, 'cartão', 'cartões')} na lista.` : ''}` })
+    : nomes.length ? resumoTela({ rotulo: 'Seus cartões', valor: plural(nomes.length, 'cartão', 'cartões'), frase: 'Informe o fechamento e o vencimento para ver a próxima fatura.' }) : null;
+  return [topo, ...out, verDetalhes('cartoes-cartoes', prontos.length ? 'Em que fatura cai uma compra e o melhor dia' : 'Como funciona o melhor dia de compra', det)].filter(Boolean);
 }
 
 /* ---------- À vista ou parcelado ---------- */
 function avista(app) {
   const cdi = taxaAtual('cdi'), padrao = C.liquidoCdi(cdi.valor), taxa = pctIn('taxa', dec(padrao, 2)); taxa.value = dec(padrao, 2);
-  return [h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'A loja oferece desconto à vista ou o mesmo produto em parcelas ', termo('parcelamento-sem-juros', 'sem juros'), '? Parcelando, o dinheiro fica guardado rendendo até cada parcela vencer. A conta abaixo traz as parcelas a ', termo('valor-presente', 'valor presente'), ' (quanto elas valem hoje) e compara com o preço à vista.'),
-    folha('Compare', ...calculadora('avista', [['avista', 'Preço à vista', dinheiro('avista')], ['parcelado', 'Preço total parcelado', dinheiro('parcelado'), 'A soma de todas as parcelas.'], ['n', 'Número de parcelas', intIn('n', '10')],
+  return [folha('Compare', ...calculadora('avista', [['avista', 'Preço à vista', dinheiro('avista')], ['parcelado', 'Preço total parcelado', dinheiro('parcelado'), 'A soma de todas as parcelas.'], ['n', 'Número de parcelas', intIn('n', '10')],
       ['taxa', 'Rendimento do dinheiro guardado (% ao ano)', taxa, `Padrão: CDI de ${dec(cdi.valor, 2)}% ao ano menos 22,5% de IR = ${dec(padrao, 2)}%. Troque pelo rendimento líquido do seu investimento.`]], v => {
       const av = lerValor(v.avista, 'Preço à vista'), pa = lerValor(v.parcelado, 'Preço parcelado'), n = lerInt(v.n), tx = lerPct(v.taxa);
       if (!av || !pa || !n) return h('p', { class: 'mudo' }, 'Preencha o preço à vista, o preço parcelado e o número de parcelas.');
@@ -173,13 +182,13 @@ function avista(app) {
       h('p', null, 'Cada parcela é dividida pelo rendimento acumulado até o mês em que vence. Exemplo: com 0,85% ao mês, uma parcela de R$ 100 que vence daqui a 2 meses vale hoje R$ 100 ÷ 1,0085², cerca de R$ 98,31. Somando todas, você tem o valor das parcelas hoje.'),
       h('p', null, 'Premissas: a primeira parcela vence daqui a um mês, o rendimento líquido fica igual o tempo todo e o dinheiro está num investimento que você pode resgatar aos poucos. Não entram cashback, pontos nem a tentação de gastar o dinheiro guardado.'),
       h('p', { class: 'mudo peq' }, `Taxa padrão: CDI de ${dec(cdi.valor, 2)}% ao ano (${cdi.fonte}, ${dia(cdi.data)}) menos o IR de 22,5%, a alíquota de quem resgata em até 180 dias. Veja o que é o `, termo('cdi', 'CDI'), '.'))),
-      h('p', { class: 'mudo peq' }, EDU))];
+      h('p', { class: 'mudo peq' }, EDU)),
+    verDetalhes('cartoes-avista', 'O que esta conta compara', h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'A loja oferece desconto à vista ou o mesmo produto em parcelas ', termo('parcelamento-sem-juros', 'sem juros'), '? Parcelando, o dinheiro fica guardado rendendo até cada parcela vencer. A conta abaixo traz as parcelas a ', termo('valor-presente', 'valor presente'), ' (quanto elas valem hoje) e compara com o preço à vista.'))];
 }
 
 /* ---------- CET ---------- */
 function cetTela() {
-  return [h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Os juros do contrato não contam a história toda. O ', termo('cet', 'CET (custo efetivo total)'), ' junta juros, tarifas, seguros e IOF e mostra o custo real do empréstimo. O banco é obrigado a informar o CET antes de você assinar. Para comparar ofertas, compare o CET.'),
-    folha('Calcule o custo real', ...calculadora('cet', [['valor', 'Valor do empréstimo', dinheiro('valor'), 'O valor contratado, antes dos descontos.'], ['n', 'Número de parcelas', intIn('n', '24')], ['parcela', 'Valor de cada parcela', dinheiro('parcela')],
+  return [folha('Calcule o custo real', ...calculadora('cet', [['valor', 'Valor do empréstimo', dinheiro('valor'), 'O valor contratado, antes dos descontos.'], ['n', 'Número de parcelas', intIn('n', '24')], ['parcela', 'Valor de cada parcela', dinheiro('parcela')],
       ['custos', 'Tarifas, seguros e IOF cobrados na hora', dinheiro('custos'), 'O que foi descontado do valor que caiu na conta ou pago à parte na contratação.']], v => {
       const valor = lerValor(v.valor, 'Valor do empréstimo'), n = lerInt(v.n), parcela = lerValor(v.parcela, 'Parcela'), custos = lerValor(v.custos, 'Tarifas');
       if (!valor || !n || !parcela) return h('p', { class: 'mudo' }, 'Preencha o valor do empréstimo, o número de parcelas e o valor da parcela.');
@@ -190,13 +199,13 @@ function cetTela() {
         resumo([['Você recebeu de fato', brl(r.liquido)], ['Total das parcelas', brl(r.totalPago)], ['Custo total', brl(r.custoTotal)]]),
         custos > 0 && r.jurosMensal != null && h('p', null, `Só com os juros, a taxa seria ${percent(r.jurosMensal)} ao mês. As tarifas, os seguros e o IOF somam ${dec(r.mensal - r.jurosMensal, 2)} ponto percentual ao mês ao custo.`),
         h('p', { class: 'mudo peq' }, 'A conta acha a taxa que iguala o que você recebeu às parcelas que vai pagar (a taxa interna de retorno). Vale para parcelas iguais e mensais, a primeira daqui a um mês. Com carência ou parcelas diferentes, o resultado é aproximado.')];
-    })), h('p', { class: 'mudo peq' }, 'Seguro "embutido" no empréstimo é opcional: você pode recusar ou escolher outra seguradora.')];
+    })),
+    verDetalhes('cartoes-cet', 'O que é o CET', h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Os juros do contrato não contam a história toda. O ', termo('cet', 'CET (custo efetivo total)'), ' junta juros, tarifas, seguros e IOF e mostra o custo real do empréstimo. O banco é obrigado a informar o CET antes de você assinar. Para comparar ofertas, compare o CET.'), h('p', { class: 'mudo peq' }, 'Seguro "embutido" no empréstimo é opcional: você pode recusar ou escolher outra seguradora.'))];
 }
 
 /* ---------- Portabilidade e teto do rotativo ---------- */
 function portab() {
-  return [h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Na ', termo('portabilidade', 'portabilidade de crédito'), ' você leva a dívida para outro banco que cobre juros menores. O valor e o prazo continuam os mesmos ou menores; muda a taxa, e por isso a parcela cai.'),
-    folha('Quanto você economiza', ...calculadora('portab', [['saldo', 'Saldo devedor hoje', dinheiro('saldo'), 'Peça ao banco o valor atualizado.'], ['n', 'Parcelas que faltam', intIn('n', '36')],
+  return [folha('Quanto você economiza', ...calculadora('portab', [['saldo', 'Saldo devedor hoje', dinheiro('saldo'), 'Peça ao banco o valor atualizado.'], ['n', 'Parcelas que faltam', intIn('n', '36')],
       ['taxa', 'Juros atuais (% ao mês)', pctIn('taxa', '2,5'), 'Está no contrato. Se não souber, deixe vazio e informe a parcela.'], ['parcela', 'Parcela atual', dinheiro('parcela'), 'Opcional se você informou os juros.'], ['nova', 'Juros da proposta (% ao mês)', pctIn('nova', '1,8')]], v => {
       const saldo = lerValor(v.saldo, 'Saldo devedor'), n = lerInt(v.n), taxa = lerPct(v.taxa), parcelaAtual = lerValor(v.parcela, 'Parcela atual'), taxaNova = lerPct(v.nova);
       if (!saldo || !n || taxaNova == null || (taxa == null && !parcelaAtual)) return h('p', { class: 'mudo' }, 'Preencha o saldo, as parcelas que faltam, os juros da proposta e os juros atuais ou a parcela atual.');
@@ -208,6 +217,7 @@ function portab() {
         taxa == null && h('p', { class: 'mudo peq' }, `Pela parcela, os juros atuais são de cerca de ${percent(r.taxaAtual)} ao mês.`),
         h('p', { class: 'mudo peq' }, 'Conta com parcelas iguais (tabela Price) e o mesmo prazo. Compare as propostas pelo CET, que inclui seguros e tarifas.')];
     })),
+    verDetalhes('cartoes-portabilidade', 'Passo a passo e teto do rotativo do cartão', h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Na ', termo('portabilidade', 'portabilidade de crédito'), ' você leva a dívida para outro banco que cobre juros menores. O valor e o prazo continuam os mesmos ou menores; muda a taxa, e por isso a parcela cai.'),
     folha('Passo a passo', h('ol', { class: 'passos-num' },
       h('li', null, 'Peça ao seu banco o saldo devedor atualizado e os dados do contrato, como a taxa e o número de parcelas que faltam.'),
       h('li', null, 'Leve esses dados a outro banco e peça uma proposta de portabilidade com o mesmo prazo ou menor. Compare pelo CET.'),
@@ -218,7 +228,7 @@ function portab() {
       ...calculadora('teto', [['divida', 'Valor que ficou sem pagar na fatura', dinheiro('divida')]], v => {
         const d = lerValor(v.divida, 'Valor'); if (!d) return null;
         return h('p', null, `Numa dívida de ${brl(d)}, os juros e encargos podem chegar, no máximo, a ${brl(d)}. O total cobrado não pode passar de ${brl(d * 2)}.`);
-      }), h('p', { class: 'mudo peq' }, 'O teto não torna o rotativo barato: ele só impede que a dívida cresça sem fim. Se não der para pagar a fatura toda, compare o parcelamento da fatura e um empréstimo mais barato pelo CET.'))];
+      }), h('p', { class: 'mudo peq' }, 'O teto não torna o rotativo barato: ele só impede que a dívida cresça sem fim. Se não der para pagar a fatura toda, compare o parcelamento da fatura e um empréstimo mais barato pelo CET.')))];
 }
 
 const CORPO = { parcelas, cartoes: seusCartoes, avista, cet: cetTela, portabilidade: portab };

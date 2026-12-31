@@ -13,7 +13,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
 
   // Autenticador do aparelho simulado: digital confirmada sempre, com a extensão PRF.
   const cdp = await c.newCDPSession(p); await cdp.send('WebAuthn.enable');
@@ -146,6 +146,15 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
     ok(await p.getByText('não oferece a extensão PRF').isVisible(), 'sem PRF a opção não é oferecida');
   }
 
+  { // Tela enxuta: sem a chave que abre tudo, o resumo aparece no topo e o "Ver detalhes" começa fechado.
+    const assert = require('assert'), vai = async t => { await p.evaluate(t => { location.hash = t; }, t); await p.waitForTimeout(500); };
+    await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+    await vai('legal'); await vai('trava');
+    await p.locator('main .resumo-tela').first().waitFor();
+    assert.ok(/Trava da tela.*Ligada/.test(await p.locator('main .resumo-tela').first().textContent()), 'o que fica no topo');
+    assert.ok(await p.locator('main details.ver-detalhes').count() > 0, 'tem Ver detalhes'); assert.equal(await p.locator('main details.ver-detalhes[open]').count(), 0, 'Ver detalhes começa fechado');
+    await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await vai('legal'); await vai('trava');
+  }
   // 13. Desligar apaga tudo do aparelho e do cofre.
   await p.evaluate(() => { location.hash = 'trava'; }); await p.waitForTimeout(400);
   await p.locator('#trava-desligar').click(); await p.locator('dialog[open]').getByRole('button', { name: 'Desligar' }).click(); await p.waitForTimeout(1200);

@@ -1,6 +1,6 @@
 // Tela "Se eu perder o emprego" (pista de pouso): quantos meses o dinheiro dura sem salário e o "modo crise", que corta o não essencial.
 // Explicada para leigos e sem pânico. Tudo é calculado no aparelho; a Gaveta não consulta Caixa, FGTS nem gov.br.
-import { h, brl, dia, mesNome, toast, campo, confirmar } from './ui.js';
+import { h, brl, dia, mesNome, toast, campo, confirmar, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { avisoEstimativa } from './legal.js';
 import { reserveTarget } from './profile.js';
@@ -121,9 +121,10 @@ function resultado(app, p) {
   if (x.precisaGasto) return [folha('Quanto tempo você aguenta', h('p', { class: 'vazio' }, 'Digite quanto você gasta por mês com o essencial (moradia, comida, contas e saúde) para ver a conta.'))];
   const nomeFonte = { investimentos: 'investimentos que dá para resgatar', cofrinho: 'cofrinho da reserva', ambos: 'cofrinho e investimentos' }[reserva(s, faixaDe(s)).fonte] || 'cofrinho da reserva';
   const max = Math.max(1, ...x.linhas.map(l => l.caixa));
-  return [folha('Quanto tempo você aguenta',
-    h('p', { class: 'po-grande', id: 'po-frase' }, x.teto ? 'Você aguenta mais de 3 anos' : `Você aguenta cerca de ${C.frasePista(x)}`),
-    h('p', { class: 'mudo' }, x.teto ? 'A conta para em 36 meses: o dinheiro passa disso com o gasto de hoje.' : `Com o gasto de hoje, o dinheiro acaba por volta de ${mesNome(x.acaba).toLowerCase()}.`),
+  const topo = resumoTela({ rotulo: 'Quanto tempo você aguenta', valor: x.teto ? 'Você aguenta mais de 3 anos' : `Você aguenta cerca de ${C.frasePista(x)}`, tom: 'acc',
+    frase: `${x.teto ? 'A conta para em 36 meses: o dinheiro passa disso com o gasto de hoje.' : `Com o gasto de hoje, o dinheiro acaba por volta de ${mesNome(x.acaba).toLowerCase()}.`} Estimativa; confira.` });
+  topo.querySelector('.resumo-valor').id = 'po-frase';
+  return [h('div', { class: 'po-resumo' }, topo), verDetalhes('pouso', 'Ver a conta e o mês a mês', folha('Quanto tempo você aguenta',
     h('ul', { class: 'po-conta' },
       linha(['Reserva de emergência ', h('span', { class: 'mudo peq' }, `(${nomeFonte})`)], E.reserva),
       E.extras > 0 && linha('Outro dinheiro guardado', E.extras, { sinal: '+ ' }),
@@ -141,7 +142,7 @@ function resultado(app, p) {
         h('span', { class: 'po-mes' }, `${Mai(MESES[+l.ym.slice(5, 7) - 1]).slice(0, 3)}/${l.ym.slice(2, 4)}`),
         h('span', { class: 'po-trilho', 'aria-hidden': 'true' }, h('span', { class: 'po-cheio', style: { width: `${Math.max(0, Math.min(100, l.caixa / max * 100)).toFixed(1)}%` } })),
         h('span', { class: 'po-v num' }, l.caixa < 0 ? 'acabou' : brl(l.caixa)),
-        h('small', { class: 'mudo peq po-es' }, i === 0 ? `mês da saída · entram rescisão e FGTS: ${brl(l.entra)}` : `entra ${brl(l.entra)} · sai ${brl(l.sai)}`)))))),
+        h('small', { class: 'mudo peq po-es' }, i === 0 ? `mês da saída · entram rescisão e FGTS: ${brl(l.entra)}` : `entra ${brl(l.entra)} · sai ${brl(l.sai)}`))))))),
   ];
 }
 

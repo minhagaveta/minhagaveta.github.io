@@ -1,6 +1,6 @@
 // Tela "Privacidade e termos", avisos reutilizáveis (investimento, estimativa, fonte das cotações) e o registro do aceite.
 // As páginas completas ficam em privacidade.html e termos.html, na raiz, legíveis sem entrar no app.
-import { h, dia } from './ui.js';
+import { h, dia, resumoTela, verDetalhes } from './ui.js';
 import * as L from './legal-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -91,16 +91,22 @@ function aceite(app) {
 }
 
 function tela(app, t) {
-  return [cab(t), h('div', { class: 'pilha' },
-    folha('Em resumo', h('ul', { class: 'pilha j legal-resumo' }, RESUMO.map(x => h('li', null, x))),
+  const l = app.state?.legal, falta = !app.session?.active && L.precisaAceite(l);
+  const topo = resumoTela({ rotulo: 'Privacidade e termos', tom: falta ? 'acc' : 'pos',
+    valor: app.session?.active ? `Versão ${L.VERSAO}` : falta ? 'Falta registrar o aceite' : `Versão ${l.versao} aceita`,
+    frase: `A versão ${L.VERSAO} está em vigor desde ${dia(L.VIGENCIA)}. Sem anúncios, sem rastreadores e sem venda de dados; os seus dados são cifrados neste aparelho.` });
+  return [cab(t), h('div', { class: 'pilha' }, topo,
+    falta && aceite(app),
+    folha('Em resumo', h('ul', { class: 'pilha j legal-resumo' }, RESUMO.slice(0, 3).map(x => h('li', null, x))),
+      verDetalhes('legal-resumo', `Ver os outros ${RESUMO.length - 3} pontos`, h('ul', { class: 'pilha j legal-resumo' }, RESUMO.slice(3).map(x => h('li', null, x)))),
       h('p', { class: 'mudo peq' }, 'O resumo ajuda a entender, mas o que vale são os documentos completos abaixo.')),
     folha('Documentos completos', h('p', null, `Versão ${L.VERSAO}, em vigor desde ${dia(L.VIGENCIA)}. Abrem numa aba nova e podem ser lidos sem entrar no app.`),
       h('div', { class: 'linha' }, fora('Política de Privacidade', L.PAGINAS.privacidade, 'bt pri'), fora('Termos de uso', L.PAGINAS.termos))),
-    aceite(app),
+    verDetalhes('legal', 'Ver o seu aceite, os seus dados e de onde vêm as cotações', !falta && aceite(app),
     folha('Seus dados', h('p', null, 'Em Segurança e dados você baixa uma cópia completa (cifrada), baixa os lançamentos em planilha, troca a senha, gera outra chave de recuperação e exclui a conta.'),
       h('div', null, h('button', { class: 'bt', onclick: () => app.ir('conta') }, 'Abrir Segurança e dados'))),
     folha('De onde vêm as cotações e taxas', h('ul', { class: 'pilha j legal-fontes' }, FONTES.map(([n, d]) => h('li', null, h('strong', null, n), ': ', d))),
-      h('p', { class: 'mudo peq' }, 'Os dados de terceiros podem atrasar, falhar ou ter erros. Confira na fonte oficial antes de decidir.')))];
+      h('p', { class: 'mudo peq' }, 'Os dados de terceiros podem atrasar, falhar ou ter erros. Confira na fonte oficial antes de decidir.'))))];
 }
 
 export const TELAS = { legal: ['Privacidade e termos', tela] };

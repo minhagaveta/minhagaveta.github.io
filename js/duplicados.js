@@ -1,6 +1,6 @@
 // Repetidos: a pergunta antes de gravar (à mão, falando, colado, importado) e a tela Revisar duplicados.
 // As regras ficam em duplicados-calc.js; aqui só se mostra e se pergunta. Nada é apagado sem a pessoa escolher, e o que sai pode voltar.
-import { h, brl, dia, plural, toast, janela, vibra } from './ui.js';
+import { h, brl, dia, plural, toast, janela, vibra, resumoTela, verDetalhes } from './ui.js';
 import { SPECIAL } from './state.js';
 import * as D from './duplicados-calc.js';
 import { termo } from './glossario.js';
@@ -141,18 +141,26 @@ function lixeira(app) {
 function revisar(app, t) {
   const s = app.state, ps = pares(s), nd = s.dup?.naoDup?.length || 0, L = s.dup?.lixeira || [];
   const desfazer = L.length > 0 && h('button', { class: 'bt', onclick: () => desfazerUltimo(app) }, 'Desfazer o último');
-  const todos = ps.filter(p => p.nivel !== 'talvez').length > 1 && h('button', { class: 'bt', onclick: () => {
+  const todos = ps.filter(p => p.nivel !== 'talvez').length > 1 && ({ onclick: () => {
     let n = 0; for (const p of ps.filter(p => p.nivel !== 'talvez')) { const x = D.sugereManter(p.a, p.b), o = x === p.a ? p.b : p.a; if (s.tx.includes(x) && s.tx.includes(o)) { D.mantemUm(s, x, o); n++; } }
     app.salvar(); vibra(); avisoMantido(app, n);
-  } }, 'Aceitar todas as recomendações dos prováveis');
+  } });
+  const prov = ps.filter(p => p.nivel !== 'talvez').length, VISTOS = 5;
+  const naoDup = nd > 0 && folha(null, h('p', { class: 'mudo peq' }, `${plural(nd, 'par foi marcado', 'pares foram marcados')} por você como gastos diferentes e não ${nd === 1 ? 'aparece' : 'aparecem'} mais aqui.`),
+    h('div', null, h('button', { class: 'bt txt', onclick: () => { s.dup.naoDup = []; app.salvar(); toast('Pronto: a Gaveta volta a perguntar sobre esses pares.'); } }, 'Voltar a perguntar sobre eles')));
+  if (!ps.length) return [cab(t, desfazer), h('div', { class: 'pilha dup-tela' },
+    folha(null, h('p', { class: 'frase' }, 'Nenhum lançamento repetido à vista.'),
+      h('p', { class: 'mudo' }, 'A Gaveta confere cada lançamento antes de gravar, venha do extrato, da voz, do texto colado ou de um lançamento automático. Quando algo parecer repetido, aparece aqui.')),
+    verDetalhes('duplicados', 'Ver apagados e como a Gaveta decide', lixeira(app), naoDup, explicacao()))];
   return [cab(t, desfazer), h('div', { class: 'pilha dup-tela' },
-    folha(null, h('p', { class: 'frase' }, ps.length ? `${plural(ps.length, 'par de lançamentos parece repetido', 'pares de lançamentos parecem repetidos')}.` : 'Nenhum lançamento repetido à vista.'),
-      h('p', { class: 'mudo' }, ps.length ? 'O mesmo gasto pode entrar duas vezes: lançado na hora (à mão, falando ou colado) e depois pelo extrato. Para cada par, escolha com qual ficar, ou diga que são gastos diferentes.' : 'A Gaveta confere cada lançamento antes de gravar, venha do extrato, da voz, do texto colado ou de um lançamento automático. Quando algo parecer repetido, aparece aqui.'),
-      todos, explicacao()),
-    ...ps.slice(0, 60).map(p => parCard(app, p)), ps.length > 60 && h('p', { class: 'mudo' }, 'Mostrando os 60 mais recentes. Resolva estes para ver os demais.'),
-    lixeira(app),
-    nd > 0 && folha(null, h('p', { class: 'mudo peq' }, `${plural(nd, 'par foi marcado', 'pares foram marcados')} por você como gastos diferentes e não ${nd === 1 ? 'aparece' : 'aparecem'} mais aqui.`),
-      h('div', null, h('button', { class: 'bt txt', onclick: () => { s.dup.naoDup = []; app.salvar(); toast('Pronto: a Gaveta volta a perguntar sobre esses pares.'); } }, 'Voltar a perguntar sobre eles'))))].filter(Boolean);
+    resumoTela({ rotulo: 'Para revisar', valor: plural(ps.length, 'par', 'pares'), tom: prov ? 'acc' : null,
+      frase: `${ps.length === 1 ? 'Parece o mesmo gasto lançado duas vezes' : 'Parecem o mesmo gasto lançado duas vezes'}${prov ? ` (${plural(prov, 'provável', 'prováveis')})` : ''}. Para cada par, escolha com qual ficar, ou diga que são gastos diferentes.`,
+      acoes: todos ? [['Aceitar todas as recomendações dos prováveis', todos.onclick, 'pri']] : [] }),
+    ...ps.slice(0, VISTOS).map(p => parCard(app, p)),
+    verDetalhes('duplicados', ps.length > VISTOS ? `Ver os outros ${Math.min(ps.length, 60) - VISTOS} pares e mais detalhes` : 'Ver apagados e como a Gaveta decide',
+      h('p', { class: 'mudo' }, 'O mesmo gasto pode entrar duas vezes: lançado na hora (à mão, falando ou colado) e depois pelo extrato.'),
+      ps.slice(VISTOS, 60).map(p => parCard(app, p)), ps.length > 60 && h('p', { class: 'mudo' }, 'Mostrando os 60 mais recentes. Resolva estes para ver os demais.'),
+      lixeira(app), naoDup, explicacao()))].filter(Boolean);
 }
 
 /** Botão para a tela Lançamentos (só quando há pares). */

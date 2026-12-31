@@ -13,7 +13,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -108,6 +108,15 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   assert.equal(await main.locator('h1').first().innerText(), 'Se eu perder o emprego');
   assert.equal(await p.locator('#po-adm').inputValue(), '2022-03-10'); assert.equal(await p.locator('#po-sai').inputValue(), '2026-08-20'); assert.equal(await p.locator('#po-fgts').inputValue(), '15.000,00');
 
+  { // Tela enxuta: sem a chave que abre tudo, o resumo aparece no topo e o "Ver detalhes" começa fechado.
+    const assert = require('assert'), vai = async t => { await p.evaluate(t => { location.hash = t; }, t); await p.waitForTimeout(500); };
+    await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+    await vai('legal'); await vai('clt');
+    await p.locator('main .resumo-tela').first().waitFor();
+    assert.ok(/Salário líquido estimado/.test(await p.locator('main .resumo-tela').first().textContent()), 'o que fica no topo');
+    assert.ok(await p.locator('main details.ver-detalhes').count() > 0, 'tem Ver detalhes'); assert.equal(await p.locator('main details.ver-detalhes[open]').count(), 0, 'Ver detalhes começa fechado');
+    await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await vai('legal'); await vai('clt');
+  }
   await b.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK: cinco abas (com Conferir holerite e FGTS), cálculos, planejamento, atalho para Se eu perder o emprego e Ferramentas, sem erros no console.');

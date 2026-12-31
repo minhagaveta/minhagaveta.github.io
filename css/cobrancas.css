@@ -23,3 +23,6 @@
 @media (max-width:480px){.cob-botoes .bt{flex:1 1 calc(50% - 6px)}.cob-item{padding:10px 12px}}
 .cob-outras>summary{cursor:pointer}.cob-outras>summary h2{display:inline;font-size:inherit}
 .cob-outras[open]>summary{margin-bottom:8px}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.cob .resumo-valor{white-space:normal}

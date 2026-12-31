@@ -37,3 +37,6 @@ table.empilha tr.dup-linha td{grid-column:1/-1}
 .fala-hora.conferir span{font-weight:600}
 dialog .dup-lado{max-height:none}
 @media (max-width:640px){.dup-lado{grid-template-columns:minmax(0,1fr)}.dup-dl>div{grid-template-columns:7em minmax(0,1fr)}}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.dup-tela .resumo-valor{white-space:normal}

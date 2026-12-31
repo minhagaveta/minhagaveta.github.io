@@ -109,3 +109,24 @@ export function medidor({ risco, teto, perfil, claro }) {
   if (claro) return g;
   return h('div', { class: 'pilha j' }, h('p', null, h('strong', null, `Risco ${dec(risco, 2)} de 5${teto ? dentro ? ', dentro do teto' : ', acima do teto' : ''}`)), g);
 }
+
+/* ---------- Telas enxutas: o número principal no topo e o resto em "Ver detalhes" ---------- */
+/**
+ * Topo de uma tela: rótulo, o número (ou estado) principal, uma frase curta e até duas ações.
+ * acoes: [[texto, onclick, 'pri'?], ...]. tom: 'pos' | 'neg' | 'acc' (opcional).
+ */
+export function resumoTela({ rotulo, valor, frase, acoes = [], tom } = {}) {
+  return h('section', { class: 'resumo-tela folha', 'data-tom': tom || null, 'aria-label': rotulo || 'Resumo' },
+    rotulo && h('span', { class: 'resumo-rot' }, rotulo),
+    valor != null && valor !== '' && h('p', { class: 'resumo-valor num' }, valor),
+    frase && h('p', { class: 'resumo-frase mudo' }, frase),
+    acoes.length > 0 && h('div', { class: 'linha resumo-acoes' }, acoes.slice(0, 2).map(([t, f, pri]) => h('button', { type: 'button', class: 'bt' + (pri ? ' pri' : ''), onclick: f }, t))));
+}
+/** O resto da tela recolhido. Guarda aberto ou fechado por tela neste aparelho. */
+export function verDetalhes(chave, titulo, ...filhos) {
+  const k = 'gaveta-det-' + chave; let aberto = false;
+  try { aberto = localStorage.getItem('gaveta-detalhes-abertos') === '1' || localStorage.getItem(k) === '1'; } catch {}
+  return h('details', { class: 'ver-detalhes', 'data-det': chave, open: aberto, ontoggle: e => { if (e.target.open === aberto) return; aberto = e.target.open; try { localStorage.setItem(k, aberto ? '1' : '0'); } catch {} } },
+    h('summary', null, h('span', { class: 'det-abre' }, titulo || 'Ver detalhes'), h('span', { class: 'det-fecha' }, 'Esconder detalhes')),
+    h('div', { class: 'ver-detalhes-corpo pilha' }, filhos.flat().filter(x => x != null && x !== false)));
+}

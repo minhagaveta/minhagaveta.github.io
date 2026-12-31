@@ -1,5 +1,5 @@
 // Dia a dia: contas a vencer, lançar falando e os atalhos da Visão geral.
-import { h, brl, dia, plural, toast, campo, janela, confirmar, icone } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, icone, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify } from './finance.js';
@@ -13,6 +13,7 @@ const reais = c => c ? (c / 100).toLocaleString('pt-BR', { minimumFractionDigits
 const opcoesCentro = (s, v, vazio) => [vazio && h('option', { value: '' }, vazio), h('optgroup', { label: 'Centros de custo' }, s.centers.map(c => h('option', { value: c.id, selected: c.id === v }, c.name))), h('optgroup', { label: 'Fora dos gastos' }, SPECIAL.map(c => h('option', { value: c.id, selected: c.id === v }, c.name)))];
 
 /* ---------- Contas a vencer ---------- */
+const VER = 5; // contas à vista antes do "Ver detalhes"
 const QUANDO = { atrasada: v => `Venceu em ${dia(v.due)}`, hoje: () => 'Vence hoje', breve: v => `Vence em ${plural(v.dias, 'dia', 'dias')} (${dia(v.due)})`, futura: v => `Vence em ${dia(v.due)}`, paga: v => `Paga. Próxima em ${dia(v.due)}` };
 export const pendentes = s => P.vencimentos(s.bills).filter(v => v.estado === 'atrasada' || v.estado === 'hoje');
 
@@ -56,16 +57,22 @@ function contas(app, t) {
   const marca = v => { const b = v.bill; b.paid = b.paid.includes(v.ref) ? b.paid.filter(m => m !== v.ref) : [...b.paid, v.ref].sort(); app.salvar(); toast(b.paid.includes(v.ref) ? `${b.name} marcada como paga.` : 'Marcação desfeita.'); };
   const desmarca = b => { const ult = [...b.paid].sort().at(-1); if (!ult) return; b.paid = b.paid.filter(m => m !== ult); app.salvar(); toast('Marcação desfeita.'); };
   const atencao = vs.filter(v => v.estado === 'atrasada' || v.estado === 'hoje'), mes = vs.filter(v => v.estado !== 'paga' && v.due.slice(0, 7) === P.hojeLocal().slice(0, 7)).reduce((a, v) => a + v.bill.amount, 0);
-  return [cab(t, novo), h('div', { class: 'pilha' },
-    folha(null, h('p', { class: 'frase' }, atencao.length ? `${plural(atencao.length, 'conta precisa', 'contas precisam')} de atenção hoje.` : 'Nenhuma conta atrasada.'), mes > 0 && h('p', { class: 'mudo' }, `Ainda faltam ${brl(mes)} em contas com valor definido neste mês.`)),
-    folha('Suas contas', h('ul', { class: 'pilha j' }, vs.map(v => h('li', { class: 'conta ' + v.estado },
+  // Topo: quanto vence nos próximos 7 dias e a próxima conta. A lista mostra as primeiras; o resto e a explicação ficam em "Ver detalhes".
+  const abertas = vs.filter(v => v.estado !== 'paga'), prox = abertas[0], semana = abertas.filter(v => v.dias <= 7), somaSemana = semana.reduce((a, v) => a + v.bill.amount, 0);
+  const topo = resumoTela({ rotulo: abertas.some(v => v.estado === 'atrasada') ? 'Atrasadas e as que vencem em 7 dias' : 'Vence nos próximos 7 dias', valor: brl(somaSemana), tom: atencao.length ? 'neg' : semana.length ? 'acc' : 'pos',
+    frase: [prox ? `Próxima: ${prox.bill.name}${prox.bill.amount ? ` (${brl(prox.bill.amount)})` : ''}, ${QUANDO[prox.estado](prox).toLowerCase()}.` : 'Todas as contas deste período estão pagas.', semana.some(v => !v.bill.amount) && ' Há conta sem valor definido nesse total.', mes > 0 && mes !== somaSemana && ` Ainda faltam ${brl(mes)} em contas com valor definido neste mês.`].filter(Boolean).join(''),
+    acoes: [['Nova conta', () => editarConta(app), 'pri'], ['Ler boleto ou Pix', () => abrirLeitor(app)]] });
+  const linhaConta = v => h('li', { class: 'conta ' + v.estado },
       h('div', { class: 'linha' }, h('strong', null, v.bill.name), h('span', { class: 'chip ' + v.estado }, QUANDO[v.estado](v)), v.bill.amount > 0 && h('span', { class: 'empurra num' }, brl(v.bill.amount))),
       h('div', { class: 'linha acoes-conta' },
         v.estado !== 'paga' ? h('button', { class: 'bt', onclick: () => marca(v) }, 'Marcar como paga') : h('button', { class: 'bt txt', onclick: () => desmarca(v.bill) }, 'Desfazer pagamento'),
         h('a', { class: 'bt txt', href: P.linkAgenda(v.bill, v.due), target: '_blank', rel: 'noopener noreferrer' }, 'Lembrete na agenda'),
         h('button', { class: 'bt txt', 'aria-label': `Editar ${v.bill.name}`, onclick: () => editarConta(app, v.bill) }, 'Editar'),
-        h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${v.bill.name}`, onclick: async () => { if (await confirmar(`Excluir ${v.bill.name}`, 'A conta sai da lista. Seus lançamentos não mudam.', 'Excluir')) { s.bills = s.bills.filter(x => x !== v.bill); app.salvar(); } } }, 'Excluir')))))),
-    h('p', { class: 'mudo peq' }, 'O aviso aparece na Visão geral quando você abre o app. Para ser avisado no celular mesmo com o app fechado, toque em Lembrete na agenda: o Google Agenda cria o lembrete, que repete todo mês nas contas mensais. Só o nome da conta vai para a agenda.'))];
+        h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${v.bill.name}`, onclick: async () => { if (await confirmar(`Excluir ${v.bill.name}`, 'A conta sai da lista. Seus lançamentos não mudam.', 'Excluir')) { s.bills = s.bills.filter(x => x !== v.bill); app.salvar(); } } }, 'Excluir')));
+  return [cab(t), topo, h('div', { class: 'pilha' },
+    atencao.length > 0 && h('p', { class: 'nota aviso' }, `${plural(atencao.length, 'conta precisa', 'contas precisam')} de atenção hoje.`),
+    folha('Suas contas', h('ul', { class: 'pilha j' }, vs.slice(0, VER).map(linhaConta)), vs.length > VER && verDetalhes('contas-lista', `Ver mais ${plural(vs.length - VER, 'conta', 'contas')}`, h('ul', { class: 'pilha j' }, vs.slice(VER).map(linhaConta)))),
+    verDetalhes('contas-aviso', 'Como receber o aviso no celular', h('p', { class: 'mudo peq' }, 'O aviso aparece na Visão geral quando você abre o app. Para ser avisado no celular mesmo com o app fechado, toque em Lembrete na agenda: o Google Agenda cria o lembrete, que repete todo mês nas contas mensais. Só o nome da conta vai para a agenda.')))];
 }
 
 /* ---------- Lançar falando ---------- */

@@ -1,5 +1,5 @@
 // Tela "Salário, férias, 13º e rescisão": calculadoras do trabalhador com carteira assinada, explicadas para quem nunca viu um holerite por dentro.
-import { h, brl, dec, dia, plural, toast, campo, confirmar, tabela } from './ui.js';
+import { h, brl, dec, dia, plural, toast, campo, confirmar, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import { avisoEstimativa } from './legal.js';
@@ -49,8 +49,10 @@ function tela(app, t) {
 }
 
 /* ---------- Salário líquido ---------- */
+/** Topo de cada aba: o número principal, redesenhado a cada conta. */
+const topoAba = () => h('div', { class: 'clt-topo', 'aria-live': 'polite' });
 function salario(app, T) {
-  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' });
+  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' }), topo = topoAba();
   const f = {
     bruto: dinheiro('clt-bruto', b.salario, 'Salário bruto', { placeholder: '3.000,00' }), dep: numero('clt-dep', b.dependentes, 0, 20, 'Dependentes'),
     pensao: dinheiro('clt-pensao', b.pensao, 'Pensão alimentícia'), outros: dinheiro('clt-outros', b.outros, 'Outros descontos'), vtCusto: dinheiro('clt-vtcusto', b.vtCusto, 'Custo do vale-transporte no mês'),
@@ -63,12 +65,14 @@ function salario(app, T) {
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}. Use valores como 3.000,00.`)); return; }
     erro.replaceChildren();
     Object.assign(b, { salario: v.bruto, dependentes: dep, pensao: v.pensao, outros: v.outros, vt: vt.querySelector('input').checked, vtCusto: v.vtCusto }); Object.assign(mem, { he50: f.he50.value, he100: f.he100.value, jornada }); guarda(app);
-    if (!v.bruto) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto, o valor da carteira antes dos descontos, para ver a conta.')); return; }
-    saida.replaceChildren(...resultadoSalario(app, C.salarioLiquido({ bruto: v.bruto, dependentes: dep, pensao: v.pensao, outros: v.outros, vt: b.vt, vtCusto: v.vtCusto, he50, he100, jornada }, T), T).filter(Boolean));
+    if (!v.bruto) { topo.replaceChildren(); saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto, o valor da carteira antes dos descontos, para ver a conta.')); return; }
+    const x = C.salarioLiquido({ bruto: v.bruto, dependentes: dep, pensao: v.pensao, outros: v.outros, vt: b.vt, vtCusto: v.vtCusto, he50, he100, jornada }, T);
+    topo.replaceChildren(resumoTela({ rotulo: 'Salário líquido estimado', valor: brl(x.liquido), tom: 'pos', frase: `De ${brl(x.bruto + (x.extras || 0))} bruto saem ${brl(x.bruto + (x.extras || 0) - x.liquido)} de descontos. Estimativa; confira o holerite.` }));
+    saida.replaceChildren(...resultadoSalario(app, x, T).filter(Boolean));
   };
   for (const el of Object.values(f)) el.addEventListener('input', calcula);
   calcula();
-  return [folha('Seus dados',
+  return [topo, folha('Seus dados',
     h('div', { class: 'duas' },
       campo('Salário bruto (o da carteira)', f.bruto, 'O valor antes de qualquer desconto, como está no contrato.'),
       campo('Dependentes para o imposto de renda', f.dep, 'Filhos, cônjuge e outros que você declara. Cada um baixa a base do imposto em ' + brl(T.irrf.dependente) + '.'),
@@ -92,7 +96,7 @@ function resultadoSalario(app, x, T) {
       x.outros > 0 && linha('Outros descontos', x.outros, { sinal: '− ', cls: 'menos' }), linha('Salário líquido', x.liquido, { cls: 'total' })),
     h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => usarNoPlano(app, x.liquido) }, 'Usar este salário no planejamento do mês')),
     s.plan.income === x.liquido && h('p', { class: 'mudo peq' }, 'Este já é o valor usado como renda no planejamento do mês.')),
-  folha('Quanto cada desconto pesa', h('ul', { class: 'pilha j clt-pesos' }, C.pesos(x).map(t => h('li', null, t)))),
+  verDetalhes('clt-salario', 'Ver quanto cada desconto pesa e como foram calculados', folha('Quanto cada desconto pesa', h('ul', { class: 'pilha j clt-pesos' }, C.pesos(x).map(t => h('li', null, t)))),
   folha('Como o INSS foi calculado',
     h('p', null, 'O INSS é a contribuição para a Previdência Social. É ela que garante aposentadoria, auxílio-doença, salário-maternidade e pensão para a família. A empresa desconta do salário e repassa ao governo.'),
     h('p', null, `A tabela é progressiva: o salário é cortado em faixas e cada pedaço paga a alíquota da sua faixa. ${I.noTeto ? `Seu salário passa do teto (${brl(T.inss.teto)}), então o desconto para no valor máximo.` : 'Assim ninguém paga 14% sobre o salário inteiro.'}`),
@@ -106,7 +110,7 @@ function resultadoSalario(app, x, T) {
     R.reducao > 0 && h('p', null, `Desde janeiro de 2026, a Lei 15.270/2025 dá uma redução para quem ganha até ${brl(T.reducao.ate)} por mês. Até ${brl(T.reducao.isentoAte)} o imposto zera; acima disso a redução vai diminuindo. No seu caso ela tira ${brl(R.reducao)}, e o imposto fica em ${brl(R.valor)}.`),
     R.reducao === 0 && R.imposto > 0 && x.total > T.reducao.ate && h('p', { class: 'mudo' }, `A redução da Lei 15.270/2025 só vale para quem ganha até ${brl(T.reducao.ate)} por mês, então não entra no seu caso.`),
     tabela(['Base de cálculo', 'Alíquota', 'Parcela a deduzir'], T.irrf.faixas.map(([lim, a, d], i) => [i === 0 ? `Até ${brl(lim)}` : lim === Infinity ? `Acima de ${brl(T.irrf.faixas[i - 1][0])}` : `De ${brl(T.irrf.faixas[i - 1][0] + 1)} a ${brl(lim)}`, a ? p1(a) : 'Isento', d ? brl(d) : '—'])),
-    explica('O que é a parcela a deduzir?', 'É um valor fixo que a tabela tira do imposto para que cada alíquota só pese sobre a parte da base que está dentro da faixa. É o mesmo efeito das faixas do INSS, só que numa conta só.', 'Exemplo: com base de R$ 4.000,00, a faixa é 22,5%. 22,5% de R$ 4.000,00 dá R$ 900,00; menos a parcela de R$ 675,49, o imposto pela tabela é R$ 224,51.')),
+    explica('O que é a parcela a deduzir?', 'É um valor fixo que a tabela tira do imposto para que cada alíquota só pese sobre a parte da base que está dentro da faixa. É o mesmo efeito das faixas do INSS, só que numa conta só.', 'Exemplo: com base de R$ 4.000,00, a faixa é 22,5%. 22,5% de R$ 4.000,00 dá R$ 900,00; menos a parcela de R$ 675,49, o imposto pela tabela é R$ 224,51.'))),
   ];
 }
 
@@ -118,7 +122,7 @@ async function usarNoPlano(app, valor) {
 
 /* ---------- Férias ---------- */
 function ferias(app, T) {
-  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' });
+  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' }), topo = topoAba();
   const f = { sal: dinheiro('clt-f-sal', b.salario, 'Salário bruto', { placeholder: '3.000,00' }), media: dinheiro('clt-f-media', b.media, 'Média de horas extras e adicionais'), dep: numero('clt-f-dep', b.dependentes, 0, 20, 'Dependentes'), dias: numero('clt-f-dias', mem.dias, 5, 30, 'Dias de descanso') };
   const vende = caixa('clt-f-vende', mem.vende, 'Vender 10 dias (abono pecuniário)', () => { if (vende.querySelector('input').checked && +f.dias.value > 20) f.dias.value = 20; calcula(); });
   const adiant = caixa('clt-f-13', mem.adiantar, 'Receber a 1ª parcela do 13º junto com as férias', () => calcula());
@@ -128,8 +132,9 @@ function ferias(app, T) {
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}.`)); return; }
     erro.replaceChildren();
     Object.assign(b, { salario: sal, media, dependentes: dep }); Object.assign(mem, { dias, vende: vd, adiantar: adiant.querySelector('input').checked }); guarda(app);
-    if (!sal) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto para ver quanto vêm as férias.')); return; }
+    if (!sal) { topo.replaceChildren(); saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto para ver quanto vêm as férias.')); return; }
     const x = C.ferias({ salario: sal, media, dias, vende: vd, dependentes: dep, adiantar13: mem.adiantar }, T);
+    topo.replaceChildren(resumoTela({ rotulo: 'Férias líquidas estimadas', valor: brl(x.liquido), tom: 'pos', frase: `${plural(x.dias, 'dia', 'dias')} de descanso${x.abono > 0 ? ', com 10 dias vendidos' : ''}. Pagas até 2 dias antes de começarem. Estimativa; confira.` }));
     saida.replaceChildren(folha('Quanto você recebe',
       h('p', { class: 'frase' }, `As férias rendem cerca de ${brl(x.liquido)} líquidos.`),
       conta(linha(`Férias (${plural(x.dias, 'dia', 'dias')} de descanso)`, x.valor, { nota: x.dias < 30 && !vd ? 'Férias divididas: esta é só uma das partes.' : null }), linha('1/3 constitucional', x.terco, { sinal: '+ ', nota: 'A Constituição garante um terço a mais sobre as férias.' }),
@@ -137,13 +142,13 @@ function ferias(app, T) {
         x.adiant13 > 0 && linha('1ª parcela do 13º', x.adiant13, { sinal: '+ ', etiqueta: 'sem descontos agora' }),
         linha('INSS sobre férias + 1/3', x.inss.valor, { sinal: '− ', cls: 'menos' }), linha('Imposto de renda sobre férias + 1/3', x.irrf.valor, { sinal: '− ', cls: 'menos', nota: x.irrf.reducao > 0 ? `Já com a redução da Lei 15.270/2025 (${brl(x.irrf.reducao)}).` : null }),
         linha('Total líquido', x.liquido, { cls: 'total' })),
-      h('p', { class: 'mudo' }, 'O dinheiro das férias deve ser pago até 2 dias antes de elas começarem (art. 145 da CLT). Lembre que ele adianta o salário desse período: no mês seguinte o holerite vem menor, porque os dias de férias já foram pagos.'),
+      verDetalhes('clt-ferias', 'Ver as regras e os avisos', h('p', { class: 'mudo' }, 'O dinheiro das férias deve ser pago até 2 dias antes de elas começarem (art. 145 da CLT). Lembre que ele adianta o salário desse período: no mês seguinte o holerite vem menor, porque os dias de férias já foram pagos.'),
       x.adiant13 > 0 && h('p', { class: 'mudo' }, 'A 1ª parcela do 13º vem sem desconto agora. O INSS e o imposto do 13º inteiro saem da 2ª parcela, em dezembro.'),
-      h('p', { class: 'nota aviso' }, 'O imposto das férias é calculado à parte do salário do mês, como mostra a conta acima. A Receita não diz nas páginas que consultei como a redução da Lei 15.270/2025 entra nas férias; o app aplica a redução sobre o valor das férias + 1/3. A empresa pode juntar as férias com o salário do mês no INSS, então o holerite pode vir alguns reais diferente.')));
+      h('p', { class: 'nota aviso' }, 'O imposto das férias é calculado à parte do salário do mês, como mostra a conta acima. A Receita não diz nas páginas que consultei como a redução da Lei 15.270/2025 entra nas férias; o app aplica a redução sobre o valor das férias + 1/3. A empresa pode juntar as férias com o salário do mês no INSS, então o holerite pode vir alguns reais diferente.'))));
   };
   for (const el of Object.values(f)) el.addEventListener('input', calcula);
   calcula();
-  return [folha('Suas férias',
+  return [topo, folha('Suas férias',
     h('div', { class: 'duas' }, campo('Salário bruto', f.sal), campo('Média de horas extras, comissões e adicionais', f.media, 'A média do que variou nos últimos 12 meses. Deixe em branco se o salário é fixo.'),
       campo('Dependentes para o imposto de renda', f.dep), campo('Dias de descanso', f.dias, 'Até 30. As férias podem ser divididas em até 3 partes: uma com 14 dias ou mais e as outras com 5 ou mais.')),
     h('div', { class: 'pilha j' }, vende, adiant), erro,
@@ -153,28 +158,29 @@ function ferias(app, T) {
 
 /* ---------- 13º salário ---------- */
 function decimo(app, T) {
-  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' });
+  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' }), topo = topoAba();
   const f = { sal: dinheiro('clt-d-sal', b.salario, 'Salário bruto', { placeholder: '3.000,00' }), media: dinheiro('clt-d-media', b.media, 'Média de horas extras e adicionais'), dep: numero('clt-d-dep', b.dependentes, 0, 20, 'Dependentes'), meses: numero('clt-d-meses', mem.meses, 1, 12, 'Meses trabalhados no ano') };
   const calcula = () => {
     const sal = le(f.sal.value), media = le(f.media.value), dep = +f.dep.value || 0, meses = +f.meses.value;
     const falta = [[sal != null, 'o salário'], [media != null, 'a média'], [Number.isInteger(dep) && dep >= 0 && dep <= 20, 'os dependentes (0 a 20)'], [Number.isInteger(meses) && meses >= 1 && meses <= 12, 'os meses trabalhados (1 a 12)']].filter(([ok]) => !ok).map(([, n]) => n);
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}.`)); return; }
     erro.replaceChildren(); Object.assign(b, { salario: sal, media, dependentes: dep }); mem.meses = meses; guarda(app);
-    if (!sal) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto para ver o 13º.')); return; }
+    if (!sal) { topo.replaceChildren(); saida.replaceChildren(h('p', { class: 'vazio' }, 'Digite o salário bruto para ver o 13º.')); return; }
     const x = C.decimo({ salario: sal, media, meses, dependentes: dep }, T);
+    topo.replaceChildren(resumoTela({ rotulo: '13º líquido estimado', valor: brl(x.liquido), tom: 'pos', frase: `Em duas parcelas: até 30 de novembro e até 20 de dezembro. Estimativa; confira.` }));
     saida.replaceChildren(folha('Quanto você recebe',
       h('p', { class: 'frase' }, `Seu 13º é de ${brl(x.total)} bruto, e chegam cerca de ${brl(x.liquido)} na conta.`),
       h('div', { class: 'clt-parcelas' },
         h('article', { class: 'clt-parcela' }, h('h3', null, '1ª parcela'), h('p', { class: 'clt-grande num' }, brl(x.primeira)), h('p', { class: 'mudo peq' }, 'Paga até 30 de novembro, ou nas férias se você pediu. Vem sem nenhum desconto: é metade do 13º.')),
         h('article', { class: 'clt-parcela' }, h('h3', null, '2ª parcela'), h('p', { class: 'clt-grande num' }, brl(x.segunda)), h('p', { class: 'mudo peq' }, 'Paga até 20 de dezembro. Dela saem o INSS e o imposto de renda do 13º inteiro, por isso é menor.'))),
-      conta(linha(`13º bruto (${x.avos}/12 do salário${media ? ' com a média' : ''})`, x.total), linha('1ª parcela, já paga', x.primeira, { sinal: '− ', cls: 'menos' }), linha('INSS sobre o 13º', x.inss.valor, { sinal: '− ', cls: 'menos' }),
+      verDetalhes('clt-decimo', 'Ver a conta da 2ª parcela e as regras', conta(linha(`13º bruto (${x.avos}/12 do salário${media ? ' com a média' : ''})`, x.total), linha('1ª parcela, já paga', x.primeira, { sinal: '− ', cls: 'menos' }), linha('INSS sobre o 13º', x.inss.valor, { sinal: '− ', cls: 'menos' }),
         linha('Imposto de renda sobre o 13º', x.irrf.valor, { sinal: '− ', cls: 'menos', nota: x.irrf.reducao > 0 ? `Já com a redução da Lei 15.270/2025 (${brl(x.irrf.reducao)}).` : null }), linha('2ª parcela', x.segunda, { cls: 'total' })),
       h('p', null, 'O imposto do 13º é cobrado à parte, só sobre ele, e não entra no acerto da ', termo('declaracao-ir', 'declaração anual'), ': o que foi retido é definitivo. Por isso se diz que o 13º tem tributação exclusiva na fonte.'),
-      h('p', { class: 'nota aviso' }, `No 13º o app abate só as deduções legais (INSS e ${brl(T.irrf.dependente)} por dependente), sem o desconto simplificado, que a lei prevê para os rendimentos do mês. Não encontrei nas páginas da Receita uma confirmação de que o simplificado vale ou não para o 13º; se a empresa usar, o imposto pode vir menor.`)));
+      h('p', { class: 'nota aviso' }, `No 13º o app abate só as deduções legais (INSS e ${brl(T.irrf.dependente)} por dependente), sem o desconto simplificado, que a lei prevê para os rendimentos do mês. Não encontrei nas páginas da Receita uma confirmação de que o simplificado vale ou não para o 13º; se a empresa usar, o imposto pode vir menor.`))));
   };
   for (const el of Object.values(f)) el.addEventListener('input', calcula);
   calcula();
-  return [folha('Seu 13º salário',
+  return [topo, folha('Seu 13º salário',
     h('div', { class: 'duas' }, campo('Salário bruto', f.sal), campo('Média de horas extras, comissões e adicionais', f.media, 'A média do que variou no ano. Deixe em branco se o salário é fixo.'),
       campo('Meses trabalhados no ano', f.meses, 'Conte cada mês em que trabalhou 15 dias ou mais. O ano inteiro: 12.'), campo('Dependentes para o imposto de renda', f.dep)), erro,
     explica('O que é o 13º salário?', 'É um salário a mais por ano, pago em duas parcelas no fim do ano. Quem trabalhou o ano todo recebe um salário inteiro; quem entrou no meio do ano recebe 1/12 por mês trabalhado.', 'Exemplo: entrou em julho, com salário de R$ 2.400,00. De julho a dezembro são 6 meses, então o 13º é 6/12 de R$ 2.400,00 = R$ 1.200,00.')),
@@ -187,7 +193,7 @@ const AVISOS = {
   pedido: [['trabalhado', 'Vou cumprir o aviso trabalhando'], ['dispensado', 'A empresa me dispensou de cumprir'], ['naoCumprido', 'Não vou cumprir (a empresa pode descontar)']],
 };
 function rescisao(app, T) {
-  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' });
+  const b = base(app), saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' }), topo = topoAba();
   if (!mem.saida) mem.saida = hoje();
   const f = {
     adm: h('input', { id: 'clt-r-adm', type: 'date', value: mem.admissao, 'aria-label': 'Data de admissão' }), sai: h('input', { id: 'clt-r-sai', type: 'date', value: mem.saida, 'aria-label': 'Data de saída' }),
@@ -210,13 +216,14 @@ function rescisao(app, T) {
     const falta = [[sal != null, 'o salário'], [media != null, 'a média'], [fgts != null, 'o saldo do FGTS'], [a13 != null, 'a 1ª parcela do 13º'], [Number.isInteger(dep) && dep >= 0 && dep <= 20, 'os dependentes (0 a 20)']].filter(([ok]) => !ok).map(([, n]) => n);
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}.`)); return; }
     erro.replaceChildren(); Object.assign(b, { salario: sal, media, dependentes: dep }); Object.assign(mem, { fgts, adiant13: a13 }); guarda(app);
+    topo.replaceChildren();
     if (!sal || !mem.admissao || !mem.saida) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Preencha as datas de admissão e de saída e o salário para ver a conta.')); return; }
-    try { saida.replaceChildren(...resultadoRescisao(app, C.rescisao({ tipo: mem.tipo, admissao: mem.admissao, saida: mem.saida, salario: sal, media, aviso: mem.aviso, vencidas: mem.vencidas, dobro: mem.dobro, fgts, adiantado13: a13, dependentes: dep }, T), T).filter(Boolean)); }
+    try { saida.replaceChildren(...resultadoRescisao(app, C.rescisao({ tipo: mem.tipo, admissao: mem.admissao, saida: mem.saida, salario: sal, media, aviso: mem.aviso, vencidas: mem.vencidas, dobro: mem.dobro, fgts, adiantado13: a13, dependentes: dep }, T), T, topo).filter(Boolean)); }
     catch (e) { saida.replaceChildren(h('p', { class: 'nota erro' }, e.message)); }
   };
   for (const el of Object.values(f)) el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', calcula);
   desenhaAviso(); calcula();
-  return [folha('Como foi a saída', tipos),
+  return [topo, folha('Como foi a saída', tipos),
     folha('Seus dados',
       h('div', { class: 'duas' }, campo('Data de admissão', f.adm, 'O primeiro dia na empresa, como na carteira.'), campo('Data de saída', f.sai, 'O último dia de trabalho.'),
         campo('Salário bruto', f.sal), campo('Média de horas extras, comissões e adicionais', f.media, 'Deixe em branco se o salário é fixo.')),
@@ -227,9 +234,10 @@ function rescisao(app, T) {
     saida];
 }
 
-function resultadoRescisao(app, x, T) {
+function resultadoRescisao(app, x, T, topo) {
   const tag = i => i.inc === 'isento' ? 'isento de IR' : i.inc === 'exclusivo' ? 'IR à parte' : 'INSS e IR', t = C.TIPOS[x.tipo];
   const fg = x.fgts, sim = x.tipo === 'semJusta', acordo = x.tipo === 'acordo';
+  topo?.replaceChildren(resumoTela({ rotulo: 'Rescisão líquida estimada', valor: brl(x.liquido), tom: 'pos', frase: `Saída por ${t.curto}.${fg.saque > 0 ? ` FGTS para sacar: cerca de ${brl(fg.saque)}.` : ''} Estimativa; confira o termo de rescisão.` }));
   return [folha('O que você recebe',
     h('p', { class: 'frase' }, `Na rescisão por ${t.curto}, você recebe cerca de ${brl(x.liquido)} da empresa.`),
     h('p', { class: 'mudo' }, `${plural(x.anos, 'ano completo', 'anos completos')} de casa.${x.projecao ? ` Com o aviso indenizado, o contrato conta até ${dia(x.fimProjetado)} para o 13º e as férias.` : ''}`),
@@ -237,7 +245,7 @@ function resultadoRescisao(app, x, T) {
       x.descontos.map(d => linha(d.nome, d.valor, { sinal: '− ', cls: 'menos', nota: d.nota })), linha('Total líquido', x.liquido, { cls: 'total' })),
     x.isento > 0 && h('p', null, `Desse valor, ${brl(x.isento)} são `, termo('rendimentos-isentos', 'isentos de imposto de renda'), ': aviso prévio indenizado e férias pagas na rescisão, com o terço. O 13º tem imposto calculado à parte, e o saldo de salário segue a tabela do mês.'),
     h('p', { class: 'mudo' }, 'A empresa tem até 10 dias depois do fim do contrato para pagar a rescisão e entregar os documentos (art. 477 da CLT). Se atrasar, deve uma multa de um salário.')),
-  folha('FGTS',
+  verDetalhes('clt-rescisao', 'Ver FGTS, seguro-desemprego e cada tipo de saída', folha('FGTS',
     h('p', null, 'O FGTS é uma poupança que a empresa deposita todo mês em seu nome na Caixa: 8% do salário. Ele não sai do seu salário.'),
     conta(linha('Saldo informado', fg.saldo), fg.deposito > 0 && linha('Depósito de 8% sobre as verbas da rescisão', fg.deposito, { sinal: '+ ', nota: 'Sobre saldo de salário, aviso prévio e 13º.' }),
       fg.multaPct > 0 && linha(`Multa de ${fg.multaPct}% paga pela empresa`, fg.multa, { sinal: '+ ', etiqueta: 'isenta de IR', nota: 'Calculada sobre todo o saldo, inclusive o depósito da rescisão.' })),
@@ -256,6 +264,7 @@ function resultadoRescisao(app, x, T) {
     h('li', null, h('strong', null, 'Justa causa: '), 'só o saldo de salário e as férias vencidas com 1/3.'),
     h('li', null, h('strong', null, 'Fim da experiência no prazo: '), 'saldo, 13º e férias proporcionais com 1/3, e saque do FGTS sem multa. Se a experiência for encerrada antes do prazo, há uma indenização própria (arts. 479 e 480 da CLT) que esta conta não inclui.'))),
   h('p', { class: 'nota aviso' }, 'Para simplificar, nesta conta todo o 13º proporcional tem INSS (mesmo a parte do aviso indenizado), o saldo de salário não inclui a média de variáveis e o desconto do aviso não cumprido não tem limite. Adicionais como insalubridade e periculosidade entram na média.'),
+  ),
   folha('E depois da saída?', h('p', null, 'Veja quantos meses a rescisão, o FGTS, o seguro-desemprego e a sua reserva sustentam o gasto do mês.'),
     h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', id: 'clt-r-pouso', onclick: () => irPouso(app, x) }, 'Quanto tempo isso me sustenta?'))),
   ];
@@ -356,7 +365,7 @@ function holerite(app, T0) {
     senhaBox, area, h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', id: 'clt-h-ler', onclick: () => preenche(H.lerHolerite(area.value), 'no texto') }, 'Ler o texto')),
     h('p', { class: 'mudo peq' }, 'O texto e o PDF são lidos aqui no aparelho e descartados. Ficam guardados só os números da conferência, sem nome, CPF, PIS ou empresa.'),
     lidoBox, h('p', { class: 'mudo' }, 'Ou digite os valores:'), camposBox, erro),
-  saida, fgtsHolerite(app), historicoHolerites(app)];
+  saida, verDetalhes('clt-holerite', 'Ver o FGTS dos meses e as conferências guardadas', fgtsHolerite(app), historicoHolerites(app))];
 }
 
 function resultadoHolerite(app, x, c, liquido) {

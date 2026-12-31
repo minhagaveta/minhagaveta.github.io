@@ -1,7 +1,7 @@
 // Tela "Mesada dos filhos": o banco de mentira da família. Cada criança por apelido, com potes (gastar, guardar, doar), metas,
 // juros dos pais opcionais, extrato e a tela "Mostrar para a criança", que só sai com o PIN ou uma pergunta para adultos.
 // Nenhum dinheiro de verdade passa por aqui; a Gaveta não cria conta, login nem aparelho para a criança.
-import { h, brl, dia, plural, toast, campo, janela, confirmar } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { taxaAtual } from './taxas.js';
 import { cfg as cfgTrava } from './trava.js';
@@ -237,7 +237,11 @@ function filhoBloco(app, f) {
       f.freq !== 'nenhuma' && h('button', { class: 'bt', id: 'ms-bt-adiantar', onclick: () => adiantar(app, f) }, 'Adiantar')),
     h('div', null, h('button', { class: 'bt pri', id: 'ms-mostrar', onclick: () => entrarCrianca(app, f) }, 'Mostrar para a criança')),
     metasBloco(app, f),
-    jurosBloco(app, f),
+    h('div', { class: 'linha' }, h('button', { class: 'bt txt', id: 'ms-editar', onclick: () => editarFilho(app, f) }, 'Editar'), h('button', { class: 'bt txt perigo', id: 'ms-excluir', onclick: () => excluirFilho(app, f) }, 'Excluir')));
+}
+/** O que fica em "Ver detalhes": juros dos pais, tarefas extras, pausas e o extrato de mentira. */
+function filhoExtras(app, f) {
+  return [jurosBloco(app, f),
     explica(`Tarefas extras que valem bônus (${f.tarefas.length})`, 'A mesada base não depende de nota, de tarefa de casa comum nem de comportamento. Pesquisas com o Pisa (USP) mostram que crianças aprendem mais sobre dinheiro com mesada sem obrigação. Só o extra vale bônus.',
       f.tarefas.length ? h('ul', { class: 'pilha j' }, f.tarefas.map(t => h('li', { class: 'linha item-lista' }, h('span', { style: { flex: '1 1 160px' } }, `${t.nome} · ${brl(t.valor)}`),
         h('button', { class: 'bt txt perigo', 'aria-label': `Tirar ${t.nome}`, onclick: () => { f.tarefas = f.tarefas.filter(x => x !== t); app.salvar(); } }, 'Tirar')))) : null,
@@ -246,8 +250,15 @@ function filhoBloco(app, f) {
       f.pausas.length ? h('ul', { class: 'pilha j' }, f.pausas.map(p => h('li', { class: 'linha item-lista' }, h('span', { style: { flex: '1 1 160px' } }, `${dia(p.de)} a ${dia(p.ate)}`),
         h('button', { class: 'bt txt perigo', onclick: () => { f.pausas = f.pausas.filter(x => x !== p); app.salvar(); } }, 'Tirar')))) : h('p', { class: 'mudo peq' }, 'Nenhuma pausa.'),
       h('div', null, h('button', { class: 'bt', onclick: () => pausaNova(app, f) }, 'Pausar a mesada'))),
-    extratoBloco(app, f),
-    h('div', { class: 'linha' }, h('button', { class: 'bt txt', id: 'ms-editar', onclick: () => editarFilho(app, f) }, 'Editar'), h('button', { class: 'bt txt perigo', id: 'ms-excluir', onclick: () => excluirFilho(app, f) }, 'Excluir')));
+    extratoBloco(app, f)];
+}
+/** Topo: a próxima mesada da criança escolhida (ou as que faltam lançar). */
+function resumoMesada(app, f) {
+  const hj = hoje(), pend = C.pendentes(f, hj), prox = C.proxima(f, hj), s = C.saldos(f), total = C.POTES.reduce((a, k) => a + (s[k] || 0), 0);
+  const nos = `Nos potes de ${f.apelido}: ${brl(total)}.`;
+  if (pend.length) return resumoTela({ rotulo: pend.length === 1 ? 'Mesada para lançar' : `${pend.length} mesadas para lançar`, valor: brl(pend.reduce((a, o) => a + o.valor, 0)), tom: 'acc', frase: `${f.apelido}, desde ${dia(pend[0].data)}. ${nos}` });
+  if (prox) return resumoTela({ rotulo: `Próxima mesada de ${f.apelido}`, valor: brl(prox.valor), frase: `Em ${dia(prox.data)}. ${nos}` });
+  return resumoTela({ rotulo: `Potes de ${f.apelido}`, valor: brl(total), frase: 'Sem mesada combinada: cofrinho e metas.' });
 }
 
 /* ---------- Mostrar para a criança ---------- */
@@ -312,10 +323,11 @@ function tela(app, t) {
     h('button', { class: 'bt pri', id: 'ms-incluir', onclick: () => editarFilho(app) }, 'Incluir criança'))), comoFunciona())];
   return [cab(t), h('div', { class: 'pilha' }, avisoGrupo(app, m),
     m.filhos.length > 1 && h('div', { class: 'linha ms-seletor', role: 'group', 'aria-label': 'Criança' }, m.filhos.map(x => h('button', { class: 'bt' + (x === f ? ' pri' : ''), 'aria-pressed': String(x === f), onclick: () => { selecionado = x.id; app.params = { ...app.params, filho: x.id }; app.tela(); } }, `${x.emoji} ${x.apelido}`))),
-    filhoBloco(app, f),
-    folha('Ajustes', m.filhos.length < C.MAX_FILHOS && h('div', null, h('button', { class: 'bt', id: 'ms-incluir', onclick: () => editarFilho(app) }, 'Incluir outra criança')), lancar,
-      h('p', { class: 'mudo peq' }, 'Com isso ligado, cada pagamento vira um lançamento só no seu extrato. Desfazer o pagamento apaga o lançamento.')),
-    comoFunciona(), fontes())];
+    resumoMesada(app, f), filhoBloco(app, f),
+    verDetalhes('mesada', 'Ver juros, tarefas, pausas, extrato e ajustes', filhoExtras(app, f),
+      folha('Ajustes', m.filhos.length < C.MAX_FILHOS && h('div', null, h('button', { class: 'bt', id: 'ms-incluir', onclick: () => editarFilho(app) }, 'Incluir outra criança')), lancar,
+        h('p', { class: 'mudo peq' }, 'Com isso ligado, cada pagamento vira um lançamento só no seu extrato. Desfazer o pagamento apaga o lançamento.')),
+      comoFunciona(), fontes()))];
 }
 
 export const TELAS = { mesada: ['Mesada dos filhos', tela] };

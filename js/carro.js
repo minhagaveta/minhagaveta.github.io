@@ -1,5 +1,5 @@
 // Tela "Diário do carro": veículos, abastecimentos e consumo, manutenções e documentos com lembrete, e o custo de ter o veículo.
-import { h, svg, brl, brl0, dec, pct, dia, plural, toast, campo, janela, vibra, tabela, barras } from './ui.js';
+import { h, svg, brl, brl0, dec, pct, dia, plural, toast, campo, janela, vibra, tabela, barras, resumoTela, verDetalhes } from './ui.js';
 import { termo } from './glossario.js';
 import * as C from './carro-calc.js';
 import * as D from './duplicados-calc.js';
@@ -291,13 +291,15 @@ const ABAS = [['resumo', 'Resumo'], ['abast', 'Abastecimentos'], ['manut', 'Manu
 
 function abaResumo(app, v) {
   const c = st(app), ym = mesAtual(), g = C.gastoMes(c, v.id, ym), m3 = C.media3(c, v.id, ym), cons = C.consumo(c.abast, v.id), kmv = C.kmAtual(c, v.id);
-  return [folha(null,
-    h('p', { class: 'frase' }, g.total ? `Neste mês, ${brl(g.total)} com ${artigo(v)} ${v.nome}.` : `Nenhum gasto com ${artigo(v)} ${v.nome} anotado neste mês.`),
+  return [resumoTela(cons.kml ? { rotulo: 'Combustível por km', valor: porKm(cons.custoKm), frase: `${g.total ? `Neste mês, ${brl(g.total)} com ${artigo(v)} ${v.nome}.` : `Nenhum gasto com ${artigo(v)} ${v.nome} anotado neste mês.`} Consumo médio: ${kml(cons.kml, v.comb)}.` }
+      : { rotulo: 'Gasto do mês', valor: brl(g.total), frase: g.total ? `Neste mês, ${brl(g.total)} com ${artigo(v)} ${v.nome}.` : `Nenhum gasto com ${artigo(v)} ${v.nome} anotado neste mês.` }),
+  lembretesFolha(app, v, false),
+  verDetalhes('car-resumo', 'Ver o mês por tipo, o consumo e os veículos', folha('O mês',
     trio([['Combustível', brl(g.comb)], ['Manutenção e documentos', brl(g.manut)], m3 && [`Média dos últimos ${plural(m3.meses, 'mês', 'meses')}`, brl(m3.media)], kmv > 0 && ['Hodômetro', km(kmv)]]),
     m3 && g.total > m3.media * 1.3 && m3.media > 0 && h('p', { class: 'mudo' }, `Este mês já passou da média em ${brl(g.total - m3.media)}.`),
     cons.kml ? h('p', null, `Consumo médio: `, h('strong', null, kml(cons.kml, v.comb)), `. O combustível custa `, h('strong', null, porKm(cons.custoKm)), ' por km rodado (', termo('custo-por-km', 'custo por km'), ').')
       : h('p', { class: 'mudo' }, 'O consumo aparece depois de dois abastecimentos com o tanque cheio. Anote o km do hodômetro em cada um.')),
-  lembretesFolha(app, v, false), achados(app, v), veiculosFolha(app, v)];
+  achados(app, v), veiculosFolha(app, v))];
 }
 function veiculosFolha(app, v) {
   const c = st(app);
@@ -314,7 +316,14 @@ function abaAbast(app, v) {
     h('p', null, `${qtd(a.litros, v.comb)}${v.comb === 'flex' ? ` de ${a.comb}` : ''} a ${preco(C.precoLitro(a))}: ${brl(a.total)}${a.posto ? `, ${a.posto}` : ''}.`),
     h('div', { class: 'linha' }, h('button', { class: 'bt txt', 'aria-label': `Editar abastecimento de ${dia(a.date)}`, onclick: () => abastecer(app, v, a) }, 'Editar'),
       h('button', { class: 'bt txt perigo', 'aria-label': `Excluir abastecimento de ${dia(a.date)}`, onclick: () => excluir(app, c.abast, a, 'Excluir abastecimento') }, 'Excluir')));
-  return [
+  const topo = !lista.length ? null : ts.length ? resumoTela({ rotulo: 'Consumo médio', valor: kml(cons.kml, v.comb), frase: `Combustível: ${porKm(cons.custoKm)} por km, em ${km(cons.km)} medidos.${cons.ultimo ? ` Último trecho: ${kml(cons.ultimo.kml, v.comb)}.` : ''}` })
+    : resumoTela({ rotulo: 'Abastecimentos', valor: String(lista.length), frase: 'O consumo aparece depois de dois abastecimentos com o tanque cheio, com o km do hodômetro.' });
+  return [topo,
+    folha(`Abastecimentos (${lista.length})`, lista.length ? [h('ul', { class: 'car-lista' }, lista.slice(0, 5).map(item)),
+      lista.length > 5 && verDetalhes('car-abast-lista', `Ver os outros ${lista.length - 5}`, h('ul', { class: 'car-lista' }, lista.slice(5, 300).map(item)))]
+      : h('p', { class: 'mudo' }, 'Nenhum abastecimento ainda. Toque em Abastecer.'),
+    h('div', null, h('button', { class: 'bt pri', onclick: () => abastecer(app, v) }, 'Abastecer'))),
+    verDetalhes('car-abast', 'Ver o gráfico do consumo, etanol ou gasolina e sugestões',
     folha('Consumo', ts.length ? [
       h('p', null, `Média de `, h('strong', null, kml(cons.kml, v.comb)), ` em ${km(cons.km)} medidos. Combustível: `, h('strong', null, porKm(cons.custoKm)), ' por km.',
         cons.ultimo ? ` Último trecho: ${kml(cons.ultimo.kml, v.comb)}.` : ''),
@@ -323,11 +332,7 @@ function abaAbast(app, v) {
       tabela(['Até', 'Km rodados', C.unidadeNome(v.comb), 'Consumo', 'Custo por km'], [...ts].reverse().map(t => [dia(t.date), km(t.km), dec(t.litros, 2), kml(t.kml, t.comb === 'misto' ? v.comb : t.comb), porKm(t.custo / t.km)]))]
       : h('p', { class: 'mudo' }, 'Anote dois abastecimentos com o tanque cheio, com o km do hodômetro, para ver o consumo. Os parciais do meio entram na conta.')),
     v.comb === 'flex' && etanolFolha(app, v),
-    achados(app, v),
-    folha(`Abastecimentos (${lista.length})`, lista.length ? [h('ul', { class: 'car-lista' }, lista.slice(0, 15).map(item)),
-      lista.length > 15 && h('details', null, h('summary', null, `Ver os outros ${lista.length - 15}`), h('ul', { class: 'car-lista' }, lista.slice(15, 300).map(item)))]
-      : h('p', { class: 'mudo' }, 'Nenhum abastecimento ainda. Toque em Abastecer.'),
-    h('div', null, h('button', { class: 'bt pri', onclick: () => abastecer(app, v) }, 'Abastecer')))];
+    achados(app, v))];
 }
 
 function abaManut(app, v) {
@@ -339,17 +344,21 @@ function abaManut(app, v) {
     h('div', { class: 'linha' }, h('button', { class: 'bt txt', 'aria-label': `Editar ${C.nomeManut(m)} de ${dia(m.date)}`, onclick: () => manutencao(app, v, m) }, 'Editar'),
       h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${C.nomeManut(m)} de ${dia(m.date)}`, onclick: () => excluir(app, c.manut, m, 'Excluir registro') }, 'Excluir')));
   const conf = (k, rot, max) => campo(rot, h('input', { inputmode: 'numeric', value: String(c.conf[k]), onchange: e => { const n = C.numero(e.target.value, true); if (n == null || n > max) { toast('Use só números.', true); e.target.value = String(c.conf[k]); return; } c.conf[k] = Math.round(n); app.salvar(); toast('Premissa do aviso atualizada.'); } }));
+  const ls = C.lembretes(c, v.id, hoje()), l = ls[0];
   return [
+    l ? resumoTela({ rotulo: 'Próximo serviço', valor: l.nome, tom: l.estado === 'vencido' ? 'neg' : l.estado === 'perto' ? 'acc' : null, frase: textoLembrete(l)[0].toUpperCase() + textoLembrete(l).slice(1) + '.' })
+      : lista.length ? resumoTela({ rotulo: 'Manutenção', valor: plural(lista.length, 'registro', 'registros'), frase: `Último: ${C.nomeManut(lista[0])}, em ${dia(lista[0].date)}. Sem lembrete marcado.` }) : null,
     lembretesFolha(app, v, true),
     folha('Anotar', h('p', { class: 'mudo' }, 'Escolha o que foi feito. O app sugere de quanto em quanto tempo lembrar.'),
       h('div', { class: 'car-tipos' }, Object.entries(C.TIPOS).map(([k, t]) => h('button', { class: 'bt', onclick: () => manutencao(app, v, null, k) }, t[0])))),
+    verDetalhes('car-manut', 'Ver o histórico, IPVA e seguro e quando avisar',
     folha('IPVA, seguro e licenciamento', h('p', null, 'Eles vêm uma vez por ano. Em Despesas do ano, o app divide o valor pelos meses que faltam e mostra quanto guardar por mês, sem susto no começo do ano. Aqui no diário, anote quando pagar, para entrar no custo do carro.'),
       noAno.length ? h('p', { class: 'mudo' }, `Já estão em Despesas do ano: ${noAno.map(x => `${x.name} (${brl0(x.value)})`).join(', ')}.`) : h('p', { class: 'mudo' }, 'Em Despesas do ano, use os modelos IPVA, Seguro do carro e Licenciamento.'),
       h('div', null, h('button', { class: 'bt', onclick: () => app.ir('anuais') }, 'Abrir Despesas do ano'))),
     folha(`Histórico (${lista.length})`, lista.length ? [h('ul', { class: 'car-lista' }, lista.slice(0, 20).map(item)), lista.length > 20 && h('details', null, h('summary', null, `Ver os outros ${lista.length - 20}`), h('ul', { class: 'car-lista' }, lista.slice(20, 300).map(item)))]
       : h('p', { class: 'mudo' }, 'Nenhuma manutenção ou documento anotado ainda.')),
     folha('Quando avisar', h('p', { class: 'mudo' }, 'O aviso aparece na Visão geral quando o próximo serviço estiver perto por km ou por data.'),
-      h('div', { class: 'grade' }, conf('avisoKm', 'Faltando quantos km', 50000), conf('avisoDias', 'Faltando quantos dias', 365)))];
+      h('div', { class: 'grade' }, conf('avisoKm', 'Faltando quantos km', 50000), conf('avisoDias', 'Faltando quantos dias', 365))))];
 }
 
 function abaCusto(app, v) {
@@ -357,8 +366,9 @@ function abaCusto(app, v) {
   if (!r.meses && !r.ano) return [folha('Custo de ter ' + artigo(v) + ' ' + v.nome, h('p', { class: 'mudo' }, 'Anote abastecimentos, manutenções e documentos para ver quanto custa ter o veículo. Informe também o valor de venda para incluir a perda de valor.'), h('div', null, h('button', { class: 'bt', onclick: () => veiculo(app, v) }, 'Informar o valor do veículo')))];
   const itens = [['Combustível', p.combustivel], ['Manutenção', p.manutencao], ['Seguro', p.seguro], ['IPVA', p.ipva], ['Licenciamento', p.licenciamento], ['Multas', p.multas], ['Perda de valor', r.deprec]].filter(([, x]) => x > 0);
   const prev = Object.keys(r.previsto).map(k => ({ seguro: 'seguro', ipva: 'IPVA', licenciamento: 'licenciamento' })[k]);
-  return [folha(`Custo de ter ${artigo(v)} ${v.nome}`,
-    h('p', { class: 'frase' }, `Cerca de ${brl0(r.porMes)} por mês, ${brl0(r.ano)} por ano.`),
+  return [resumoTela({ rotulo: r.porKm > 0 ? 'Custo por km, com tudo' : `Custo de ter ${artigo(v)} ${v.nome}`, valor: r.porKm > 0 ? porKm(r.porKm) : brl0(r.porMes),
+    frase: `Cerca de ${brl0(r.porMes)} por mês, ${brl0(r.ano)} por ano. Estimativa pelos seus registros; confira.` }),
+    verDetalhes('car-custo', 'Ver de onde vem o custo e a perda de valor', folha(`Custo de ter ${artigo(v)} ${v.nome}`,
     h('p', null, r.estimado ? `Você anota ${artigo(v)} ${v.nome} há ${plural(r.meses, 'mês', 'meses')}. O ano foi estimado pela média desses meses: ${brl0(Math.round(r.registrado / r.meses))} por mês em gastos anotados.` : `Conta dos últimos 12 meses: ${brl0(r.registrado)} em gastos anotados no diário.`,
       prev.length ? ` ${prev.join(', ').replace(/, ([^,]*)$/, ' e $1')} ${prev.length > 1 ? 'vêm' : 'vem'} de Despesas do ano, porque não há pagamento anotado aqui.` : ''),
     barras(itens.map(([n, x]) => ({ nome: n, valor: x, texto: brl0(x) }))),
@@ -367,7 +377,7 @@ function abaCusto(app, v) {
       : h('p', { class: 'mudo' }, 'A ', termo('depreciacao', 'perda de valor (depreciação)'), ' ficou de fora. Informe o valor de venda de hoje para incluí-la.'),
     h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => veiculo(app, v) }, r.deprec ? 'Mudar valor e perda por ano' : 'Informar o valor do veículo'),
       h('button', { class: 'bt txt', onclick: () => app.ir('imovel', { aba: 'carro' }) }, 'Comparar com aplicativo')),
-    tabela(['Item', 'No ano'], [...itens.map(([n, x]) => [n, brl(x)]), ['Total', brl(r.ano)]]))];
+    tabela(['Item', 'No ano'], [...itens.map(([n, x]) => [n, brl(x)]), ['Total', brl(r.ano)]])))];
 }
 
 /* ---------- Tela ---------- */
@@ -386,7 +396,7 @@ function tela(app, t) {
   return [cab(t, h('button', { class: 'bt pri', onclick: () => abastecer(app, v) }, 'Abastecer'), h('button', { class: 'bt', onclick: () => manutencao(app, v) }, 'Manutenção')),
     c.veiculos.length > 1 && h('div', { class: 'car-veics', role: 'group', 'aria-label': 'Veículo' }, c.veiculos.map(x => h('button', { class: 'bt' + (x === v ? ' pri' : ''), 'aria-pressed': String(x === v), onclick: () => ir(app, x, aba) }, x.nome))),
     h('div', { class: 'abas car-abas', role: 'tablist' }, ABAS.map(([k, n]) => h('button', { role: 'tab', 'aria-selected': String(k === aba), onclick: () => ir(app, v, k) }, n))),
-    h('div', { class: 'pilha car-corpo' }, corpo)].filter(Boolean);
+    h('div', { class: 'pilha car-corpo' }, corpo.filter(Boolean))].filter(Boolean);
 }
 
 export const TELAS = { carro: ['Diário do carro', tela] };

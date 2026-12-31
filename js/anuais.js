@@ -1,5 +1,5 @@
 // Telas de: despesas do ano (as contas que não vêm todo mês). Calendário, quanto guardar por mês e o que já está guardado.
-import { h, brl, brl0, dia, plural, toast, campo, janela, confirmar, vibra, tabela } from './ui.js';
+import { h, brl, brl0, dia, plural, toast, campo, janela, confirmar, vibra, tabela, resumoTela, verDetalhes } from './ui.js';
 import { uid } from './state.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
@@ -197,11 +197,18 @@ function achados(app) {
     h('ul', { class: 'pilha j' }, as.map(({ m, s }) => h('li', { class: 'linha item-lista' }, h('span', null, h('strong', null, m.nome), h('br'), h('small', { class: 'mudo' }, `${brl(s.total)} em ${s.mesesAchados.map(mesCurto).join(', ')}`)),
       h('button', { class: 'bt empurra', onclick: () => editar(app, null, m) }, 'Incluir')))));
 }
+/** Topo: quanto guardar por mês e a próxima despesa. O aviso do que vence este mês fica fora do "Ver detalhes". */
+function topoAnuais(app, R) {
+  const px = R.proxima;
+  return [resumoTela({ rotulo: 'Guardar por mês', valor: R.porMes ? brl0(R.porMes) : R.agora ? brl0(R.agora) : 'Em dia', tom: !R.porMes && !R.agora ? 'pos' : null,
+    frase: [R.porMes ? 'Para as despesas que não vêm todo mês.' : R.agora ? 'Há despesa vencendo este mês sem dinheiro guardado.' : 'As despesas dos próximos meses já estão cobertas pelo que você guardou.',
+      px && `Próxima: ${px.x.name}, ${brl(px.p.proxima.value)} em ${mesTxt(px.p.proxima.ym)}. Guardado: ${brl(px.p.tem)}.`].filter(Boolean).join(' '),
+    acoes: px ? [[`Guardar em ${px.x.name}`, () => movimento(app, px.x), 'pri']] : [] }),
+    R.agora > 0 && h('p', { class: 'nota aviso' }, `${brl(R.agora)} vencem ainda este mês e não estão guardados. Esse valor precisa sair do orçamento deste mês.`)];
+}
 function resumo(app, R) {
   const a = st(app);
-  return folha(null,
-    h('p', { class: 'frase' }, R.porMes ? `Guarde ${brl0(R.porMes)} por mês para as despesas do ano.` : R.agora ? 'Há despesa vencendo este mês sem dinheiro guardado.' : 'As despesas dos próximos meses já estão cobertas pelo que você guardou.'),
-    R.agora > 0 && h('p', { class: 'nota aviso' }, `${brl(R.agora)} vencem ainda este mês e não estão guardados. Esse valor precisa sair do orçamento deste mês.`),
+  return folha('Como funciona a conta',
     h('p', { class: 'mudo' }, 'Cada despesa tem a sua ', termo('caixinha', 'caixinha'), ': você guarda um pouco por mês e, quando a conta chega, toca em Pagar com a caixinha. O app lança a saída no mês, tira o valor da caixinha e marca a conta como paga. O valor por mês já entra no Planejamento do mês.'),
     trio([['Total no ano', brl(R.anual)], ['Nas caixinhas', brl(R.guardado)], ['Ritmo tranquilo', `${brl(R.tranquilo)} por mês`]]),
     R.porMes > R.tranquilo && h('p', { class: 'mudo' }, `O valor de agora está acima do ritmo tranquilo porque alguns vencimentos estão perto e ainda falta guardar. Quando todas as despesas estiverem em dia, basta guardar o total do ano dividido por 12: ${brl(R.tranquilo)} por mês.`),
@@ -287,11 +294,13 @@ function tela(app, t) {
   const alvo = app.params.guardar; if (alvo) { app.params = {}; const x = a.list.find(x => x.id === alvo); if (x) setTimeout(() => movimento(app, x), 0); }
   const R = A.resumo(a.list, mesAtual(), a.incluiMes), ordem = [...R.itens].sort((p, q) => (p.p.proxima?.ym || '9999').localeCompare(q.p.proxima?.ym || '9999') || q.p.porMes - p.p.porMes);
   return [cab(t, novo), h('div', { class: 'pilha' },
-    resumo(app, R), qualDiferenca(app), calendarioFolha(app),
-    folha(`Suas despesas (${a.list.length})`, h('ul', { class: 'anuais-lista' }, ordem.map(({ x, p }) => cartao(app, x, p)))),
-    achados(app),
-    a.list.length < A.MAX_ITENS && folha('Incluir mais', intro, modelos(app) || h('p', { class: 'mudo' }, 'Você já usou todos os modelos. Use Nova despesa para incluir outras.')),
-    decimoTerceiro())];
+    ...topoAnuais(app, R),
+    folha(`Suas despesas (${a.list.length})`, h('ul', { class: 'anuais-lista' }, ordem.slice(0, 5).map(({ x, p }) => cartao(app, x, p))),
+      ordem.length > 5 && verDetalhes('anuais-lista', `Ver as outras ${ordem.length - 5} despesas`, h('ul', { class: 'anuais-lista' }, ordem.slice(5).map(({ x, p }) => cartao(app, x, p))))),
+    verDetalhes('anuais', 'Ver o calendário, a conta e mais modelos',
+      calendarioFolha(app), resumo(app, R), qualDiferenca(app), achados(app),
+      a.list.length < A.MAX_ITENS && folha('Incluir mais', intro, modelos(app) || h('p', { class: 'mudo' }, 'Você já usou todos os modelos. Use Nova despesa para incluir outras.')),
+      decimoTerceiro()))];
 }
 
 export const TELAS = { anuais: ['Despesas do ano', tela] };

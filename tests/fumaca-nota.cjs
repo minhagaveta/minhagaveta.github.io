@@ -15,7 +15,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED|ERR_NAME_NOT_RESOLVED/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br|api\.coingecko\.com)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -65,7 +65,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   ok(await pilar('gasto').getByText('25 de 25 pontos').isVisible(), 'gasto com sobra de 20% vale tudo');
   ok(await pilar('reserva').getByText('10 de 20 pontos').isVisible(), 'reserva com metade da meta');
   ok(await pilar('contas').getByText('10 de 15 pontos').isVisible() && await pilar('contas').getByText(/"Luz" venceu/).isVisible(), 'conta vencida sem marca pesa e é citada');
-  ok(await main.locator('.sf-dica .bt.pri').count() === 1, 'um passo principal com botão');
+  ok(await main.locator('.resumo-tela .bt.pri').count() === 1, 'um passo principal com botão no resumo');
   const hist = await estado(async () => { const { app } = await import('/js/app.js'); return app.state.nota.hist; });
   ok(hist['2027-03'] === esperado && hist['2027-02'] === 70, 'nota de março guardada no histórico');
   ok(await main.locator('.sf-evol li').count() === 2, 'evolução com 2 meses');
@@ -75,6 +75,15 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   await main.locator('.sf-como > summary').click(); await espera();
   ok(await main.getByText(/Não é recomendação de investimento/).isVisible(), 'como a nota é feita, sem recomendação');
   await shot('3-nota');
+
+  // 3b. Tela enxuta: sem a chave que abre tudo, a nota e o próximo passo ficam no topo e o resto começa fechado.
+  await estado(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('nota');
+  ok(await main.locator('.resumo-tela .sf-numero strong').textContent() === String(esperado) && await main.locator('.resumo-tela .bt.pri').isVisible(), 'resumo: a nota e o próximo passo');
+  ok(await main.locator('details.ver-detalhes').count() === 1 && !(await main.locator('details.ver-detalhes').evaluate(d => d.open)) && await main.locator('.sf-pilares').isHidden(), '"Ver detalhes" começa fechado, com os pilares dentro');
+  await shot('3b-enxuta', false);
+  await estado(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
+  await ir('visao'); await ir('nota');
 
   // 4. A ação de um pilar leva à tela certa.
   await pilar('contas').getByRole('button', { name: 'Marcar ou pagar as contas' }).click(); await espera();

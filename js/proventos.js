@@ -1,5 +1,5 @@
 // Telas de: proventos (dividendos, JCP, rendimentos de FII) e renda passiva.
-import { h, brl, brl0, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, barras, colunas, tabela } from './ui.js';
+import { h, brl, brl0, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, barras, colunas, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import { avisoInvestimento } from './legal.js';
@@ -203,7 +203,9 @@ function proventos(app, t) {
   const intro = h('p', { class: 'mudo' }, 'Proventos são o dinheiro que ações e fundos pagam a quem tem as cotas: dividendos, ', termo('jcp', 'JCP'), ' e rendimentos de ', termo('fii', 'FII'), '. Aqui você acompanha quanto entra e quanto isso já paga das suas contas.');
   const topo = [cab(t, ...acoes), inp, previa && telaPrevia(app)];
   if (!s.dividends.length) return [...topo, folha(null, h('div', { class: 'vazio' }, intro, h('p', null, 'Nenhum provento registrado ainda. O jeito mais rápido é importar a Movimentação da Área do Investidor da B3, que traz tudo o que foi pago nas suas contas de corretora.'), h('div', { class: 'linha' }, btImportar('pri'), h('button', { class: 'bt', onclick: () => lancar(app) }, 'Lançar provento'))), comoBaixar()), rodape()].filter(Boolean);
-  return [...topo, intro, ...resumo(app), h('div', { class: 'duas' }, pesos(app) || h('div'), h('div', { class: 'pilha' }, cobertura(app), porAno(app))), calendario(app), magico(app), declaracao(app), simulador(app), historico(app), folha(null, comoBaixar()), rodape()].filter(Boolean);
+  const d0 = hoje(), ano = d0.slice(0, 4), media = V.rendaMensalMedia(s.dividends, d0);
+  const topoResumo = resumoTela({ rotulo: `Recebido em ${ano}`, valor: brl(V.totalAno(s.dividends, ano)), frase: `Média de ${brl(media)} por mês (dividendos, JCP e rendimentos de FII; os últimos 12 meses completos).`, tom: 'pos' });
+  return [...topo, topoResumo, verDetalhes('proventos', 'Ver gráficos, calendário, simulador e histórico', intro, ...resumo(app), h('div', { class: 'duas' }, pesos(app) || h('div'), h('div', { class: 'pilha' }, cobertura(app), porAno(app))), calendario(app), magico(app), declaracao(app), simulador(app), historico(app), folha(null, comoBaixar())), rodape()].filter(Boolean);
 }
 export const TELAS = { proventos: ['Proventos', proventos] };
 export const FERR = [];

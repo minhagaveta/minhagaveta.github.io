@@ -1,6 +1,6 @@
 // Tela "Nota de saúde financeira": uma nota de 0 a 100 feita no aparelho com o que o app já sabe, em 6 pilares simples.
 // Cada pilar mostra a sua parte, o porquê e uma ação com botão para a tela certa. Sem comparação com outras pessoas.
-import { h, dia, mesNome } from './ui.js';
+import { h, dia, mesNome, resumoTela, verDetalhes } from './ui.js';
 import * as C from './nota-calc.js';
 
 const cab = t => h('div', { class: 'cab' }, h('h1', null, t));
@@ -17,20 +17,22 @@ function registraMes(app, nota) {
   if (C.registra(s, hoje().slice(0, 7), nota)) { try { app.session.save(); } catch {} }
 }
 
+/** Topo: a nota e o passo que mais ajuda agora (com o botão). O medidor e a explicação dos pilares sem dados ficam em "Ver detalhes". */
 function topo(app, c) {
+  return resumoTela({ rotulo: 'Nota de saúde financeira', tom: c.nota >= 60 ? 'pos' : c.nota < 40 ? 'neg' : 'acc',
+    valor: h('span', { class: 'sf-numero', 'aria-label': `Nota ${c.nota} de 100` }, h('strong', null, String(c.nota)), h('span', null, ' de 100')),
+    frase: c.melhorar ? `${c.faixa}. O passo que mais ajuda agora: ${c.melhorar.nome.toLowerCase()}.` : `${c.faixa}. Todos os pilares com dados estão no máximo. Agora é manter o ritmo.`,
+    acoes: c.melhorar?.acao ? [[c.melhorar.acao[1], ir(app, c.melhorar.acao), 'pri']] : [] });
+}
+function topoDetalhe(app, c) {
   const sem = c.pilares.filter(p => !p.temDados);
   return h('section', { class: 'folha pilha sf-topo' },
-    h('div', { class: 'sf-placar' },
-      h('p', { class: 'sf-numero', 'aria-label': `Nota ${c.nota} de 100` }, h('strong', null, String(c.nota)), h('span', null, ' de 100')),
-      h('span', { class: 'chip sf-faixa sf-' + tom(c.nota / 100) }, c.faixa)),
+    h('div', { class: 'sf-placar' }, h('span', { class: 'chip sf-faixa sf-' + tom(c.nota / 100) }, c.faixa)),
     h('div', { class: 'medidor grande sf-medidor', role: 'img', 'aria-label': `${c.nota} de 100` }, h('i', { class: 'sf-' + tom(c.nota / 100), style: { width: c.nota + '%' } })),
     h('p', { class: 'mudo peq' }, sem.length
       ? `A nota usa ${c.comDados} de ${c.pilares.length} pilares. ${sem.length === 1 ? 'Um pilar ainda não tem dados e não conta' : `${sem.length} pilares ainda não têm dados e não contam`}: ${sem.map(p => p.nome.toLowerCase()).join(', ')}. Ninguém perde ponto por ter começado agora.`
       : 'A nota usa os 6 pilares.'),
-    c.melhorar && h('div', { class: 'nota sf-dica' },
-      h('p', null, h('strong', null, 'O passo que mais ajuda agora: '), c.melhorar.nome.toLowerCase(), '. ', c.melhorar.porque),
-      h('div', { class: 'linha' }, botao(app, c.melhorar.acao, true))),
-    !c.melhorar && h('p', { class: 'nota sf-dica' }, 'Todos os pilares com dados estão no máximo. Agora é manter o ritmo.'));
+    c.melhorar && h('p', { class: 'sf-dica' }, h('strong', null, 'Por que este passo: '), c.melhorar.porque));
 }
 
 function semNota(app, c) {
@@ -87,9 +89,11 @@ function tela(app, t) {
   return [cab(t), h('div', { class: 'pilha sf' },
     s.demo && h('p', { class: 'nota aviso' }, 'Há dados fictícios no app: a nota mostra como ficaria, mas não entra no histórico.'),
     c.nota == null ? semNota(app, c) : topo(app, c),
-    folha('Os seis pilares', h('ul', { class: 'sf-pilares' }, c.pilares.map(p => pilar(app, p)))),
-    evolucaoFolha(c, ev, s.demo),
-    comoFeita())];
+    verDetalhes('nota', c.nota == null ? 'Ver os seis pilares e por onde começar' : 'Ver os pilares e a evolução',
+      c.nota != null && topoDetalhe(app, c),
+      folha('Os seis pilares', h('ul', { class: 'sf-pilares' }, c.pilares.map(p => pilar(app, p)))),
+      evolucaoFolha(c, ev, s.demo),
+      comoFeita()))];
 }
 
 export const TELAS = { nota: ['Nota de saúde financeira', tela] };

@@ -1,6 +1,6 @@
 // Tela "Como exportar do seu banco": onde baixar o extrato e a fatura em cada banco, para leigos.
 // Só mostra texto e links; nada é gravado nem enviado.
-import { h, dia } from './ui.js';
+import { h, dia, verDetalhes } from './ui.js';
 import { termo } from './glossario.js';
 import * as B from './bancos-calc.js';
 
@@ -35,7 +35,7 @@ function cartao(app, b, aberto) {
 }
 
 function naoAchei(app) {
-  return folha('Não achei meu banco',
+  return folha(null,
     h('p', { class: 'mudo' }, 'Os apps dos bancos se parecem. Estas dicas servem para quase todos.'),
     h('ul', { class: 'bancos-dicas' },
       h('li', null, 'No app ou no site do banco, procure palavras como Extrato, Exportar, Baixar, Salvar como, OFX, Money ou Quicken. Money e Quicken são programas antigos de finanças, e o arquivo deles costuma ser o OFX.'),
@@ -57,17 +57,19 @@ function tela(app, t) {
   const busca = h('input', { id: 'bancos-busca', type: 'search', autocomplete: 'off', enterkeyhint: 'search', placeholder: 'Ex.: Nubank, Itaú, roxinho, bb', value: procura, oninput: e => { procura = e.target.value; desenha(); } });
   desenha();
   if (alvo && B.banco(alvo)) setTimeout(() => document.getElementById('banco-' + alvo)?.scrollIntoView({ block: 'start' }), 50);
+  // A busca do banco no topo; a explicação dos formatos e as dicas ficam recolhidas.
   return [cab(t), h('div', { class: 'pilha' },
-    folha(null,
-      h('p', null, 'Importar o arquivo do banco é o jeito mais fácil de lançar tudo de uma vez: os gastos entram com data e valor certos e se separam sozinhos por centro de custo. Baixe o ', termo('extrato', 'extrato'), ' da conta e a ', termo('fatura', 'fatura do cartão'), ' e importe os dois.'),
-      h('ul', { class: 'bancos-ordem' },
-        h('li', null, h('strong', null, termo('ofx', 'OFX')), ': ', B.FORMATOS.ofx[1]),
-        h('li', null, h('strong', null, termo('csv', 'CSV ou Excel')), ': ', B.FORMATOS.csv[1]),
-        h('li', null, h('strong', null, 'PDF'), ': ', B.FORMATOS.pdf[1], ' Se a Gaveta não conseguir ler o seu, copie as linhas e use Colar do banco.')),
-      h('p', { class: 'mudo peq' }, 'Três meses de extrato já dão um bom retrato. Importar o mesmo arquivo de novo não duplica nada.')),
     folha('Escolha o seu banco', h('label', { class: 'vh', for: 'bancos-busca' }, 'Buscar banco pelo nome ou apelido'), busca, conta, lista),
-    naoAchei(app),
-    h('p', { class: 'mudo peq bancos-rodape' }, `Os bancos mudam os apps com frequência. Conferimos as páginas de ajuda em ${dia(B.CONSULTA)}. Onde está escrito "não confirmado", não achamos a página oficial ou ela não abriu: siga o caminho geral e as dicas de Não achei meu banco. Esta tela só mostra textos; nada é enviado a ninguém.`))];
+    verDetalhes('bancos-naoachei', 'Não achei meu banco', naoAchei(app)),
+    verDetalhes('bancos-formatos', 'Qual arquivo baixar: OFX, CSV ou PDF',
+      folha(null,
+        h('p', null, 'Importar o arquivo do banco é o jeito mais fácil de lançar tudo de uma vez: os gastos entram com data e valor certos e se separam sozinhos por centro de custo. Baixe o ', termo('extrato', 'extrato'), ' da conta e a ', termo('fatura', 'fatura do cartão'), ' e importe os dois.'),
+        h('ul', { class: 'bancos-ordem' },
+          h('li', null, h('strong', null, termo('ofx', 'OFX')), ': ', B.FORMATOS.ofx[1]),
+          h('li', null, h('strong', null, termo('csv', 'CSV ou Excel')), ': ', B.FORMATOS.csv[1]),
+          h('li', null, h('strong', null, 'PDF'), ': ', B.FORMATOS.pdf[1], ' Se a Gaveta não conseguir ler o seu, copie as linhas e use Colar do banco.')),
+        h('p', { class: 'mudo peq' }, 'Três meses de extrato já dão um bom retrato. Importar o mesmo arquivo de novo não duplica nada.')),
+      h('p', { class: 'mudo peq bancos-rodape' }, `Os bancos mudam os apps com frequência. Conferimos as páginas de ajuda em ${dia(B.CONSULTA)}. Onde está escrito "não confirmado", não achamos a página oficial ou ela não abriu: siga o caminho geral e as dicas de Não achei meu banco. Esta tela só mostra textos; nada é enviado a ninguém.`)))];
 }
 
 export const TELAS = { bancos: ['Como exportar do seu banco', tela] };

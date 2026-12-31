@@ -31,7 +31,7 @@ const foto = async (p, nome) => { if (shots) await p.screenshot({ path: path.joi
   await new Promise(k => srv.listen(0, k)); const url = `http://localhost:${srv.address().port}/`, br = await chromium.launch({ executablePath: process.env.CHROME || '/tmp/chromium' }), errs = [];
   const contexto = async () => { const c = await br.newContext(process.env.CELULAR ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 860 } }); const p = await c.newPage(); p.setDefaultTimeout(8000);
     p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
-    await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} }); await p.addInitScript(simula); return p; };
+    await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} }); await p.addInitScript(simula); return p; };
 
   /* ---------- Parte 1: modo local ---------- */
   console.log('Modo local');
@@ -109,6 +109,15 @@ const foto = async (p, nome) => { if (shots) await p.screenshot({ path: path.joi
   ok(await p.getByText('Desligadas', { exact: true }).count() === 1, 'mostra Desligadas');
   await foto(p, 'nuvem-desligado');
 
+  { // Tela enxuta: sem a chave que abre tudo, o resumo aparece no topo e o "Ver detalhes" começa fechado.
+    const assert = require('assert'), vai = async t => { await p.evaluate(t => { location.hash = t; }, t); await p.waitForTimeout(500); };
+    await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+    await vai('legal'); await vai('notificacoes');
+    await p.locator('main .resumo-tela').first().waitFor();
+    assert.ok(/Notificações.*Desligadas neste aparelho/.test(await p.locator('main .resumo-tela').first().textContent()), 'o que fica no topo');
+    assert.ok(await p.locator('main details.ver-detalhes').count() > 0, 'tem Ver detalhes'); assert.equal(await p.locator('main details.ver-detalhes[open]').count(), 0, 'Ver detalhes começa fechado');
+    await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await vai('legal'); await vai('notificacoes');
+  }
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

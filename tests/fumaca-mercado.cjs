@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -62,6 +62,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.getByLabel('Buscar o preço de um produto').fill('arroz'); await espera();
   ok(await p.locator('.mc-preco', { hasText: 'ARROZ TIO JOAO' }).count() === 1, 'busca de preço');
   await shot('mercado-depois');
+  // Tela enxuta: sem a chave que abre tudo, o gasto do mês e a lista ficam no topo e o resto começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('mercado');
+  ok(await p.locator('main .resumo-tela .resumo-valor').getByText(/R\$\s60,00/).isVisible() && await p.getByLabel('Item para a lista').isVisible(), 'resumo: gasto do mês, com a lista à vista');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.locator('.vg-cartao').first().isHidden(), 'vales, preços e compras começam fechados');
+  await shot('mercado-enxuta');
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await ir('visao'); await ir('mercado');
   // Excluir e desfazer
   await p.locator('.mc-compra').first().click(); await espera();
   await p.getByRole('button', { name: 'Excluir compra' }).click(); await dlg().getByRole('button', { name: 'Excluir' }).click(); await espera();

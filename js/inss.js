@@ -2,7 +2,7 @@
 // (colar o texto ou abrir o PDF), ver cada desconto em verde, amarelo ou vermelho, seguir o caminho oficial do "Não reconheço"
 // e ver a margem consignável e o teto de juros. Letra grande, um botão principal por tela, siglas explicadas.
 // A Gaveta não pede CPF, senha do gov.br nem o número completo do benefício, não entra no Meu INSS e não contesta por ninguém.
-import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { lerPDF } from './pdf.js';
 import * as C from './inss-calc.js';
@@ -334,10 +334,13 @@ function cartaoBenef(app, x) {
 }
 function inicio(app, t) {
   const e = E(app), R = C.resumo(e, hoje());
-  return [cab(t), h('div', { class: 'pilha inss' },
+  const ult = R.filter(x => x.av).sort((a, b) => b.av.mes.ym.localeCompare(a.av.mes.ym))[0], k = ult?.av.conta;
+  const topo = ult ? resumoTela({ rotulo: 'Último pagamento conferido', valor: brl(ult.av.mes.liquido), tom: k.vermelho ? 'neg' : k.amarelo ? 'acc' : 'pos',
+      frase: `${ult.b.apelido}, ${mesNome(ult.av.mes.ym).toLowerCase()}: ${k.vermelho ? plural(k.vermelho, 'desconto parece irregular', 'descontos parecem irregulares') : k.amarelo ? plural(k.amarelo, 'desconto para conferir', 'descontos para conferir') : 'os descontos conferem'}.` })
+    : resumoTela({ rotulo: 'Último pagamento conferido', valor: 'Nenhum ainda', frase: 'Traga o extrato do último pagamento para conferir os descontos.' });
+  return [cab(t), h('div', { class: 'pilha inss' }, topo,
     h('ul', { class: 'pilha' }, R.map(x => cartaoBenef(app, x))),
-    sugestaoGrupo(app),
-    semGolpe(),
+    verDetalhes('inss', 'Ver como fugir de golpes e outras dicas', sugestaoGrupo(app), semGolpe()),
     h('div', { class: 'linha' }, e.beneficios.length < C.MAX_BENEF && h('button', { class: 'bt txt', onclick: () => vai(app, { v: 'novo' }) }, 'Cadastrar outro benefício')),
     h('p', { class: 'mudo peq' }, `Regras conferidas em ${dia(C.CONSULTA)}. A Gaveta não acessa o Meu INSS, não contesta por você e não oferece empréstimo: mostra o caminho oficial.`))];
 }

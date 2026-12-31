@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -34,7 +34,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await dlg().getByLabel('Valor estimado').fill('1.800,00'); await dlg().getByLabel('Como vai pagar').selectOption('1'); await dlg().getByLabel('Dia do vencimento (opcional)').fill('20');
   await dlg().getByRole('button', { name: 'Incluir' }).click(); await espera();
   ok(await p.locator('li.anuais-item h3', { hasText: 'IPVA' }).count() === 1, 'IPVA incluído');
-  ok(await p.getByText('Guarde R$ 1.800 por mês para as despesas do ano.').count() === 1, 'total por mês: só dezembro até janeiro');
+  ok((await p.locator('.resumo-tela .resumo-valor').innerText()).replace(/\s/g, ' ') === 'R$ 1.800', 'total por mês: só dezembro até janeiro');
   // Férias pelo achado (Hotel Serra no cartão fictício) no extrato, usando os valores do ano passado
   await p.locator('li.item-lista', { hasText: 'Férias e viagem' }).getByRole('button', { name: 'Incluir' }).click();
   ok(await dlg().getByText(/Pelos seus lançamentos do último ano/).count() === 1, 'sugestão pelos lançamentos');
@@ -96,6 +96,11 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await dlg().getByLabel('Dia do vencimento (opcional)').inputValue() === '18' && await dlg().getByRole('checkbox', { name: 'Fev' }).isChecked(), 'mês e dia preenchidos pela placa');
   await dlg().getByRole('button', { name: 'Salvar' }).click(); await espera();
   ok(await ipva.getByText(/em fevereiro, em 3 parcelas/).count() === 1, 'IPVA salvo com o mês da placa');
+  // Tela resumida (anuais): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = 'anuais'; }); await p.waitForTimeout(600);
+  if (await p.locator('.resumo-tela').count() !== 1 || await p.locator('details.ver-detalhes[data-det="anuais"]').count() !== 1 || await p.locator('details.ver-detalhes[data-det="anuais"]').evaluate(d => d.open)) throw new Error('Falhou: tela anuais resumida');
+  console.log('ok: tela anuais abre com o resumo e o Ver detalhes fechado');
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

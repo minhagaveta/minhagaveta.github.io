@@ -1,5 +1,5 @@
 // Tela "Mercado": lista de compras, leitura do cupom fiscal (NFC-e), compras e preços, e vales (refeição e alimentação).
-import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, icone, tabela } from './ui.js';
+import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, icone, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as M from './mercado-calc.js';
 
@@ -283,11 +283,21 @@ function tela(app, t) {
   if (p.compra) { const c = S.compras.find(x => x.id === p.compra); if (c) return detalheCompra(app, c); }
   if (p.sec === 'ler' || p.qr || p.nota) return telaLer(app, t);
   return [cab(t, h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas'), h('button', { class: 'bt pri', onclick: () => app.ir('mercado', { sec: 'ler' }) }, icone('camera'), 'Ler cupom')),
-    h('div', { class: 'pilha' }, folhaMes(app), folhaLista(app), folhaVales(app), folhaPrecos(app), folhaCompras(app),
+    h('div', { class: 'pilha mc-tela' }, resumoMercado(app), folhaLista(app),
+      verDetalhes('mercado', 'Ver o mês, os vales, os preços e as compras', folhaMes(app), folhaVales(app), folhaPrecos(app), folhaCompras(app),
       h('details', { class: 'folha' }, h('summary', null, 'Como funciona'), h('div', { class: 'pilha j' },
         h('p', null, 'Cupom fiscal: o QR code no fim do cupom leva à nota no site da Secretaria da Fazenda do seu estado. A Gaveta lê os itens dessa página, separa por seção e guarda a compra, cifrada como o resto dos seus dados.'),
         h('p', null, 'Preços: comparados só com os seus cupons. A estimativa da lista usa o último preço que você pagou por um item com o mesmo nome.'),
-        h('p', null, 'Vales: o saldo parte do valor que você informou, soma o crédito no dia do mês e desconta as compras pagas com o vale. Se divergir do app do vale, corrija o saldo em Editar.'))))];
+        h('p', null, 'Vales: o saldo parte do valor que você informou, soma o crédito no dia do mês e desconta as compras pagas com o vale. Se divergir do app do vale, corrija o saldo em Editar.')))))];
+}
+/** Topo do Mercado: o gasto do mês nos cupons e a lista. Sem compras, lista nem vales, não há resumo (a lista vazia convida a começar). */
+function resumoMercado(app) {
+  const S = st(app); if (!S.compras.length && !S.lista.length && !S.vales.length) return null;
+  const ym = hoje().slice(0, 7), m = M.mes(S.compras, ym), orc = S.orcamento, faltam = S.lista.filter(i => !i.feito).length;
+  const partes = [orc > 0 && (m.total <= orc ? `Restam ${brl(orc - m.total)} do orçamento.` : `Passou ${brl(m.total - orc)} do orçamento.`),
+    !S.lista.length ? 'A lista está vazia.' : faltam ? `Na lista: ${plural(faltam, 'item falta', 'itens faltam')} de ${S.lista.length}.` : `Na lista: ${S.lista.length === 1 ? 'o item já foi pego' : `os ${S.lista.length} itens já foram pegos`}.`];
+  return resumoTela({ rotulo: `Mercado em ${mesTxt(ym)}`, valor: brl(m.total), tom: orc > 0 && m.total > orc ? 'neg' : null,
+    frase: [`${plural(m.compras, 'compra', 'compras')} com cupom guardado.`, ...partes].filter(Boolean).join(' ') });
 }
 
 export const TELAS = { mercado: ['Mercado', tela] };

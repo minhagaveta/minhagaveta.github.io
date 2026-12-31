@@ -4,7 +4,7 @@
 // MEI: quanto já usou do teto, DAS do mês com vencimento, DASN-SIMEI e o que acontece se passar do limite.
 // Carnê-leão: imposto do mês sobre o que vem de pessoa física, aluguel e exterior, com as deduções e o caminho no site oficial.
 // Também exporta as partes do Plano do mês no modo crise (faixa "Modo crise ligado" e o plano só com o essencial).
-import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, mesNome } from './ui.js';
+import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, mesNome, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as AC from './autonomo-calc.js';
 import * as R from './rendavaria-calc.js';
@@ -142,11 +142,15 @@ function abaSeguro(app) {
   const essencial = (() => { try { return M.reserva(s).essencial || 0; } catch { return 0; } })();
   const resumoTrab = [cfg.centrosNegocio.length ? `Centros: ${cfg.centrosNegocio.map(c => nomes[c] || c).join(', ')}` : '', cfg.contasNegocio.length ? `Contas: ${cfg.contasNegocio.join(', ')}` : '', cfg.impostoPct ? `${cfg.impostoPct}% separados para impostos` : ''].filter(Boolean);
   const saldo = R.saldoColchao(cfg), rev = R.revisao(s, hj);
-  return [
-    folha(null, h('p', { class: 'frase' }, frase),
-      seg && trio([['Salário seguro', brl(seg.valor)], ['Colchão', brl(saldo)], ['Meta do colchão', brl(seg.meta)], seg.faltaria != null && ['Teria faltado', plural(seg.faltaria, 'mês', 'meses')]]),
+  const topo = seg ? resumoTela({ rotulo: 'Salário seguro do mês', valor: brl(seg.valor), tom: 'pos',
+    frase: `${cfg.ativo ? 'O plano do mês usa esse valor.' : 'O plano do mês ainda usa as receitas do mês.'} Colchão: ${brl(saldo)} de ${brl(seg.meta)}.`,
+    acoes: cfg.ativo ? [['Parar de usar no plano', () => { cfg.ativo = false; app.salvar(); toast('O plano do mês voltou a usar as receitas do mês.', false, desfazer(() => { cfg.ativo = true; app.salvar(); })); }], ['Ver o plano do mês', () => app.ir('plano')]]
+      : [['Usar no plano do mês', () => ativar(app), 'pri']] }) : null;
+  if (topo && !cfg.ativo) topo.querySelector('.resumo-acoes button').id = 'au-ativar';
+  const inicio = topo || folha(null, h('p', { class: 'frase' }, frase),
       h('div', { class: 'linha' }, cfg.ativo ? h('button', { class: 'bt', onclick: () => { cfg.ativo = false; app.salvar(); toast('O plano do mês voltou a usar as receitas do mês.', false, desfazer(() => { cfg.ativo = true; app.salvar(); })); } }, 'Parar de usar no plano')
-        : h('button', { class: 'bt pri', id: 'au-ativar', onclick: () => ativar(app) }, 'Usar no plano do mês'), cfg.ativo && h('button', { class: 'bt txt', onclick: () => app.ir('plano') }, 'Ver o plano do mês'))),
+        : h('button', { class: 'bt pri', id: 'au-ativar', onclick: () => ativar(app) }, 'Usar no plano do mês')));
+  const resto = [
     folha('1. Seus meses',
       todos.length ? h('ul', { class: 'au-meses', id: 'au-meses' }, meses.map(x => h('li', { class: 'au-mes' + (fora.has(x.ym) ? ' fora' : '') },
         h('span', { class: 'au-mes-nome' }, mesCurto(x.ym), h('small', { class: 'mudo' }, ' ' + x.ym.slice(0, 4))),
@@ -185,6 +189,8 @@ function abaSeguro(app) {
       h('p', null, 'Dia de se pagar: usa a renda do mês que já fechou. Se entrou mais que o salário, a diferença vai para o colchão; se entrou menos, sai dele.'),
       h('p', { class: 'mudo peq' }, 'Referências: ', R.FONTES.map(([n, u], i) => [i ? '; ' : '', h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, n)]), '. O "Equilibrado" e os limites da revisão são escolhas da Gaveta. Não é recomendação de investimento.'))),
   ];
+  const lembrete = resto.find(x => x?.tagName === 'P'); // o aviso de revisão pede ação agora: fica fora do Ver detalhes
+  return [inicio, lembrete, seg ? verDetalhes('autonomo-seguro', 'Ver os meses, o jeito de calcular e o colchão', resto.filter(x => x !== lembrete)) : resto];
 }
 
 /* ---------- Aba MEI ---------- */
@@ -229,8 +235,9 @@ function abaMei(app) {
   const anos = [y - 1, y].filter(x => !m.abertura || x >= +m.abertura.slice(0, 4)), ano = anos.includes(anoMei) ? anoMei : y;
   const T = AC.teto(s, ano, hj), D = AC.das(s, hj.slice(0, 7)), abertos = AC.dasAbertos(s, hj), anterior = AC.dasn(s, y - 1), mostraDasn = !m.abertura || +m.abertura.slice(0, 4) <= y - 1;
   const pct = Math.round(T.pct), largura = Math.min(100, T.pct / 1.2);
-  return [
-    folha(null, h('div', { class: 'linha au-mei-cab' }, h('p', { class: 'mudo peq' }, [AC.ATIVIDADES[m.atividade], m.abertura && `aberto em ${mesNome(m.abertura).toLowerCase()}`].filter(Boolean).join(' · ')), h('button', { class: 'bt txt empurra', onclick: () => configMei(app) }, 'Ajustar')),
+  const topoMei = resumoTela({ rotulo: 'DAS do mês', valor: brl(D.valor), tom: T.situacao === 'dentro' ? null : 'neg',
+    frase: `Vence em ${dia(D.venc)}${D.pago ? ', já marcado como pago' : ''}. Limite do ano: ${T.limite ? `${pct}% usado` : brl(T.total) + ' faturados'}.${abertos.length ? ` ${plural(abertos.length, 'DAS anterior em aberto', 'DAS anteriores em aberto')}.` : ''}` });
+  const limiteFolha = folha(null, h('div', { class: 'linha au-mei-cab' }, h('p', { class: 'mudo peq' }, [AC.ATIVIDADES[m.atividade], m.abertura && `aberto em ${mesNome(m.abertura).toLowerCase()}`].filter(Boolean).join(' · ')), h('button', { class: 'bt txt empurra', onclick: () => configMei(app) }, 'Ajustar')),
       anos.length > 1 && h('div', { class: 'linha', role: 'group', 'aria-label': 'Ano' }, anos.map(x => h('button', { class: 'bt' + (x === ano ? ' pri' : ''), 'aria-pressed': String(x === ano), onclick: () => { anoMei = x; app.tela(); } }, String(x)))),
       h('p', { class: 'frase' }, `Em ${ano}, você faturou ${brl(T.total)} de ${brl(T.limite)}${T.limite ? ` (${pct}%)` : ''}.`),
       h('div', { class: 'au-termo au-' + T.cor, role: 'progressbar', 'aria-label': 'Quanto já usou do limite do MEI', 'aria-valuemin': 0, 'aria-valuemax': 120, 'aria-valuenow': Math.min(120, pct), id: 'au-termometro' },
@@ -240,7 +247,8 @@ function abaMei(app) {
       T.aConfirmar && h('p', { class: 'nota aviso' }, aConfirmar(), ` Limite de ${brl(T.limite)} pela LC 238/2026, que depende da lei do orçamento de 2027. Até a confirmação, o vigente é R$ 81 mil.`),
       h('p', { class: T.situacao === 'dentro' ? 'mudo' : 'nota aviso' }, AC.seEstourar(T)),
       T.situacao === 'dentro' && ano === y && T.restam > 0 && h('p', null, `Para não passar do limite, cabem até ${brl(T.porMes)} por mês até dezembro.`),
-      h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => faturamentoExtra(app, ano) }, 'Faturamento fora do extrato'), link(AC.REGRAS.teto.fonte))),
+      h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => faturamentoExtra(app, ano) }, 'Faturamento fora do extrato'), link(AC.REGRAS.teto.fonte)));
+  return [topoMei,
     folha('DAS do mês',
       h('p', null, `DAS de ${mesCurto(D.ym).toLowerCase()}: ${brl(D.valor)}, vence em ${dia(D.venc)}.`, D.aConfirmar && [' ', aConfirmar()]),
       h('p', { class: 'mudo peq' }, [`INSS ${brl(D.inss)} (${m.atividade === 'caminhoneiro' ? 12 : 5}% do salário mínimo de ${brl(D.minimo)})`, D.icms && `ICMS ${brl(D.icms)}`, D.iss && `ISS ${brl(D.iss)}`, D.ibscbs && `IBS/CBS ${brl(D.ibscbs)}`].filter(Boolean).join(' + ') + '. Vence no dia 20 do mês seguinte; se cair em fim de semana ou feriado bancário, no dia útil seguinte.'),
@@ -249,11 +257,11 @@ function abaMei(app) {
         h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => { const antes = [...m.pagos], novos = abertos.slice(0, -2).map(d => d.ym); m.pagos = [...new Set([...m.pagos, ...novos])].sort(); app.salvar(); toast(`${plural(novos.length, 'DAS marcado', 'DAS marcados')} como pago.`, false, desfazer(() => { m.pagos = antes; app.salvar(); })); } }, 'Já paguei os anteriores'))),
       abertos.length > 0 && abertos.length <= 2 && h('p', { class: 'nota aviso' }, `${plural(abertos.length, 'DAS em aberto', 'DAS em aberto')} de meses anteriores. Atrasado tem multa e juros: gere a guia atualizada no PGMEI.`),
       h('div', { class: 'linha' }, link(AC.LINKS.pgmei))),
-    mostraDasn && folha('Declaração anual (DASN-SIMEI)',
+    verDetalhes('autonomo-mei', 'Ver o limite do ano, a declaração anual e as entradas', limiteFolha, mostraDasn && folha('Declaração anual (DASN-SIMEI)',
       h('p', null, `A declaração de ${y - 1} vai até ${dia(anterior.prazo)}, sem prorrogação. Faturamento de ${y - 1} pela Gaveta: ${brl(anterior.total)}.`),
       h('p', { class: 'mudo peq' }, 'Atraso: multa de 2% ao mês sobre os impostos declarados, até 20%, com mínimo de R$ 50 (metade, se entregar antes de ser intimado).'),
       h('div', { class: 'linha' }, h('button', { class: 'bt' + (anterior.entregue ? '' : ' pri'), 'aria-pressed': String(anterior.entregue), onclick: () => { if (anterior.entregue) delete m.dasn[y - 1]; else m.dasn[y - 1] = true; app.salvar(); toast(anterior.entregue ? 'Marcação tirada.' : `DASN de ${y - 1} marcada como entregue.`); } }, anterior.entregue ? 'Entregue ✓' : 'Já entreguei'), link(AC.LINKS.dasn))),
-    entradasFolha(app, 'Entradas do MEI', 'Marque o que entrou pelo MEI. Só o que for MEI conta para o limite. As próximas com o mesmo nome já vêm marcadas.', ['mei']),
+    entradasFolha(app, 'Entradas do MEI', 'Marque o que entrou pelo MEI. Só o que for MEI conta para o limite. As próximas com o mesmo nome já vêm marcadas.', ['mei'])),
     h('p', { class: 'mudo peq' }, `Regras conferidas em ${dia(AC.CONSULTA)}. É estimativa: o DAS de excesso, a mudança para microempresa e casos especiais são com o contador.`),
   ];
 }
@@ -291,7 +299,9 @@ function abaCarne(app) {
     : c.devido > 0 ? `Imposto de ${brl(c.devido)} em ${mesNome(ym).toLowerCase()}: abaixo de R$ 10, não gera DARF e passa para o mês seguinte.`
     : `Sem imposto em ${mesNome(ym).toLowerCase()}.`;
   const seletor = h('div', { class: 'mes' }, h('select', { 'aria-label': 'Mês do carnê-leão', value: ym, onchange: e => { mesCarneVisto = e.target.value; app.tela(); } }, [...ms].reverse().map(x => h('option', { value: x }, mesNome(x)))));
-  return [
+  const topoCarne = resumoTela({ rotulo: `Carnê-leão de ${mesNome(ym).toLowerCase()}`, valor: brl(c.gera ? c.aPagar : 0), tom: c.gera && !c.pago ? 'neg' : null,
+    frase: c.gera ? `Vence em ${dia(c.venc)}${c.pago ? ', já marcado como pago' : ''}. Estimativa; confira no Carnê-Leão Web.` : 'Sem DARF neste mês.' });
+  return [topoCarne,
     folha(null, seletor, h('p', { class: 'frase' }, frase),
       c.bruto > 0 && trio([['Recebido', brl(c.bruto)], ['Base de cálculo', brl(c.base)], ['Imposto da tabela', brl(c.tabela)], ['Redução da Lei 15.270', brl(c.reducao)], ['A pagar', brl(c.aPagar)]]),
       c.bruto > 0 && h('p', { class: 'mudo peq' }, `A Gaveta usou ${metodo}, o que deu menos imposto. Com ${c.outro.metodo === 'simplificado' ? 'o desconto simplificado' : 'as deduções'}, seriam ${brl(c.outro.imposto)}.`),
@@ -299,7 +309,7 @@ function abaCarne(app) {
       !!(anoC.provisorio || anoC.outroAno) && h('p', { class: 'nota aviso' }, aConfirmar(), ` Tabela de ${ym.slice(0, 4)} ainda não publicada: a conta usa a de 2026.`),
       h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => lancarMes(app, ym) }, 'Lançar valores e deduções do mês'),
         c.gera && h('button', { class: 'bt', 'aria-pressed': String(c.pago), onclick: () => { const ok = AC.alternaPago(a.carne.pagos, ym); app.salvar(); vibra(); toast(ok ? 'Carnê-leão marcado como pago.' : 'Pagamento desmarcado.'); } }, c.pago ? 'Pago ✓' : 'Paguei'))),
-    c.bruto > 0 && folha('Números para o Carnê-Leão Web',
+    verDetalhes('autonomo-carne', 'Ver os números para o site, o ano e as entradas', c.bruto > 0 && folha('Números para o Carnê-Leão Web',
       h('ul', { class: 'au-numeros' }, [c.pf && ['Trabalho não assalariado (pessoa física)', c.pf], c.aluguel && ['Aluguéis', c.aluguel], c.exterior && ['Rendimentos do exterior', c.exterior],
         c.deducoes.inss && ['Previdência oficial (INSS)', c.deducoes.inss], c.deducoes.dependentes && [`Dependentes (${a.carne.dependentes})`, c.deducoes.dependentes], c.deducoes.pensao && ['Pensão alimentícia', c.deducoes.pensao],
         c.deducoes.livro && ['Livro-caixa', c.deducoes.livro], c.deducoes.despAluguel && ['Despesas do aluguel (IPTU, condomínio, administração)', c.deducoes.despAluguel],
@@ -312,7 +322,7 @@ function abaCarne(app) {
       h('strong', { class: 'num empurra' }, x.gera ? brl(x.aPagar) : x.passa ? 'passa' : 'R$ 0'), x.gera && h('span', { class: 'chip' + (x.pago ? ' paga' : x.venc < hj ? ' atrasada' : '') }, x.pago ? 'pago' : x.venc < hj ? 'atrasado' : `vence ${dia(x.venc).slice(0, 5)}`)))),
       !anoC.meses.some(x => x.temDados) && h('p', { class: 'vazio' }, 'Nenhum mês com valores neste ano.'),
       anoC.total > 0 && h('p', null, `Total do ano: ${brl(anoC.total)}.`)),
-    entradasFolha(app, 'De onde veio cada entrada', 'Marque o que veio de pessoa física, aluguel ou exterior. Salário de empresa e aluguel pago por empresa não entram no carnê-leão.', ['pf', 'aluguel', 'exterior']),
+    entradasFolha(app, 'De onde veio cada entrada', 'Marque o que veio de pessoa física, aluguel ou exterior. Salário de empresa e aluguel pago por empresa não entram no carnê-leão.', ['pf', 'aluguel', 'exterior'])),
     h('p', { class: 'mudo peq' }, `Cálculo pela tabela mensal e pela redução da Lei 15.270/2025 (IN RFB 1.500/2014, arts. 53 a 56). Do exterior: a lei manda converter pelo dólar de compra do Banco Central do último dia útil da 1ª quinzena do mês anterior. Regras conferidas em ${dia(AC.CONSULTA)}. A Gaveta não emite DARF.`),
   ];
 }

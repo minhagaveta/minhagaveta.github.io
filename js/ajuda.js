@@ -1,6 +1,6 @@
 // Tela "Ajuda e tutorial": trilhas guiadas com destaque na própria tela e um chat de dúvidas que busca no conteúdo do app.
 // Tudo roda no aparelho: as perguntas não vão para a rede e não ficam guardadas. O progresso das trilhas fica no localStorage.
-import { h, icone, toast } from './ui.js';
+import { h, icone, toast, verDetalhes } from './ui.js';
 import { VERBETES, GUIAS, APELIDOS, verbete } from './glossario.js';
 import * as A from './ajuda-calc.js';
 
@@ -24,7 +24,7 @@ function vota(d, sim) { const v = votos(), k = A.chaveDoc(d), a = v[k] || { sim:
 const visivel = el => !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 /** O primeiro elemento visível entre os seletores; null se nenhum existir (seletor inválido também conta como ausente). */
 export function achar(seletores) {
-  for (const s of [].concat(seletores || [])) { let el = null; try { el = document.querySelector(s); } catch {} if (el && !visivel(el)) { const d = el.closest('details:not([open])'); if (d) d.open = true; } if (visivel(el)) return el; }
+  for (const s of [].concat(seletores || [])) { let el = null; try { el = document.querySelector(s); } catch {} if (el && !visivel(el)) { for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true; } if (visivel(el)) return el; }
   return null;
 }
 const SEM_ALVO = 'Este item não aparece na tela agora, por exemplo quando ainda não há dados. Siga pelo texto.';
@@ -105,12 +105,15 @@ function abaTutorial(app) {
     h('p', { class: 'mudo' }, 'Cada trilha é curta e tem um objetivo. Ao começar, o app abre cada tela e destaca o que importa, com um balão que explica o passo. Você pode voltar, sair e continuar depois: o progresso fica só neste aparelho.'),
     barra(Math.round(feitas / A.TRILHAS.length * 100), 'Trilhas concluídas'),
     prox && h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => guiar(app, prox, retomar(prox, prog[prox.id])) }, prog[prox.id]?.passo ? `Continuar: ${prox.nome}` : feitas ? `Próxima trilha: ${prox.nome}` : 'Começar pela primeira trilha'))),
-    h('ol', { class: 'aj-trilhas' }, A.TRILHAS.map((x, k) => { const p = prog[x.id], v = pct(x, p);
+    ...(() => { const item = (x, k) => { const p = prog[x.id], v = pct(x, p);
       return h('li', { class: 'aj-trilha' + (p?.feita ? ' feita' : '') },
         h('div', { class: 'linha aj-trilha-cab' }, h('span', { class: 'aj-trilha-ic', 'aria-hidden': 'true' }, icone(x.icone)), h('div', { class: 'aj-trilha-nome' }, h('span', { class: 'mudo peq' }, `Trilha ${k + 1}`), h('h2', null, x.nome))),
         h('p', null, x.resumo), h('p', { class: 'mudo peq' }, situacao(x, p)), barra(v, `Progresso da trilha ${x.nome}`),
         h('div', { class: 'linha empurra-baixo' }, h('button', { type: 'button', class: 'bt pri', 'aria-label': `${p?.feita ? 'Refazer' : p?.passo ? 'Continuar' : 'Começar'} a trilha ${x.nome}`, onclick: () => guiar(app, x, retomar(x, p)) }, p?.feita ? 'Refazer' : p?.passo ? 'Continuar' : 'Começar'),
-          h('button', { type: 'button', class: 'bt', 'aria-label': `Ver os passos da trilha ${x.nome}`, onclick: () => app.ir(TELA, { aba: 'tutorial', trilha: x.id }) }, 'Ver os passos'))); })),
+          h('button', { type: 'button', class: 'bt', 'aria-label': `Ver os passos da trilha ${x.nome}`, onclick: () => app.ir(TELA, { aba: 'tutorial', trilha: x.id }) }, 'Ver os passos'))); };
+      // As 3 primeiras trilhas ficam à vista; as outras, recolhidas.
+      return [h('ol', { class: 'aj-trilhas' }, A.TRILHAS.slice(0, 3).map(item)),
+        A.TRILHAS.length > 3 && verDetalhes('tutorial-trilhas', `Ver as outras ${A.TRILHAS.length - 3} trilhas`, h('ol', { class: 'aj-trilhas', start: 4 }, A.TRILHAS.slice(3).map((x, k) => item(x, k + 3))))]; })(),
     h('p', { class: 'mudo peq' }, 'Prefere ler? O ', h('a', { href: '#glossario', onclick: e => { e.preventDefault(); app.ir('glossario', { aba: 'guias' }); } }, 'Glossário e guias'), ' tem um guia escrito de cada tela, e o ', h('a', { href: '#ajuda', onclick: e => { e.preventDefault(); app.ir('ajuda'); } }, 'Como usar'), ' reúne as dicas gerais.')];
 }
 function detalheTrilha(app, t, p) {
@@ -245,7 +248,7 @@ const ABAS = [['tutorial', 'Tutorial'], ['duvidas', 'Tire suas dúvidas']];
 function tela(app, t) {
   const p = app.params, aba = ABAS.some(([k]) => k === p.aba) ? p.aba : 'tutorial';
   const abas = h('div', { class: 'abas aj-abas', role: 'tablist', 'aria-label': 'Partes da ajuda' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'aj-aba-' + k, 'aria-selected': String(k === aba), 'aria-controls': 'aj-painel', onclick: () => { if (k !== aba) app.ir(TELA, { aba: k }); } }, n)));
-  return [cab(t), h('div', { class: 'pilha aj' }, abas, h('div', { class: 'pilha', id: 'aj-painel', role: 'tabpanel', 'aria-labelledby': 'aj-aba-' + aba }, aba === 'duvidas' ? abaChat(app) : abaTutorial(app)), h('section', { class: 'folha' }, interruptor(app)))];
+  return [cab(t), h('div', { class: 'pilha aj' }, abas, h('div', { class: 'pilha', id: 'aj-painel', role: 'tabpanel', 'aria-labelledby': 'aj-aba-' + aba }, aba === 'duvidas' ? abaChat(app) : abaTutorial(app)), verDetalhes('tutorial-botao', 'Botão de dúvidas no canto da tela', h('section', { class: 'folha' }, interruptor(app))))];
 }
 
 export const TELAS = { [TELA]: [TITULO, tela] };

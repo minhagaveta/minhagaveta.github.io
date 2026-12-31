@@ -3,7 +3,7 @@ import { FERR_EXTRAS } from './extras.js';
 import * as AU from './autonomo.js';
 import { SINONIMOS, chaveItem, montarCatalogo, buscarItens, ehNovo } from './busca-calc.js';
 import { blocoPergunte } from './pergunte.js';
-import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
+import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
 import { uid, dividasAbertas, dividasQuitadas, MAX_DIVIDAS } from './state.js';
@@ -255,8 +255,8 @@ function planoKakebo(app, r) {
   const poupou = r.sobra, meta = r.meta, cx = r.caixinhas;
   const frase = !r.renda.valor ? 'Informe a renda do mês para o kakebo calcular quanto dá para gastar.' : r.resta >= 0 ? `Ainda cabem ${brl(r.resta)} em gastos até o fim de ${mesNome(ym).toLowerCase()}${meta ? `, já separando ${brl(meta)} para a meta` : ''}.` : `Os gastos passaram ${brl(-r.resta)} do que cabia em ${mesNome(ym).toLowerCase()}.`;
   const total = r.semanas.map(w => Object.values(w).reduce((a, b) => a + b, 0)), maxSem = Math.max(1, ...total);
-  return [
-    folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], ['Meta de poupança', brl(meta)], ['Pode gastar', brl(r.disponivel)], ['Já gastou', brl(r.gasto)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
+  return comFrase(frase, [
+    folha(null, h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], ['Meta de poupança', brl(meta)], ['Pode gastar', brl(r.disponivel)], ['Já gastou', brl(r.gasto)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
       r.disponivel > 0 && h('div', { class: 'medidor grande' + (r.resta < 0 ? ' passou' : '') }, h('i', { style: { width: Math.min(100, r.gasto / r.disponivel * 100) + '%' } })),
       cx.n > 0 && cx.alvo > 0 && h('p', { class: 'nota' + (meta && cx.alvo > meta ? ' aviso' : '') }, meta ? (cx.alvo > meta ? `As caixinhas das despesas do ano pedem ${brl(cx.alvo)} este mês, mais que a meta de poupança de ${brl(meta)}. Suba a meta em Renda e meta para o kakebo já contar esse dinheiro.` : `Da meta de ${brl(meta)}, ${brl(cx.alvo)} vão para as caixinhas das despesas do ano. Sobram ${brl(meta - cx.alvo)} para a reserva e os sonhos.`) : `As caixinhas das despesas do ano pedem ${brl(cx.alvo)} este mês. Inclua esse valor na meta de poupança.`)),
     h('div', { class: 'duas' },
@@ -273,8 +273,10 @@ function planoKakebo(app, r) {
       r.receitas > 0 && h('p', { class: 'nota ' + (poupou >= meta ? '' : 'aviso') }, poupou >= meta ? `Sobraram ${brl(poupou)} das receitas: a meta de ${brl(meta)} foi cumprida.` : `Sobraram ${brl(Math.max(0, poupou))} das receitas. Faltaram ${brl(meta - Math.max(0, poupou))} para a meta.`),
       h('label', { class: 'campo', for: 'kakebo-nota' }, h('span', null, `Anotações de ${mesNome(ym).toLowerCase()}`)), notas,
       h('div', null, h('button', { class: 'bt', onclick: () => { const v = notas.value.trim(); if (v) s.plan.notes[ym] = v.slice(0, 2000); else delete s.plan.notes[ym]; app.salvar(); toast('Anotação salva.'); } }, 'Salvar anotação'))),
-  ];
+  ]);
 }
+/** A frase do topo vai junto da lista de blocos do método, para o resumo da tela. */
+const comFrase = (frase, blocos) => Object.assign(blocos, { frase });
 
 /** Aviso quando os percentuais personalizados não fecham 100%. */
 const avisoSoma = r => r.soma != null && Math.abs(r.soma - 100) >= 0.05 && h('p', { class: 'nota aviso' }, r.soma < 100 ? `Os percentuais somam ${dec(r.soma)}%: ${dec(100 - r.soma)}% da renda ficam sem destino. Ajuste em Personalizar.` : `Os percentuais somam ${dec(r.soma)}%, mais que a renda toda. Ajuste em Personalizar.`);
@@ -288,13 +290,13 @@ function planoPercentuais(app, r) {
   const regra = r.futuroPct, futuro = r.linhas.filter(l => l.sobra), sobraPct = futuro.reduce((s, l) => s + l.realPct, 0);
   const frase = !r.renda.valor ? 'Informe a renda do mês para comparar com a regra.' : `Sobraram ${pct(sobraPct)} da renda em ${mesNome(app.mes).toLowerCase()}. ${r.personalizado ? 'O seu plano' : 'A regra'} pede ${dec(regra)}%.`;
   const titulo = r.personalizado ? (k === 'potes' ? 'Os seus potes' : 'As suas partes') : k === 'potes' ? 'Os seis potes' : 'As três partes';
-  return [
-    folha(null, h('p', { class: 'frase' }, frase), divisaoReal(r), avisoSoma(r)),
+  return comFrase(frase, [
+    folha(null, divisaoReal(r) || h('p', { class: 'mudo' }, 'Sem renda do mês, não há barra para comparar.')),
     folha(titulo, h('ul', { class: 'pilha j' }, r.linhas.map(l => metaLinha({ nome: `${l.nome} (${dec(l.pct)}%)`, ajuda: l.ajuda, alvo: l.alvo, real: l.real, modo: l.sobra || atingir.has(l.chave) ? 'atingir' : 'limite', extra: h('i', { class: 'ponto ' + l.cor }) })), linhaCaixinhas(app, r)),
       futuro.length > 1 && h('p', { class: 'mudo peq' }, 'O que sobrou das receitas se divide entre os grupos de futuro na proporção de cada um.'),
       notaCaixinhasFuturo(r),
       h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => mapear(app, k) }, k === 'potes' ? 'Escolher o pote de cada centro' : 'Escolher o grupo de cada centro'), botaoCaixinhas(app, r))),
-  ];
+  ]);
 }
 /** Barra com o que aconteceu, ao lado da barra da regra. */
 function divisaoReal(r) {
@@ -312,14 +314,14 @@ function planoValores(app, r) {
   const linhas = r.linhas.filter(l => bz ? l.alvo > 0 || l.real > 0 : true), nomes = Object.fromEntries(app.state.centers.map(c => [c.id, c.name]));
   const quais = l => r.personalizado && l.centros?.length && !(l.centros.length === 1 && nomes[l.centros[0]] === l.nome) ? `Junta: ${l.centros.map(c => nomes[c]).join(', ')}.` : '';
   const futuros = r.futuros || (bz ? [{ chave: 'poupar', nome: 'Poupar e investir', alvo: r.poupar, real: r.poupado }] : []);
-  return [
-    folha(null, h('p', { class: 'frase' }, frase), h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], [bz ? 'Planejado' : 'Nos envelopes', brl(r.planejado)], ['Gasto no mês', brl(r.gasto)], !bz && ['Fora dos envelopes', brl(r.fora)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))),
+  return comFrase(frase, [
+    folha(null, h('dl', { class: 'trio' }, [['Renda', brl(r.renda.valor)], [bz ? 'Planejado' : 'Nos envelopes', brl(r.planejado)], ['Gasto no mês', brl(r.gasto)], !bz && ['Fora dos envelopes', brl(r.fora)]].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b))))),
     folha(bz ? 'Planejado e realizado' : 'Seus envelopes', h('ul', { class: 'pilha j' }, linhas.map(l => metaLinha({ nome: l.nome, alvo: l.alvo, real: l.real, extra: l.cor && h('i', { class: 'ponto ' + l.cor }), ajuda: [!bz && l.real >= l.alvo && l.alvo ? 'Envelope vazio: segure esses gastos até o mês que vem.' : '', quais(l), l.solto ? 'Sem grupo: dê um destino a este centro em Personalizar.' : ''].filter(Boolean).join(' ') })),
       bz && futuros.map(f => metaLinha({ nome: f.nome, alvo: f.alvo, real: f.real, modo: 'atingir', extra: f.cor && h('i', { class: 'ponto ' + f.cor }), ajuda: futuros.length > 1 ? 'Parte do que sobrou das receitas, na proporção do valor planejado.' : 'Comparado com o que sobrou das receitas.' })),
       linhaCaixinhas(app, r)),
       !bz && r.caixinhas.n > 0 && r.caixinhas.alvo > 0 && h('p', { class: 'mudo peq' }, `Fora dos envelopes, separe também ${brl(r.caixinhas.alvo)} para as caixinhas das despesas do ano: é dinheiro guardado, não gasto.`),
       h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => definirValores(app, r.metodo) }, bz ? 'Mudar a distribuição' : 'Mudar os envelopes'), r.personalizado && h('button', { class: 'bt', onclick: () => mapear(app, r.metodo) }, bz ? 'Escolher o grupo de cada centro' : 'Escolher o envelope de cada centro'), botaoCaixinhas(app, r))),
-  ];
+  ]);
 }
 
 /** Pague-se primeiro: quanto separar no dia do salário, quanto já foi separado e quanto sobra para gastar. */
@@ -329,8 +331,8 @@ function planoPague(app, r) {
   const passado = ym < mesLocal();
   const frase = !r.renda.valor ? 'Informe a renda do mês para o app calcular quanto separar primeiro.' : passado ? (falta > 0 ? `Em ${mes}, você separou ${brl(sep.total)} dos ${brl(alvo)} planejados para o futuro.` : `Em ${mes}, você separou ${brl(sep.total)} para o futuro: o plano foi cumprido.`) : falta > 0 ? `${quando}, separe ${brl(alvo)} (${dec(r.futuroPct)}%) para o futuro. Faltam ${brl(falta)}.` : `Você já separou ${brl(sep.total)} para o futuro em ${mes}. O resto é livre para gastar sem culpa.`;
   const partes = [['Reserva de emergência', sep.reserva, 'g4'], ['Caixinhas', sep.caixinhas, 'g6'], ['Cofrinhos', sep.cofrinhos, 'g3'], ['Aplicações do extrato', sep.investido, 'g5']];
-  return [
-    folha(null, h('p', { class: 'frase' }, frase), avisoSoma(r),
+  return comFrase(frase, [
+    folha(null,
       h('dl', { class: 'trio' }, [['Separar primeiro', brl(alvo)], ['Já separado', brl(sep.total)], ['Livre para gastar', brl(r.livre)], ['Ainda pode gastar', brl(r.resta)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', { class: a === 'Ainda pode gastar' && r.resta < 0 ? 'neg' : null }, b)))),
       r.livre > 0 && h('div', { class: 'medidor grande' + (r.resta < 0 ? ' passou' : '') }, h('i', { style: { width: Math.min(100, r.gasto / r.livre * 100) + '%' } })),
       r.livre > 0 && h('p', { class: 'mudo peq' }, r.resta >= 0 ? `Gastou ${brl(r.gasto)} dos ${brl(r.livre)} livres em ${mes}.` : `Os gastos passaram ${brl(-r.resta)} do que estava livre. O que foi separado continua guardado.`)),
@@ -344,7 +346,7 @@ function planoPague(app, r) {
       folha('O resto é livre', h('p', null, 'Neste método você não precisa dividir os gastos por categoria. Se a parte do futuro já foi separada, o que sobra pode ser gasto como você quiser.'),
         h('p', { class: 'mudo' }, 'Quer acompanhar algumas categorias mesmo assim? Em Personalizar, separe o grupo Livre para gastar em dois, como Casa e Lazer, e escolha os centros de cada um.'),
         r.linhas.filter(l => !l.sobra).length > 1 && h('ul', { class: 'pilha j' }, r.linhas.filter(l => !l.sobra).map(l => metaLinha({ nome: `${l.nome} (${dec(l.pct)}%)`, alvo: l.alvo, real: l.real, extra: h('i', { class: 'ponto ' + l.cor }) }))))),
-  ];
+  ]);
 }
 
 /* ---------- Personalizar o método ---------- */
@@ -435,13 +437,26 @@ function plano(app, t) {
   if (!app.mes) app.mes = ym;
   const origem = { informada: 'informada por você', segura: 'salário seguro', mes: `receitas de ${mesNome(ym).toLowerCase()}`, tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' }[r.renda.origem] || 'renda do mês';
   const seletor = mesesDados(s).length > 0 && h('div', { class: 'mes' }, (() => { const ms = mesesDados(s), i = ms.indexOf(app.mes), vai = x => { app.mes = x; app.tela(); }; return [h('button', { class: 'bt', 'aria-label': 'Mês anterior', disabled: i <= 0, onclick: () => vai(ms[i - 1]) }, '‹'), h('select', { 'aria-label': 'Mês', value: app.mes, onchange: e => vai(e.target.value) }, [...ms].reverse().map(x => h('option', { value: x }, mesNome(x)))), h('button', { class: 'bt', 'aria-label': 'Próximo mês', disabled: i < 0 || i >= ms.length - 1, onclick: () => vai(ms[i + 1]) }, '›')]; })());
-  const topo = h('div', { class: 'faixa-metodo' },
+  const rotRenda = k === 'kakebo' ? 'Renda e meta' : k === 'pague' ? 'Renda e dia do salário' : 'Renda do mês';
+  const faixa = comRenda => h('div', { class: 'faixa-metodo' },
     h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, r.personalizado ? 'Método em uso, do seu jeito' : 'Método em uso'), h('h2', null, termo(GID[k], m.nome)), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
-    h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, k === 'kakebo' ? 'Renda e meta' : k === 'pague' ? 'Renda e dia do salário' : 'Renda do mês'),
+    h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), comRenda && h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, rotRenda),
       h('button', { class: 'bt', onclick: () => abrirPersonalizar(app, k) }, 'Personalizar'), h('button', { class: 'bt txt', onclick: () => { app.params = { escolher: true }; app.tela(); } }, 'Trocar método')));
+  const topo = faixa(true);
   const crise = AU.planoEmCrise(app, ym);
   const corpo = crise || (k === 'kakebo' ? planoKakebo(app, r) : k === 'pague' ? planoPague(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r));
-  return [cab(t, seletor), h('div', { class: 'pilha' }, topo, !s.tx.length && h('p', { class: 'nota aviso' }, 'Importe seus lançamentos para comparar o plano com o que aconteceu.'), ...corpo)];
+  const semTx = !s.tx.length && h('p', { class: 'nota aviso' }, 'Importe seus lançamentos para comparar o plano com o que aconteceu.');
+  if (crise || corpo.frase == null) return [cab(t, seletor), h('div', { class: 'pilha' }, topo, semTx, ...corpo)];
+  // Topo enxuto: quanto ainda cabe no mês e a renda; o método, a divisão e o resto ficam em "Ver detalhes".
+  const [, principal, ...resto] = corpo;
+  return [cab(t, seletor), h('div', { class: 'pilha' }, resumoDoPlano(r, k, corpo.frase, [rotRenda, () => ajustarRenda(app), !r.renda.valor && 'pri']), semTx, avisoSoma(r), principal,
+    verDetalhes('plano', `Ver o método (${m.nome}), os números e o resto do mês`, faixa(false), corpo[0], ...resto))];
+}
+/** Quanto ainda cabe no mês, pelo método em uso. */
+function resumoDoPlano(r, k, frase, acao) {
+  const cabe = k === 'kakebo' || k === 'pague' ? r.resta : r.linhas.filter(l => !l.sobra && l.alvo > 0).reduce((t, l) => t + l.alvo - l.real, 0);
+  const temAlvo = k === 'kakebo' ? r.disponivel > 0 : k === 'pague' ? r.livre > 0 : r.linhas.some(l => !l.sobra && l.alvo > 0);
+  return resumoTela({ rotulo: !temAlvo ? 'Ainda cabe no mês' : cabe >= 0 ? (k === 'pague' ? 'Ainda pode gastar' : 'Ainda cabe no mês') : 'Passou do que cabia', valor: temAlvo ? brl(Math.abs(cabe)) : null, tom: temAlvo && cabe < 0 ? 'neg' : null, frase, acoes: [acao] });
 }
 
 /* ---------- Ferramentas ---------- */
@@ -706,9 +721,9 @@ function dividas(app) {
     h('p', null, `Depois das parcelas do mês, sobram ${brl(me.sobra)} da sua renda. O `, termo('minimo-existencial', 'mínimo existencial'), ` garantido por lei é ${brl(me.minimo)}.`),
     h('p', { class: 'mudo peq' }, 'Quando as dívidas comem o mínimo, a Lei do Superendividamento permite pedir um plano de pagamento de até 5 anos com todos os credores juntos. Financiamento de imóvel, dívidas com bem em garantia e crédito rural ficam de fora.'),
     h('div', null, h('button', { class: 'bt pri', onclick: () => app.ir('ferramentas', { ferramenta: 'dividas', roteiro: true }) }, 'Pedir repactuação (Lei 14.181)')));
+  const resumo = {}, detalhes = [h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Bola de neve ou avalanche para escolher a ordem, avaliar a proposta de acordo do credor e saber quando o nome sai do cadastro.')];
   const out = [cab('Sair das dívidas', voltarFerr(app), h('button', { class: 'bt', onclick: () => comoFunciona(app, 'dividas') }, 'Como funciona')),
-    h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Bola de neve ou avalanche para escolher a ordem, avaliar a proposta de acordo do credor e saber quando o nome sai do cadastro.'),
-    alerta,
+    resumo, alerta,
     h('div', { class: 'duas' }, folha('Suas dívidas', lista, quitadas, h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => editarDivida(app) }, 'Incluir dívida'), h('button', { class: 'bt', onclick: () => registrato(app) }, 'Copiar do Registrato'))),
       folha('Seu mês', h('p', { class: 'mudo' }, 'Para saber se um acordo cabe no mês e quanto dá para pagar a mais.'), campo(mes.informada ? 'Renda do mês' : 'Renda do mês (do seu plano; pode mudar)', rendaIn), campo('Gastos essenciais', essIn, 'Moradia, mercado, luz, água, transporte e remédios.'),
         campo('Valor extra por mês', extraIn, 'Além das parcelas mínimas, quanto você consegue pôr na quitação.'), h('div', null, h('button', { class: 'bt', onclick: salvaMes }, 'Recalcular'))))];
@@ -727,10 +742,11 @@ function dividas(app) {
     }
     let veredito = '';
     if (bn.ok && av.ok) { const dj = bn.juros - av.juros, dm = bn.meses - av.meses; veredito = dj > 0 ? `A avalanche economiza ${brl(dj)} de juros${dm > 0 ? ` e termina ${plural(dm, 'mês', 'meses')} antes` : ''}. A bola de neve quita a primeira dívida mais cedo, o que ajuda a manter o ânimo.` : dj < 0 ? `Aqui a bola de neve sai mais barata, em ${brl(-dj)}.` : 'Com essas dívidas, os dois jeitos dão o mesmo resultado.'; }
-    out.push(veredito && h('p', { class: 'frase' }, veredito), h('div', { class: 'duas' }, bloco(termo('bola-de-neve', 'Bola de neve'), bn, 'Menor saldo primeiro.'), bloco(termo('avalanche', 'Avalanche'), av, 'Maior juro primeiro.')), h('p', { class: 'mudo peq' }, 'Simulação com juros compostos mensais e pagamento total constante. Não considera multas, IOF nem mudanças de taxa.'));
+    out[out.indexOf(resumo)] = (resumoTela({ rotulo: 'Em dívidas', valor: brl(ds.reduce((t, d) => t + d.balance, 0)), frase: [av.ok ? `Pela avalanche, tudo acaba em ${anos(av.meses)}, com ${brl(av.juros)} de juros.` : 'Com esses valores, as dívidas não acabam em 50 anos.', veredito].filter(Boolean).join(' ') }));
+    detalhes.push(veredito && h('p', { class: 'frase' }, veredito), h('div', { class: 'duas' }, bloco(termo('bola-de-neve', 'Bola de neve'), bn, 'Menor saldo primeiro.'), bloco(termo('avalanche', 'Avalanche'), av, 'Maior juro primeiro.')), h('p', { class: 'mudo peq' }, 'Simulação com juros compostos mensais e pagamento total constante. Não considera multas, IOF nem mudanças de taxa.'));
   }
   const D = SC.DESENROLA, aberto = SC.programaAberto(D, hj);
-  out.push(h('div', { class: 'sanfona' },
+  detalhes.push(h('div', { class: 'sanfona' },
     h('details', null, h('summary', null, 'Quando o nome sai do cadastro'), h('ul', null,
       h('li', null, 'Depois do pagamento integral, o credor tem 5 dias úteis para pedir a exclusão do seu nome (Súmula 548 do STJ). A data que o app mostra é estimada: não conta feriados da sua cidade.'),
       h('li', null, 'Mesmo sem pagar, a anotação fica no máximo 5 anos, contados do dia seguinte ao vencimento. A dívida não some: só sai do cadastro.'),
@@ -741,7 +757,8 @@ function dividas(app) {
     h('details', null, h('summary', null, 'Não cabe nada no mês?'), h('p', null, ['Se as parcelas deixam menos de ', brl(SC.REGRAS.minimo.valor), ' da renda, a ', termo('superendividamento', 'Lei do Superendividamento'), ' permite pedir um plano com todos os credores. O app monta um rascunho com os seus números.']),
       h('div', null, h('button', { class: 'bt', onclick: () => app.ir('ferramentas', { ferramenta: 'dividas', roteiro: true }) }, 'Ver o rascunho do pedido')))),
     h('p', { class: 'mudo peq' }, 'A Gaveta não indica banco, credor nem empréstimo e não dá parecer jurídico. Desconfie de quem cobra para "limpar o nome": use os canais oficiais do credor, o Procon ou a Defensoria.'));
-  return out.filter(Boolean);
+  out.push(verDetalhes('dividas', ds.length ? 'Ver bola de neve e avalanche, prazos do cadastro e a lei' : 'Ver prazos do cadastro e a lei', ...detalhes));
+  return out.filter(x => x && x !== resumo);
 }
 
 function configDesafio(app) {
@@ -758,10 +775,11 @@ function semanas(app) {
   if (!D.start) return [...topo, folha(null, h('div', { class: 'vazio' }, h('p', null, `Com ${brl0(D.base)} de base, você junta ${brl(r.total)} em um ano.`), h('button', { class: 'bt pri', onclick: () => configDesafio(app) }, 'Começar o desafio')))];
   const marca = n => { if (feitas.has(n)) D.done = D.done.filter(x => x !== n); else D.done = [...D.done, n].sort((a, b) => a - b); app.salvar(); };
   return [...topo, h('div', { class: 'pilha' },
-    folha(null, h('p', { class: 'frase' }, `Você já guardou ${brl(r.guardado)} de ${brl(r.total)}.`), h('div', { class: 'medidor grande' }, h('i', { style: { width: r.guardado / r.total * 100 + '%' } })),
-      h('dl', { class: 'trio' }, [['Semanas feitas', `${r.feitas} de 52`], ['Falta guardar', brl(r.falta)], r.atual ? ['Semana atual', r.atual === 0 ? 'Ainda não começou' : `${r.atual}ª`] : null].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      r.atrasadas > 0 && h('p', { class: 'nota aviso' }, `${plural(r.atrasadas, 'semana ficou', 'semanas ficaram')} para trás. Dá para guardar o valor delas agora ou seguir e compensar depois.`)),
-    folha('Toque na semana em que guardou', h('div', { class: 'grade52' }, Array.from({ length: 52 }, (_, i) => i + 1).map(n => h('button', { type: 'button', class: n === r.atual ? 'agora' : null, 'aria-pressed': String(feitas.has(n)), 'aria-label': `Semana ${n}, ${brl(P.valorSemana(D.base, n, D.reverse))}${feitas.has(n) ? ', guardado' : ''}`, onclick: () => marca(n) }, h('small', null, n), h('span', null, brl0(P.valorSemana(D.base, n, D.reverse))))))))];
+    resumoTela({ rotulo: 'Guardado no desafio', valor: brl(r.guardado), frase: `De ${brl(r.total)}: ${r.feitas} de 52 semanas feitas${r.atual ? `, esta é a ${r.atual}ª` : ''}.${r.atual && !feitas.has(r.atual) ? ` A semana de agora pede ${brl(P.valorSemana(D.base, r.atual, D.reverse))}.` : ''}` }),
+    r.atrasadas > 0 && h('p', { class: 'nota aviso' }, `${plural(r.atrasadas, 'semana ficou', 'semanas ficaram')} para trás. Dá para guardar o valor delas agora ou seguir e compensar depois.`),
+    folha('Toque na semana em que guardou', h('div', { class: 'grade52' }, Array.from({ length: 52 }, (_, i) => i + 1).map(n => h('button', { type: 'button', class: n === r.atual ? 'agora' : null, 'aria-pressed': String(feitas.has(n)), 'aria-label': `Semana ${n}, ${brl(P.valorSemana(D.base, n, D.reverse))}${feitas.has(n) ? ', guardado' : ''}`, onclick: () => marca(n) }, h('small', null, n), h('span', null, brl0(P.valorSemana(D.base, n, D.reverse))))))),
+    verDetalhes('semanas', 'Ver o progresso do ano', folha(null, h('p', { class: 'frase' }, `Você já guardou ${brl(r.guardado)} de ${brl(r.total)}.`), h('div', { class: 'medidor grande' }, h('i', { style: { width: r.guardado / r.total * 100 + '%' } })),
+      h('dl', { class: 'trio' }, [['Semanas feitas', `${r.feitas} de 52`], ['Falta guardar', brl(r.falta)], r.atual ? ['Semana atual', r.atual === 0 ? 'Ainda não começou' : `${r.atual}ª`] : null].filter(Boolean).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))))))];
 }
 
 /* ---------- Como usar ---------- */
@@ -780,8 +798,9 @@ const AJUDA = [
 ];
 function ajuda(app, t) {
   return [cab(t, h('button', { class: 'bt', onclick: () => app.ir('tutorial') }, 'Trilhas e dúvidas'), h('button', { class: 'bt', onclick: () => app.ir('glossario') }, 'Glossário e guias'), h('button', { class: 'bt pri', onclick: () => passoAPasso(true) }, 'Ver o passo a passo')), h('div', { class: 'pilha', style: { maxWidth: '760px' } },
-    h('p', { class: 'mudo' }, 'Toque num assunto para abrir.'),
-    h('div', { class: 'sanfona' }, AJUDA.map(([n, itens], i) => h('details', { open: i === 0 || null }, h('summary', null, n), h('ul', null, itens.map(x => h('li', null, x)))))),
+    resumoTela({ rotulo: 'Como usar', frase: 'Toque num assunto para abrir. Os primeiros ajudam a começar; os outros ficam em Ver mais assuntos.' }),
+    h('div', { class: 'sanfona' }, AJUDA.slice(0, 4).map(([n, itens], i) => h('details', { open: i === 0 || null }, h('summary', null, n), h('ul', null, itens.map(x => h('li', null, x)))))),
+    verDetalhes('ajuda', `Ver mais ${AJUDA.length - 4} assuntos`, h('div', { class: 'sanfona' }, AJUDA.slice(4).map(([n, itens]) => h('details', null, h('summary', null, n), h('ul', null, itens.map(x => h('li', null, x))))))),
     h('p', null, 'Quer entender um método de planejamento? Abra ', h('a', { href: '#plano', onclick: () => { app.params = { escolher: true }; } }, 'Planejamento do mês'), ' e toque em Como funciona.'),
     h('p', null, 'Não conhece uma palavra, como CDI ou rotativo? Abra o ', h('a', { href: '#glossario', onclick: () => { app.params = {}; } }, 'Glossário e guias'), ': cada termo explicado de forma simples, com exemplo em reais, uma trilha do básico e um passo a passo de cada ferramenta.'))];
 }

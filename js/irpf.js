@@ -1,6 +1,6 @@
 // Tela "Declaração do IR": preciso declarar?, despesas dedutíveis achadas nos lançamentos, simplificado ou completo,
 // e o checklist de documentos com o que a Gaveta já tem pronto. Ajuda, não declaração: nada é enviado à Receita.
-import { h, brl, dia, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as C from './irpf-calc.js';
@@ -118,7 +118,7 @@ function parteDespesas(app, ano, Rg) {
   const ja = conf.length > 0 && folha(`Já confirmados (${conf.length})`, h('ul', { class: 'irpf-lista', id: 'irpf-conf' }, conf.map(c => h('li', { class: 'linha irpf-ok' },
     h('span', null, h('strong', null, c.desc), h('br'), h('small', { class: 'mudo' }, `${dia(c.date)} · ${C.TIPOS[c.tipo]}`)), h('span', { class: 'num empurra' }, brl(c.valor)),
     h('button', { class: 'bt txt', 'aria-label': `Tirar ${c.desc}`, onclick: () => { const cf = st.confirmados, v = cf[c.id]; delete cf[c.id]; app.salvar(); toast(`${c.desc} voltou para conferir.`, false, { rotulo: 'Desfazer', fn: () => { cf[c.id] = v; app.salvar(); } }); } }, 'Tirar')))));
-  return [resumo, pend, ja, procurar];
+  return [resumo, pend, ja && verDetalhes('irpf-confirmados', `Ver os já confirmados (${conf.length})`, ja), procurar];
 }
 
 /* ---------- 3. Simplificado ou completo ---------- */
@@ -157,7 +157,7 @@ function parteModelo(app, ano, Rg) {
   const resumo = est && folha(null,
     h('p', { class: 'frase', id: 'irpf-calc' }, est.diferenca ? `O modelo ${est.melhor} sai ${brl(est.diferenca)} mais barato.` : 'Os dois modelos dão o mesmo imposto: o simplificado é mais fácil.'),
     h('p', { class: 'mudo' }, `No ${est.melhor}: ${resultado((est.melhor === 'completo' ? est.completo : est.simples).resultado)}. O programa da Receita também mostra os dois e escolhe o melhor; aqui é para você saber antes e juntar os recibos certos.`),
-    h('div', { class: 'irpf-modelos' }, colunaModelo('Simplificado', est.simples, est.melhor === 'simplificado'), colunaModelo('Completo', est.completo, est.melhor === 'completo')),
+    verDetalhes('irpf-modelo', 'Ver a conta dos dois modelos', h('div', { class: 'irpf-modelos' }, colunaModelo('Simplificado', est.simples, est.melhor === 'simplificado'), colunaModelo('Completo', est.completo, est.melhor === 'completo'))),
     est.aConfirmar && h('p', { class: 'nota peq' }, aConfirmar(), ` A tabela anual e o teto do desconto simplificado (${brl(Rg.simplificado.teto)}) de ${ano} ainda não saíram no site da Receita: a conta usa a tabela mensal de ${Rg.anoCal} vezes 12. A redução de até ${brl(Rg.reducao.max)} (imposto zero até ${brl(Rg.reducao.zeroAte)} de rendimentos) já está na lei.`),
     est.minimo && h('p', { class: 'nota aviso' }, 'Com renda acima de R$ 600 mil, entra o imposto mínimo da Lei 15.270/2025, que esta conta não faz. Procure um contador.'),
     h('p', { class: 'mudo peq' }, 'Estimativa. Não conta aluguel recebido de pessoa física (carnê-leão), livro-caixa, rendimentos do exterior, ganho de capital nem a renda de quem você declara como dependente.'));
@@ -203,7 +203,7 @@ function parteDocumentos(app, ano, Rg) {
   folha('Checklist', h('ul', { class: 'irpf-docs' }, C.DOCS.map(d => h('li', null, h('label', { class: 'irpf-check' + (docs[d.id] ? ' feito' : '') },
     h('input', { type: 'checkbox', id: 'irpf-doc-' + d.id, checked: !!docs[d.id], onchange: e => { if (e.target.checked) docs[d.id] = true; else delete docs[d.id]; app.salvar(); document.getElementById('irpf-doc-' + d.id)?.focus(); } }),
     h('span', null, h('strong', null, d.nome), d.quando === 'informes' && h('small', { class: 'mudo peq irpf-dica' }, `Chega até ${dia(inf)}.`), h('small', { class: 'mudo peq irpf-dica' }, d.dica))))))),
-  blocoPronto(app, ano, Rg),
+  verDetalhes('irpf-pronto', 'Ver o que a Gaveta já tem pronto', blocoPronto(app, ano, Rg)),
   folha('Entregou?', r.entregue ? h('p', null, `Você marcou que entregou a declaração de ${ano} em ${dia(r.entregue)}. Os lembretes de ${ano} pararam. `, h('button', { class: 'bt txt', onclick: () => { delete r.entregue; app.salvar(); } }, 'Desmarcar'))
     : [h('p', { class: 'mudo' }, 'Depois de entregar, marque aqui para a Gaveta parar de lembrar. Guarde o recibo e os documentos por 5 anos.'),
       h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => { r.entregue = hoje(); app.salvar(); toast(`Declaração de ${ano} marcada como entregue.`); } }, 'Já entreguei a declaração'))])];
@@ -214,9 +214,12 @@ function tela(app, t) {
   const st = E(app), ano = st.ano, Rg = C.regras(ano), parte = ABAS.some(([k]) => k === app.params?.parte) ? app.params.parte : 'declarar';
   const abas = h('div', { class: 'abas irpf-abas', role: 'tablist', 'aria-label': 'Partes da ajuda do IR' }, ABAS.map(([k, n]) => h('button', { type: 'button', role: 'tab', id: 'irpf-aba-' + k, 'aria-selected': String(k === parte), 'aria-controls': 'irpf-painel', onclick: () => { if (k !== parte) { mostrar = 30; app.ir(TELA, { parte: k }); } } }, n)));
   const corpo = parte === 'despesas' ? parteDespesas(app, ano, Rg) : parte === 'modelo' ? parteModelo(app, ano, Rg) : parte === 'documentos' ? parteDocumentos(app, ano, Rg) : parteDeclarar(app, ano, Rg);
-  return [cab(t), h('div', { class: 'pilha irpf' },
-    folha(null, h('p', { class: 'frase' }, `Declaração de ${ano}, sobre o que aconteceu em ${Rg.anoCal}.`),
-      h('p', { class: 'nota irpf-aviso', role: 'note' }, AVISO)),
+  const ob = C.obrigacao(st.respostas?.obrig || {}), pz = C.prazo(st, ano);
+  const topo = resumoTela({ rotulo: 'Precisa declarar?', tom: ob.status === 'sim' ? 'acc' : ob.status === 'nao' ? 'pos' : null,
+    valor: st.respostas?.entregue ? 'Entregue' : { sim: 'Sim, precisa', nao: 'Não é obrigado', talvez: 'Falta conferir' }[ob.status] || 'Responda às perguntas',
+    frase: `Declaração de ${ano}, sobre o que aconteceu em ${Rg.anoCal}. ${pz.fim ? `Prazo de entrega: ${dia(pz.inicio)} até ${dia(pz.fim)}${pz.informado ? ' (informado por você)' : ''}.` : 'O prazo de entrega ainda não saiu (a confirmar).'}` });
+  return [cab(t), h('div', { class: 'pilha irpf' }, topo,
+    h('p', { class: 'nota irpf-aviso peq', role: 'note' }, AVISO),
     abas, h('div', { class: 'pilha', id: 'irpf-painel', role: 'tabpanel', 'aria-labelledby': 'irpf-aba-' + parte }, corpo),
     h('p', { class: 'mudo peq' }, `Regras conferidas em ${dia(C.CONSULTA)} no site da Receita Federal e na Lei 15.270/2025. Onde está "a confirmar", a Receita ainda não publicou o valor de ${ano}. A Gaveta não guarda CPF nem senha. `,
       LINKS.map(([u, n]) => [h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, n, ' ↗'), ' '])))];

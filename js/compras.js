@@ -3,7 +3,7 @@
 // responder "Ainda quer?" (vira cofrinho, compra ou dinheiro que ficou com você). Histórico de preço manual e filtro da Black Friday.
 // Garantias (depois da compra): prazos de cada compra (arrependimento, fabricante, legal, estendida), "Deu defeito" com os 30 dias do
 // conserto e o texto pronto para pedir a troca. Sem foto: a nota fica no e-mail ou numa pasta do celular.
-import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, icone } from './ui.js';
+import { h, brl, dec, dia, plural, toast, campo, janela, confirmar, vibra, icone, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { rendaBase } from './plano.js';
 import * as W from './desejos-calc.js';
@@ -156,21 +156,28 @@ function abaDesejos(app) {
   const filtros = [['ativos', 'Na fila'], ['bf', `Black Friday ${anoBF}`], ['decididos', 'Decididos']];
   const L = W.lista(app.state, { filtro, hoje: hj });
   const vazio = { ativos: 'Nada na fila. Quando bater vontade de comprar algo, anote aqui e dê um tempo antes de decidir.', bf: `Nenhum desejo marcado para a Black Friday ${anoBF}. Ao anotar um desejo, marque "Esperar a Black Friday".`, decididos: 'Nenhum desejo decidido ainda.' }[filtro];
-  return [
-    folha(null,
-      h('p', { class: 'frase' }, decidir ? `${plural(decidir, 'desejo espera', 'desejos esperam')} a sua decisão.` : esperando ? `${plural(esperando, 'desejo', 'desejos')} na espera.` : 'Quer comprar algo? Anote e dê um tempo.'),
-      h('dl', { class: 'trio' }, [['Na espera', String(esperando)], ['Para decidir', String(decidir)], [`Ficou com você em ${ano()}`, brl(ficou)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      h('p', { class: 'mudo peq cp-renda' }, R ? `Sua hora de trabalho vale cerca de ${brl(hrs.valorHora)} (conta feita com ${W.ORIGEM_RENDA[R.origem]} e ${dec(hrs.horasMes, 0)} horas de trabalho no mês).` : 'Informe a sua renda para ver o preço de cada desejo em horas de trabalho.', ' ',
-        h('button', { type: 'button', class: 'bt txt', onclick: () => ajustes(app) }, 'Horas e renda'))),
-    h('div', { class: 'linha chips cp-filtros', role: 'group', 'aria-label': 'Filtrar a fila' }, filtros.map(([k, n]) => h('button', { type: 'button', class: 'chip-filtro', 'aria-pressed': String(k === filtro), onclick: () => { filtro = k; app.tela(); } }, n))),
-    filtro === 'bf' && h('p', { class: 'nota' }, `Black Friday ${anoBF}: ${dia(bf)}. `, W.REGRAS.blackFriday.dica),
-    L.length ? h('ul', { class: 'cp-lista' }, L.map(x => cartaoDesejo(app, x, R))) : h('p', { class: 'vazio' }, vazio),
-    h('details', { class: 'folha' }, h('summary', null, 'Como funciona'), h('div', { class: 'pilha j' },
+  const VISTOS = 5, cartoes = L.map(x => cartaoDesejo(app, x, R));
+  const rendaTxt = h('p', { class: 'mudo peq cp-renda' }, R ? `Sua hora de trabalho vale cerca de ${brl(hrs.valorHora)} (conta feita com ${W.ORIGEM_RENDA[R.origem]} e ${dec(hrs.horasMes, 0)} horas de trabalho no mês).` : 'Informe a sua renda para ver o preço de cada desejo em horas de trabalho.', ' ',
+    h('button', { type: 'button', class: 'bt txt', onclick: () => ajustes(app) }, 'Horas e renda'));
+  const como = h('details', { class: 'folha' }, h('summary', null, 'Como funciona'), h('div', { class: 'pilha j' },
       h('p', null, 'Horas de trabalho: o preço dividido pelo valor da sua hora (renda líquida do mês ÷ horas trabalhadas no mês, contando o deslocamento). São horas reais, sem o descanso remunerado.'),
       h('p', null, 'Espera sugerida: até 8 horas de trabalho, 24 horas; até uma semana de trabalho, 7 dias; acima disso, 30 dias. Você pode trocar. A ideia vem da regra 30/30 e de apps que dão um tempo antes da compra.'),
       h('p', null, 'Quando a espera acaba: "Não quero mais" conta o preço no dinheiro que ficou com você; "Quero, vou juntar" cria um cofrinho em Reserva e caixinhas; "Quero e já tenho o dinheiro" marca como comprado. Dá para desfazer logo depois.'),
       h('p', null, 'Preços: só os que você anota. A Gaveta não busca preço em loja nenhuma e não recomenda loja nem produto.'),
-      h('p', { class: 'mudo peq' }, `Black Friday: ${W.REGRAS.blackFriday.regra}. Regras conferidas em ${dia(W.REGRAS.espera.data)}.`)))];
+      h('p', { class: 'mudo peq' }, `Black Friday: ${W.REGRAS.blackFriday.regra}. Regras conferidas em ${dia(W.REGRAS.espera.data)}.`)));
+  // Fila vazia (nenhum desejo anotado): o convite para começar, sem resumo.
+  const topo = !S.list.length ? folha(null, h('p', { class: 'frase' }, 'Quer comprar algo? Anote e dê um tempo.'), rendaTxt)
+    : resumoTela({ rotulo: 'Na fila de desejos', valor: String(todos.length), tom: decidir ? 'acc' : null,
+      frase: `${decidir ? `${plural(decidir, 'desejo espera', 'desejos esperam')} a sua decisão.` : esperando ? `${plural(esperando, 'desejo', 'desejos')} na espera.` : 'Nada esperando decisão.'} Ficou com você em ${ano()}: ${brl(ficou)}.` });
+  return [
+    topo,
+    h('div', { class: 'linha chips cp-filtros', role: 'group', 'aria-label': 'Filtrar a fila' }, filtros.map(([k, n]) => h('button', { type: 'button', class: 'chip-filtro', 'aria-pressed': String(k === filtro), onclick: () => { filtro = k; app.tela(); } }, n))),
+    filtro === 'bf' && h('p', { class: 'nota' }, `Black Friday ${anoBF}: ${dia(bf)}. `, W.REGRAS.blackFriday.dica),
+    L.length ? h('ul', { class: 'cp-lista' }, cartoes.slice(0, VISTOS)) : h('p', { class: 'vazio' }, vazio),
+    S.list.length ? verDetalhes('compras-desejos', L.length > VISTOS ? `Ver os outros ${L.length - VISTOS} desejos e mais detalhes` : 'Ver detalhes',
+      L.length > VISTOS && h('ul', { class: 'cp-lista' }, cartoes.slice(VISTOS)),
+      folha(null, h('dl', { class: 'trio' }, [['Na espera', String(esperando)], ['Para decidir', String(decidir)], [`Ficou com você em ${ano()}`, brl(ficou)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))), rendaTxt),
+      como) : como];
 }
 
 /* ---------- Garantias: incluir e editar ---------- */
@@ -297,23 +304,33 @@ function cartaoGarantia(app, x) {
 function abaGarantias(app) {
   const S = SG(app), hj = hoje(), L = G.itens(app.state, { hoje: hj }), arq = G.itens(app.state, { arquivados: true, hoje: hj });
   const cobertos = L.filter(x => x.t.coberto).length, conserto = L.filter(x => x.ab?.entregue).length, acabando = L.filter(x => x.t.coberto && x.t.faltam <= 30).length;
-  return [
-    folha(null,
-      h('p', { class: 'frase' }, L.length ? `${plural(cobertos, 'compra', 'compras')} na garantia.` : 'Guarde a garantia das compras grandes.'),
-      L.length > 0 && h('dl', { class: 'trio' }, [['Na garantia', String(cobertos)], ['Acabando em 30 dias', String(acabando)], ['No conserto', String(conserto)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      h('p', { class: 'nota cp-nota-fiscal' }, h('strong', null, 'Guarde a nota fiscal no seu e-mail ou numa pasta do celular. '), 'A Gaveta não guarda fotos: aqui ficam as datas, os prazos e o texto pronto para pedir a troca.'),
-      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => editarGarantia(app) }, icone('somar'), 'Guardar garantia'))),
-    L.length ? h('ul', { class: 'cp-lista' }, L.map(x => cartaoGarantia(app, x))) : h('p', { class: 'vazio' }, 'Nenhuma compra guardada. Comece pela última compra grande: geladeira, celular, TV, sofá.'),
-    arq.length > 0 && h('details', { class: 'folha' }, h('summary', null, `Arquivadas (${arq.length})`), h('ul', { class: 'cp-lista' }, arq.map(x => cartaoGarantia(app, x)))),
-    h('div', { class: 'linha' }, h('label', { class: 'cp-check' }, h('input', { type: 'checkbox', checked: S.prefs.avisar, onchange: e => { S.prefs.avisar = e.target.checked; app.salvar(); } }), h('span', null, 'Avisar no celular antes de os prazos acabarem'))),
-    h('details', { class: 'folha' }, h('summary', null, 'Como os prazos são contados'), h('div', { class: 'pilha j' },
+  const VISTOS = 5, cartoes = L.map(x => cartaoGarantia(app, x));
+  const notaFiscal = h('p', { class: 'nota cp-nota-fiscal' }, h('strong', null, 'Guarde a nota fiscal no seu e-mail ou numa pasta do celular. '), 'A Gaveta não guarda fotos: aqui ficam as datas, os prazos e o texto pronto para pedir a troca.');
+  const como = h('details', { class: 'folha' }, h('summary', null, 'Como os prazos são contados'), h('div', { class: 'pilha j' },
       h('p', null, `Arrependimento: ${G.PRAZOS.arrependimento.nota} Na loja física, troca por gosto é política da loja, não da lei.`),
       h('p', null, 'Garantia legal: 30 dias para produto que acaba com o uso e 90 dias para durável, contados da entrega. Quando há garantia do fabricante, a legal começa depois que ela acaba. Defeito escondido (que só aparece depois) conta de quando aparece.'),
       h('p', null, 'Conserto: a assistência tem até 30 dias. Se não resolver, pelo CDC, em geral a pessoa escolhe entre a troca, a devolução do valor corrigido ou o abatimento. Produto essencial pode permitir escolher na hora.'),
       h('p', null, 'Garantia estendida é seguro: não precisa comprar, e dá para desistir em 7 dias corridos.'),
       h('p', null, G.PRAZOS.meses.regra, ' ', G.PRAZOS.fimDeSemana.regra),
       h('p', { class: 'mudo peq' }, `Fontes: ${[G.PRAZOS.arrependimento, G.PRAZOS.legal, G.PRAZOS.soma, G.PRAZOS.conserto, G.PRAZOS.estendida].map(p => p.fonte).join('; ')}. Conferidas em ${dia(G.PRAZOS.legal.data)}. Isto não é parecer jurídico.`),
-      h('div', { class: 'linha cp-links' }, linkOficial(G.LINKS.cdc), linkOficial(G.LINKS.consumidor))))];
+      h('div', { class: 'linha cp-links' }, linkOficial(G.LINKS.cdc), linkOficial(G.LINKS.consumidor))));
+  const avisar = h('div', { class: 'linha' }, h('label', { class: 'cp-check' }, h('input', { type: 'checkbox', checked: S.prefs.avisar, onchange: e => { S.prefs.avisar = e.target.checked; app.salvar(); } }), h('span', null, 'Avisar no celular antes de os prazos acabarem')));
+  const arquivadas = arq.length > 0 && h('details', { class: 'folha' }, h('summary', null, `Arquivadas (${arq.length})`), h('ul', { class: 'cp-lista' }, arq.map(x => cartaoGarantia(app, x))));
+  // Nenhuma compra guardada: o convite para começar, sem resumo.
+  if (!L.length) return [
+    folha(null, h('p', { class: 'frase' }, 'Guarde a garantia das compras grandes.'), notaFiscal,
+      h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => editarGarantia(app) }, icone('somar'), 'Guardar garantia'))),
+    h('p', { class: 'vazio' }, 'Nenhuma compra guardada. Comece pela última compra grande: geladeira, celular, TV, sofá.'),
+    arquivadas, avisar, como];
+  return [
+    resumoTela({ rotulo: 'Na garantia', valor: plural(cobertos, 'compra', 'compras'), tom: conserto || acabando ? 'acc' : null,
+      frase: [acabando && `${plural(acabando, 'acaba', 'acabam')} em até 30 dias.`, conserto && `${plural(conserto, 'está', 'estão')} no conserto.`].filter(Boolean).join(' ') || 'Nenhum prazo acabando nos próximos 30 dias.',
+      acoes: [['Guardar garantia', () => editarGarantia(app), 'pri']] }),
+    h('ul', { class: 'cp-lista' }, cartoes.slice(0, VISTOS)),
+    verDetalhes('compras-garantias', L.length > VISTOS ? `Ver as outras ${L.length - VISTOS} compras e mais detalhes` : 'Ver detalhes',
+      L.length > VISTOS && h('ul', { class: 'cp-lista' }, cartoes.slice(VISTOS)),
+      folha(null, h('dl', { class: 'trio' }, [['Na garantia', String(cobertos)], ['Acabando em 30 dias', String(acabando)], ['No conserto', String(conserto)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))), notaFiscal),
+      arquivadas, avisar, como)];
 }
 
 /* ---------- Tela ---------- */

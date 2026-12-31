@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -120,6 +120,12 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.locator('#toast button', { hasText: 'Desfazer' }).click(); await espera();
   ok(await p.locator('li.vg-cartao').count() === 2, 'desfazer a exclusão');
 
+  // Tela resumida (viagem): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  await ir('visao'); await ir('viagem');
+  ok(await p.locator('.resumo-tela').count() === 1 && /Falta guardar|sobra por dia/.test(await p.locator('.resumo-tela .resumo-rot').textContent()), 'lista abre com o resumo da próxima viagem');
+  await abre('Serra');
+  ok(await p.locator('.resumo-tela').count() === 1 && await p.locator('details.ver-detalhes[data-det="viagem"]').evaluate(d => !d.open), 'viagem abre com o resumo e o Ver detalhes fechado');
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

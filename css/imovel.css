@@ -12,3 +12,5 @@
 .im-graf path{vector-effect:non-scaling-stroke}
 .im-rodape{border-top:1px solid var(--linha);padding-top:12px}.im-rodape p{margin:0}
 @media (max-width:640px){.im-abas{flex-wrap:wrap;overflow:visible}.im-abas button{padding:8px 10px}.im-cartao{padding:12px}}
+/* Resumo do resultado: dois valores lado a lado quebram a linha no celular */
+.im-corpo .resumo-valor{white-space:normal;text-align:left;font-size:1.6rem}

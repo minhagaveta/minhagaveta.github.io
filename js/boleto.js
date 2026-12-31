@@ -1,5 +1,5 @@
 // Ler boleto ou Pix: pela câmera, por foto ou digitando, e criar uma conta a vencer. O app não paga nada.
-import { h, brl, dia, toast, campo, icone, vibra } from './ui.js';
+import { h, brl, dia, toast, campo, icone, vibra, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import * as C from './boleto-calc.js';
@@ -179,9 +179,11 @@ function leitor(app, t) {
   pararCamera();
   const corpo = h('div', { class: 'pilha' }), inicial = app.params?.codigo ? String(app.params.codigo).slice(0, 600) : '';
   const entrada = (codigo, erro) => {
+    // O campo principal no topo: a câmera onde ela lê códigos; senão, digitar ou colar. A explicação fica recolhida.
+    const comCamera = temLeitor() && temCamera();
     corpo.replaceChildren(
-      h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Leia o código de barras de um boleto, de uma conta de consumo ou o QR Code de um Pix. A Gaveta mostra o banco ou a empresa, o valor e o vencimento, e cria uma conta a vencer para você não esquecer. O pagamento continua sendo no app do seu banco.'),
-      ...[erro && h('p', { class: 'nota erro', role: 'alert' }, erro), blocoCamera(achou), blocoDigitar(achou, codigo), blocoFoto(achou)].filter(Boolean));
+      ...[erro && h('p', { class: 'nota erro', role: 'alert' }, erro), ...(comCamera ? [blocoCamera(achou), blocoDigitar(achou, codigo), blocoFoto(achou)] : [blocoDigitar(achou, codigo), blocoCamera(achou), blocoFoto(achou)])].filter(Boolean),
+      verDetalhes('boleto', 'Como funciona', h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Leia o código de barras de um boleto, de uma conta de consumo ou o QR Code de um Pix. A Gaveta mostra o banco ou a empresa, o valor e o vencimento, e cria uma conta a vencer para você não esquecer. O pagamento continua sendo no app do seu banco.')));
   };
   const achou = r => { pararCamera(); corpo.replaceChildren(...resultado(app, r, () => { entrada(''); scrollTo({ top: 0 }); })); scrollTo({ top: 0 }); };
   if (inicial) { try { achou(lerCodigo(inicial)); } catch (e) { entrada(inicial, e.message); } } else entrada('');

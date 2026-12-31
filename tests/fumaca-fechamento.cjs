@@ -14,7 +14,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.clock.setFixedTime(new Date('2026-12-01T10:00:00'));
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
@@ -69,6 +69,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.getByLabel('Mês fechado').selectOption('2026-10'); await p.waitForTimeout(400);
   ok(await p.getByText(/Em outubro entraram/).count() === 1, 'seletor de mês');
   await shot('fechamento-outubro');
+  // Tela enxuta: sem a chave que abre tudo, sobrou ou faltou fica no topo e o resto começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await vai('visao'); await vai('fechamento');
+  ok(await p.locator('main .resumo-tela .resumo-valor').getByText(/^(Sobrou|Faltou) R\$/).isVisible(), 'resumo do mês: sobrou ou faltou');
+  ok(await p.locator('main details.ver-detalhes').count() === 1 && !(await p.locator('main details.ver-detalhes').evaluate(d => d.open)) && await p.locator('.fech-frases').isHidden(), 'detalhes do mês começam fechados');
+  await shot('fechamento-enxuta');
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
 
   // ---------- Fechamento do ano e planejamento de 2027 (data fixa em 28/12/2026) ----------
   await p.clock.setFixedTime(new Date('2026-12-28T10:00:00'));
@@ -142,6 +149,12 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   ok(await p.locator('.fech-lembretes .etiqueta', { hasText: 'a confirmar' }).count() >= 2, 'datas não publicadas marcadas');
   ok(await p.locator('.fech-esquecido').getByRole('button', { name: 'Conferir' }).count() === 1, 'passo Dinheiro esquecido');
   await larg('começo do ano'); await shot('ano-comeco');
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await vai('visao'); await vai('fechamento');
+  ok(await p.locator('main .resumo-tela .resumo-valor').getByText(/^(Sobrou|Faltou) R\$/).isVisible() && await p.getByRole('heading', { name: 'Planeje 2027' }).isVisible(), 'resumo do ano no topo e o roteiro à vista');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 2 && ds.every(d => !d.open)) && await p.locator('.fech-numeros').isHidden(), 'detalhes do ano começam fechados');
+  await shot('ano-enxuta');
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
   await p.getByRole('tab', { name: 'Mês' }).click(); await p.waitForTimeout(400);
   ok(await p.locator('main h1').first().innerText() === 'Fechamento do mês', 'aba Mês');
   await br.close(); srv.close();

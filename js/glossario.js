@@ -1,6 +1,6 @@
 // Glossário, trilha do básico e guias passo a passo: explicações para quem nunca estudou finanças.
 // Os textos são nossos. As fontes oficiais entram só como link ("Saiba mais").
-import { h, icone } from './ui.js';
+import { h, icone, verDetalhes } from './ui.js';
 
 export const CATEGORIAS = ['Orçamento', 'Dívidas e crédito', 'Reserva e metas', 'Renda fixa', 'Ações e FIIs', 'Impostos', 'Indicadores', 'Planejamento de longo prazo'];
 const [ORC, DIV, RES, RF, ACO, IMP, IND, LP] = CATEGORIAS;
@@ -602,8 +602,11 @@ function abaGlossario(app) {
   const lista = h('div', { class: 'glos-lista', 'aria-live': 'polite' }), letras = h('nav', { class: 'glos-letras', 'aria-label': 'Índice de A a Z' }), contagem = h('p', { class: 'mudo peq' });
   const campoBusca = h('input', { type: 'search', id: 'glos-busca', value: q0, autocomplete: 'off', placeholder: 'Ex.: CDI, fatura, dividendos', 'aria-label': 'Buscar no glossário' });
   const filtro = h('select', { id: 'glos-cat', 'aria-label': 'Categoria', value: c0 }, h('option', { value: '' }, 'Todas as categorias'), CATEGORIAS.map(c => h('option', { value: c }, c)));
+  // Sem busca, a lista de A a Z fica recolhida; com busca, filtro ou um termo pedido, os achados aparecem direto.
+  const area = h('div', { class: 'pilha' }), todos = verDetalhes('glossario-lista', `Ver todos os ${VERBETES.length} termos de A a Z`), corpoTodos = todos.querySelector('.ver-detalhes-corpo');
   const desenha = () => {
     const achados = busca(campoBusca.value, filtro.value), grupos = new Map();
+    if (campoBusca.value.trim() || filtro.value || alvo) area.replaceChildren(lista); else { corpoTodos.replaceChildren(letras, lista); area.replaceChildren(todos); }
     for (const v of achados) { const l = campoBusca.value.trim() ? 'Resultados' : letra(v); if (!grupos.has(l)) grupos.set(l, []); grupos.get(l).push(v); }
     contagem.textContent = achados.length === VERBETES.length ? `${VERBETES.length} termos explicados.` : achados.length ? `${achados.length} ${achados.length === 1 ? 'termo encontrado' : 'termos encontrados'}.` : '';
     const presentes = new Set(achados.map(letra));
@@ -617,7 +620,7 @@ function abaGlossario(app) {
   desenha();
   if (alvo) setTimeout(() => { const el = document.getElementById('v-' + alvo.id); if (el) { el.open = true; el.scrollIntoView({ block: 'start' }); el.querySelector('summary')?.focus({ preventScroll: true }); } }, 60);
   return [h('section', { class: 'folha pilha' }, h('p', { class: 'mudo' }, 'Cada termo tem três partes: uma frase curta, uma explicação simples e um exemplo com números. Toque num termo para abrir.'),
-    h('div', { class: 'glos-filtros' }, campo2('Buscar', campoBusca), campo2('Categoria', filtro)), contagem, letras), lista,
+    h('div', { class: 'glos-filtros' }, campo2('Buscar', campoBusca), campo2('Categoria', filtro)), contagem), area,
     h('p', { class: 'mudo peq' }, `${AVISO} Os textos são explicações simplificadas; as regras podem mudar. Confira sempre na fonte oficial.`)];
 }
 const campo2 = (rotulo, el) => h('label', { class: 'campo' }, h('span', null, rotulo), el);
@@ -630,10 +633,10 @@ function abaTrilha(app) {
     h('p', { class: 'mudo' }, 'São seis módulos curtos. Cada um explica alguns termos, um de cada vez, e termina com três perguntas que corrigem na hora. Não há nota: o objetivo é aprender. O progresso fica guardado só neste aparelho.'),
     h('div', { class: 'medidor grande' }, h('i', { style: { width: feitos / TRILHA.length * 100 + '%' } })),
     proximo && h('div', null, h('button', { type: 'button', class: 'bt pri', onclick: () => app.ir('glossario', { aba: 'trilha', modulo: proximo.id }) }, feitos ? `Continuar: ${proximo.nome}` : 'Começar a trilha'))),
-    h('ol', { class: 'glos-modulos' }, TRILHA.map((m, i) => { const p = prog[m.id], feito = moduloFeito(prog, m.id);
+    verDetalhes('glossario-trilha', `Ver os ${TRILHA.length} módulos`, h('ol', { class: 'glos-modulos' }, TRILHA.map((m, i) => { const p = prog[m.id], feito = moduloFeito(prog, m.id);
       return h('li', { class: 'folha linha' + (feito ? ' feito' : '') }, h('span', { class: 'glos-num', 'aria-hidden': 'true' }, i + 1),
         h('div', { style: { flex: '1 1 200px' } }, h('h3', null, m.nome), h('p', { class: 'mudo peq' }, m.resumo), h('p', { class: 'peq' }, feito ? 'Concluído.' : p?.lido ? `${p.lido} de ${m.termos.length} termos lidos.` : `${m.termos.length} termos e 3 perguntas.`)),
-        h('button', { type: 'button', class: 'bt' + (feito ? '' : ' pri'), onclick: () => app.ir('glossario', { aba: 'trilha', modulo: m.id }) }, feito ? 'Rever' : p?.lido ? 'Continuar' : 'Abrir')); }))];
+        h('button', { type: 'button', class: 'bt' + (feito ? '' : ' pri'), onclick: () => app.ir('glossario', { aba: 'trilha', modulo: m.id }) }, feito ? 'Rever' : p?.lido ? 'Continuar' : 'Abrir')); })))];
 }
 
 function moduloTrilha(app, m, prog) {

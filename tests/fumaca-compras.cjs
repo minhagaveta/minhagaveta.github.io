@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED|Failed to load resource/.test(m.text()) && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -65,6 +65,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await c.clock.setFixedTime(new Date('2027-01-01T00:10:00')); await ir('visao'); await ir('compras');
   ok(await cartao('Fone sem fio').getByText('A espera acabou. Ainda quer?').count() === 1, '"Ainda quer?" no fim da espera');
   ok(await p.getByText(/2 desejos esperam a sua decisão/).count() === 1, 'resumo da fila');
+  // Tela enxuta: sem a chave que abre tudo, a fila fica no topo e o resto começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('compras');
+  ok(await p.locator('main .resumo-tela .resumo-valor').innerText() === '2' && await p.locator('main .resumo-tela').getByText(/2 desejos esperam a sua decisão/).isVisible() && await cartao('Fone sem fio').isVisible(), 'desejos: resumo da fila com os cartões à vista');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.locator('main .trio').isHidden(), 'desejos: detalhes começam fechados');
+  await shot('compras-enxuta');
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await ir('visao'); await ir('compras');
   await cartao('Fone sem fio').getByRole('button', { name: 'Quero, vou juntar' }).click(); await espera();
   ok(await p.getByText(/Cofrinho "Fone sem fio" criado/).count() === 1, 'virou cofrinho');
   ok(await cartao('Fone sem fio').getByRole('button', { name: 'Ver o cofrinho' }).count() === 1, 'cartão mostra o cofrinho');
@@ -97,6 +104,14 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await shot('compras-texto');
   await dlg().getByRole('button', { name: 'Fechar' }).click(); await espera();
   await shot('compras-garantias');
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('compras');
+  if (await p.getByRole('tab', { name: 'Garantias' }).getAttribute('aria-selected') !== 'true') { await p.getByRole('tab', { name: 'Garantias' }).click(); await espera(); }
+  ok(await p.locator('main .resumo-tela .resumo-valor').innerText() === '1 compra' && await cartao('Cadeira de escritório').isVisible(), 'garantias: resumo com as compras na garantia e o cartão à vista');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.getByText('Como os prazos são contados').isHidden(), 'garantias: detalhes começam fechados');
+  await shot('garantias-enxuta');
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
+  await p.getByRole('tab', { name: 'Desejos' }).click(); await espera(); await p.getByRole('tab', { name: 'Garantias' }).click(); await espera();
   // Arquivar e desfazer
   await g.getByRole('button', { name: 'Arquivar' }).click(); await espera();
   ok(await p.getByText('Arquivadas (1)').count() === 1, 'arquivar'); await desfaz(); ok(await p.getByText('Arquivadas (1)').count() === 0, 'desarquivar com desfazer');

@@ -1,6 +1,6 @@
 // Quem me deve: dinheiro emprestado a amigos e família (e o que você pegou emprestado), com recebimentos parciais, parcelas, prazos e lembrete gentil.
 // Diferente de Dividir despesas (contas da casa, todo mês): aqui ficam os valores avulsos entre pessoas.
-import { h, svg, brl, dia, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, svg, brl, dia, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { SPECIAL, TRANSF } from './state.js';
 import { termo } from './glossario.js';
@@ -410,12 +410,15 @@ function tela(app, titulo) {
   const alertas = C.alertas(E, hoje());
   const frase = !r.receber && !r.pagar ? 'Está tudo acertado: ninguém te deve e você não deve a ninguém.' : r.receber && r.pagar ? `Te devem ${brl(r.receber)} e você deve ${brl(r.pagar)}.` : r.receber ? `Te devem ${brl(r.receber)} no total.` : `Você deve ${brl(r.pagar)} no total.`;
   return [cab(titulo, voltar, novo), grupo,
-    folha(null, h('p', { class: 'frase' }, frase),
-      h('dl', { class: 'trio' }, [['A receber', brl(r.receber)], ['A pagar', brl(r.pagar)], ['Pessoas com algo em aberto', String(r.pessoas.filter(x => x.liquido).length)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      alertas.length > 0 && h('ul', { class: 'pilha j' }, alertas.slice(0, 4).map(a => h('li', { class: 'nota' + (a.passou ? ' aviso' : '') }, textoAlerta(a)))),
-      h('p', { class: 'mudo peq' }, 'Cada pessoa aparece com o saldo já compensado: se você emprestou R$ 300 e pegou R$ 100 com a mesma pessoa, ela te deve R$ 200. Os empréstimos ligados aos lançamentos ficam em Transferência entre contas, fora dos gastos do mês.')),
-    folha('Pessoas', h('ul', { class: 'pilha j' }, ord.map(x => cartaoPessoa(app, x))), h('div', null, h('button', { class: 'bt txt', onclick: () => editarPessoa(app) }, 'Incluir pessoa'))),
-    deLancamentos(app), comoFunciona(app)].filter(Boolean);
+    resumoTela({ rotulo: r.receber || !r.pagar ? 'A receber' : 'A pagar', valor: brl(r.receber || r.pagar), tom: r.receber ? 'pos' : null, frase }),
+    alertas.length > 0 && h('ul', { class: 'pilha j' }, alertas.slice(0, 4).map(a => h('li', { class: 'nota' + (a.passou ? ' aviso' : '') }, textoAlerta(a)))),
+    folha('Pessoas', h('ul', { class: 'pilha j' }, ord.slice(0, 5).map(x => cartaoPessoa(app, x))),
+      ord.length > 5 && verDetalhes('emp-pessoas', `Ver as outras ${ord.length - 5} pessoas`, h('ul', { class: 'pilha j' }, ord.slice(5).map(x => cartaoPessoa(app, x)))),
+      h('div', null, h('button', { class: 'bt txt', onclick: () => editarPessoa(app) }, 'Incluir pessoa'))),
+    verDetalhes('emprestimos', 'Ver os totais, os lançamentos e como funciona',
+      folha('Totais', h('dl', { class: 'trio' }, [['A receber', brl(r.receber)], ['A pagar', brl(r.pagar)], ['Pessoas com algo em aberto', String(r.pessoas.filter(x => x.liquido).length)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
+        h('p', { class: 'mudo peq' }, 'Cada pessoa aparece com o saldo já compensado: se você emprestou R$ 300 e pegou R$ 100 com a mesma pessoa, ela te deve R$ 200. Os empréstimos ligados aos lançamentos ficam em Transferência entre contas, fora dos gastos do mês.')),
+      deLancamentos(app), comoFunciona(app))].filter(Boolean);
 }
 /** Texto de um prazo, sem julgamento. */
 function textoAlerta(a) {

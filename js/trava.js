@@ -1,6 +1,6 @@
 // Trava com digital: tranca a tela do app (digital, rosto ou PIN) e, onde o aparelho permite, entra no app com a digital.
 // A chave do cofre nunca é guardada protegida só pelo PIN: um PIN de 6 números se quebra em minutos fora do aparelho.
-import { h, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import * as C from './trava-calc.js';
 import { Digital } from './session.js';
 import { sealDevice, openDevice } from './crypto.js';
@@ -200,16 +200,18 @@ function tela(app, titulo) {
       h('li', null, h('strong', null, 'Sem digital nem rosto: '), 'só o PIN.'),
       h('li', null, 'A digital cadastrada pode aparecer na lista de chaves de acesso do aparelho (Google ou iCloud). Se desligar a trava, pode apagá-la lá também.')));
 
-  return [cab(titulo),
-    h('p', { class: 'frase' }, 'Uma camada a mais para quando o celular fica na mão de outra pessoa.'),
+  const topo = resumoTela({ rotulo: 'Trava da tela', valor: t.ativa ? 'Ligada' : 'Desligada', tom: t.ativa ? 'pos' : null,
+    frase: `Digital neste aparelho: ${cred ? (t.usaDigital ? 'cadastrada' : 'cadastrada, sem uso') : 'não cadastrada'}. Entrar com a digital: ${pac ? 'ligado' : cred?.prf === false ? 'não disponível neste aparelho' : 'desligado'}. Uma camada a mais para quando o celular fica na mão de outra pessoa.` });
+  return [cab(titulo), topo,
+    h('div', { class: 'duas trava-duas' }, blocoTela, blocoDigital),
+    verDetalhes('trava', 'Ver como funciona, onde funciona e como desligar',
     h('p', { class: 'mudo' }, 'A senha da conta continua sendo a chave dos seus dados. A trava só protege a tela enquanto o app está aberto e, se você quiser, deixa entrar com a digital neste aparelho.'),
     folha('Situação', h('ul', { class: 'pilha j' },
       situacao('Trava da tela', t.ativa, t.ativa ? 'Ligada' : 'Desligada'),
       situacao('Digital neste aparelho', !!cred && t.usaDigital, cred ? (t.usaDigital ? 'Cadastrada' : 'Cadastrada, sem uso') : 'Não cadastrada'),
       situacao('Entrar com a digital', !!pac, pac ? 'Ligado' : cred?.prf === false ? 'Não disponível neste aparelho' : 'Desligado'))),
-    h('div', { class: 'duas trava-duas' }, blocoTela, blocoDigital),
     blocoEntrada, onde,
-    (t.ativa || cred || pac) && folha('Desligar a trava', h('p', null, 'Apaga o PIN, a digital deste aparelho e o atalho de entrar com a digital. Seus dados não mudam.'), h('button', { class: 'bt perigo', id: 'trava-desligar', onclick: desligarTudo }, 'Desligar a trava'))];
+    (t.ativa || cred || pac) && folha('Desligar a trava', h('p', null, 'Apaga o PIN, a digital deste aparelho e o atalho de entrar com a digital. Seus dados não mudam.'), h('button', { class: 'bt perigo', id: 'trava-desligar', onclick: desligarTudo }, 'Desligar a trava')))];
 }
 
 export const deveTrancar = C.deveTrancar;

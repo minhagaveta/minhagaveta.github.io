@@ -2,7 +2,7 @@
 // Aba 1: assinaturas e contas que se repetem, que subiram, que vieram duas vezes ou que você pode ter esquecido.
 // Aba 2: banco e cartão (pacote, tarifas, juros do especial, rotativo, IOF, anuidade) em 12 meses, com o texto para pedir os serviços gratuitos.
 // O app só calcula e mostra: não envia pedido, não abre o banco e não diz que uma cobrança é ilegal.
-import { h, brl, dia, plural, toast, campo, janela, vibra, barras, mesNome } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, vibra, barras, mesNome, resumoTela, verDetalhes } from './ui.js';
 import * as C from './cobrancas-calc.js';
 import { novaRegra, MAX_REGRAS } from './recorrentes-calc.js';
 
@@ -92,19 +92,21 @@ function abaAssinaturas(app) {
     h('p', { class: 'frase' }, 'Nenhuma assinatura ou conta que se repete por aqui.'),
     h('p', null, 'A Gaveta procura nos seus lançamentos o que é cobrado todo mês ou todo ano: streaming, apps, academia, seguros, clubes, luz, internet. Com 2 ou 3 meses de extrato ou fatura importados, elas aparecem aqui.'),
     h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => app.ir('importar') }, 'Importar extrato ou fatura')))];
+  // Topo: quanto por mês e o que pede atenção agora. "Tudo em ordem", os outros pagamentos e a explicação ficam recolhidos.
   return [
-    folha(null,
-      h('p', { class: 'frase' }, `Assinaturas e contas que se repetem custam ${brl(K.porAno)} por ano.`),
-      h('dl', { class: 'trio' }, [['Pode ter esquecido', String(K.esquecidas)], ['Subiram', String(K.subiram)], ['Vieram 2 vezes', String(K.duplicadas)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
-      h('p', { class: 'mudo peq' }, 'Por ano = o último valor × 12 (ou × 1, se é anual). O que não é assinatura sai com "Não é assinatura", e os parecidos também. Nada é cancelado pela Gaveta.')),
+    resumoTela({ rotulo: 'Assinaturas e contas por mês', valor: brl(Math.round(K.porAno / 12)), tom: olhar.length ? 'acc' : null,
+      frase: `Assinaturas e contas que se repetem custam ${brl(K.porAno)} por ano.${olhar.length ? ` ${plural(olhar.length, 'pede', 'pedem')} um olhar agora.` : ''}` }),
     olhar.length > 0 && folha(`Para olhar agora (${olhar.length})`, h('ul', { class: 'cob-lista' }, olhar.map(i => cartao(app, i)))),
-    resto.length > 0 && folha(`Tudo em ordem (${resto.length})`, h('ul', { class: 'cob-lista' }, resto.map(i => cartao(app, i)))),
-    outras.length > 0 && folha(null, h('details', { class: 'cob-outras' }, h('summary', null, h('h2', null, `Outros pagamentos que se repetem (${outras.length})`)),
-      h('p', { class: 'mudo peq' }, `Mesmo valor todo mês, sem nome de assinatura conhecido: ${brl(K.outrosPorAno)} por ano. Pode ser diarista, mensalidade ou uma compra parcelada sem o número da parcela. Se não for cobrança fixa, toque em "Não é assinatura".`),
-      h('ul', { class: 'cob-lista' }, outras.map(i => cartao(app, i))))),
+    verDetalhes('cobrancas-assinaturas', resto.length ? `Ver tudo em ordem (${resto.length}) e mais detalhes` : 'Ver detalhes',
+      folha(null,
+        h('dl', { class: 'trio' }, [['Pode ter esquecido', String(K.esquecidas)], ['Subiram', String(K.subiram)], ['Vieram 2 vezes', String(K.duplicadas)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
+        h('p', { class: 'mudo peq' }, 'Por ano = o último valor × 12 (ou × 1, se é anual). Por mês = o valor por ano ÷ 12. O que não é assinatura sai com "Não é assinatura", e os parecidos também. Nada é cancelado pela Gaveta.')),
+      resto.length > 0 && folha(`Tudo em ordem (${resto.length})`, h('ul', { class: 'cob-lista' }, resto.map(i => cartao(app, i)))),
+      outras.length > 0 && folha(null, h('details', { class: 'cob-outras' }, h('summary', null, h('h2', null, `Outros pagamentos que se repetem (${outras.length})`)),
+        h('p', { class: 'mudo peq' }, `Mesmo valor todo mês, sem nome de assinatura conhecido: ${brl(K.outrosPorAno)} por ano. Pode ser diarista, mensalidade ou uma compra parcelada sem o número da parcela. Se não for cobrança fixa, toque em "Não é assinatura".`),
+        h('ul', { class: 'cob-lista' }, outras.map(i => cartao(app, i)))))),
   ];
 }
-
 /* ---------- Aba 2: banco e cartão ---------- */
 function pedirPacote(app, R) {
   const p = R.pacote, caixa = caixaTexto(C.textoCancelarPacote(p.nome), 'Texto do pedido ao banco');
@@ -163,26 +165,31 @@ function abaBanco(app) {
     h('p', { class: 'frase' }, R.meses ? 'Não achei tarifas nem juros do banco nos últimos 12 meses.' : 'Ainda não há extratos para conferir.'),
     h('p', null, 'Aqui aparecem pacote de serviços, tarifas avulsas, juros do cheque especial, rotativo e atraso do cartão, IOF e anuidade. Importe o extrato da conta e a fatura do cartão (OFX, CSV ou PDF).'),
     h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => app.ir('importar') }, 'Importar extrato ou fatura'))), fontes];
-  const periodo = R.estimativa ? `cerca de ${brl(R.anual)} por ano` : `${brl(R.total)} em 12 meses`;
+  const periodo = R.estimativa ? `cerca de ${brl(R.anual)} por ano` : `${brl(R.total)} em 12 meses`, porMes = Math.round((R.estimativa ? R.anual : R.total) / 12), p = R.pacote;
+  // Topo: quanto banco e cartões custam por mês e, se houver pacote, o pedido dos serviços gratuitos. O resto fica recolhido.
   return [
-    folha(null,
-      h('p', { class: 'frase' }, `Banco e cartões custaram ${periodo}.`),
-      R.estimativa && h('p', { class: 'mudo peq' }, `Estimativa: só há ${plural(R.meses, 'mês', 'meses')} de lançamentos (${brl(R.total)}), então a conta é a média × 12.`),
-      barras(R.grupos.map(g => ({ nome: g.nome, valor: g.anual, texto: brl(g.anual), onclick: () => { const d = document.getElementById('cob-g-' + g.id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }))),
-      h('p', { class: 'mudo peq' }, 'Toque num tipo para ver os lançamentos. Se algum não é custo do banco, toque em "Não é tarifa".')),
-    R.pacote && folhaPacote(app, R),
-    R.especial.total > 0 && folhaEspecial(R),
-    R.grupos.some(g => g.id === 'cartao') && folha('Rotativo e atraso do cartão',
-      h('p', null, 'Desde 2024, juros e encargos do rotativo e do parcelamento da fatura não podem passar do valor da dívida original (Lei 14.690/2023). Pagar a fatura inteira evita esses juros.'),
-      h('p', { class: 'mudo peq' }, 'Se a dívida está difícil, veja Sair das dívidas para comparar propostas.')),
-    folha('Lançamentos por tipo', h('div', { class: 'pilha j' }, R.grupos.map(g => h('details', { id: 'cob-g-' + g.id, class: 'cob-grupo' },
-      h('summary', null, h('span', null, g.nome), h('span', { class: 'num' }, brl(g.total))),
-      h('ul', { class: 'cob-tx' }, g.itens.slice(0, 60).map(t => h('li', { class: 'linha' },
-        h('span', null, dia(t.date), ' ', t.desc, t.amount > 0 && h('small', { class: 'mudo' }, ' (estorno)')), h('span', { class: 'num empurra' }, brl(t.amount)),
-        h('button', { class: 'bt txt', 'aria-label': `Não é tarifa: ${t.desc}`, onclick: () => naoE(app, { chave: t.chave, nome: t.desc }, 'Não é tarifa') }, 'Não é tarifa')))),
-      g.itens.length > 60 && h('p', { class: 'mudo peq' }, `E mais ${g.itens.length - 60}.`))))),
-    folha('Extrato anual de tarifas', h('p', null, `Todo ano, até 28 de fevereiro, o banco deve liberar o extrato com as tarifas, juros e multas do ano anterior (art. 19 da Res. CMN 3.919/2010). Peça no app ou na agência e compare com esta tela.`)),
-    fontes,
+    resumoTela({ rotulo: R.estimativa ? 'Banco e cartões por mês (estimativa)' : 'Banco e cartões por mês', valor: brl(porMes), tom: 'acc',
+      frase: `Banco e cartões custaram ${periodo}.`,
+      acoes: p && !p.pedido ? [['Pedir os serviços gratuitos', () => pedirPacote(app, R)]] : [] }),
+    p?.cobrouDepois && h('p', { class: 'nota aviso' }, h('strong', null, 'O banco ainda cobrou o pacote. '), 'Veja em Você precisa do pacote?, nos detalhes.'),
+    verDetalhes('cobrancas-banco', 'Ver por tipo, o pacote e os juros',
+      folha(null,
+        R.estimativa && h('p', { class: 'mudo peq' }, `Estimativa: só há ${plural(R.meses, 'mês', 'meses')} de lançamentos (${brl(R.total)}), então a conta é a média × 12.`),
+        barras(R.grupos.map(g => ({ nome: g.nome, valor: g.anual, texto: brl(g.anual), onclick: () => { const d = document.getElementById('cob-g-' + g.id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } } }))),
+        h('p', { class: 'mudo peq' }, 'Toque num tipo para ver os lançamentos. Se algum não é custo do banco, toque em "Não é tarifa".')),
+      p && folhaPacote(app, R),
+      R.especial.total > 0 && folhaEspecial(R),
+      R.grupos.some(g => g.id === 'cartao') && folha('Rotativo e atraso do cartão',
+        h('p', null, 'Desde 2024, juros e encargos do rotativo e do parcelamento da fatura não podem passar do valor da dívida original (Lei 14.690/2023). Pagar a fatura inteira evita esses juros.'),
+        h('p', { class: 'mudo peq' }, 'Se a dívida está difícil, veja Sair das dívidas para comparar propostas.')),
+      folha('Lançamentos por tipo', h('div', { class: 'pilha j' }, R.grupos.map(g => h('details', { id: 'cob-g-' + g.id, class: 'cob-grupo' },
+        h('summary', null, h('span', null, g.nome), h('span', { class: 'num' }, brl(g.total))),
+        h('ul', { class: 'cob-tx' }, g.itens.slice(0, 60).map(t => h('li', { class: 'linha' },
+          h('span', null, dia(t.date), ' ', t.desc, t.amount > 0 && h('small', { class: 'mudo' }, ' (estorno)')), h('span', { class: 'num empurra' }, brl(t.amount)),
+          h('button', { class: 'bt txt', 'aria-label': `Não é tarifa: ${t.desc}`, onclick: () => naoE(app, { chave: t.chave, nome: t.desc }, 'Não é tarifa') }, 'Não é tarifa')))),
+        g.itens.length > 60 && h('p', { class: 'mudo peq' }, `E mais ${g.itens.length - 60}.`))))),
+      folha('Extrato anual de tarifas', h('p', null, `Todo ano, até 28 de fevereiro, o banco deve liberar o extrato com as tarifas, juros e multas do ano anterior (art. 19 da Res. CMN 3.919/2010). Peça no app ou na agência e compare com esta tela.`)),
+      fontes),
   ];
 }
 

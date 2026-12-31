@@ -16,7 +16,7 @@ const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -96,6 +96,11 @@ const iso = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0
   assert.ok(l.d.every(x => !/R\$|saúde/i.test(x.titulo + x.texto)), 'discreto sem valores nem saúde');
   await main.locator('#ct-avisar').uncheck(); await p.waitForTimeout(300); assert.equal((await st()).c.prefs.avisar, false);
 
+  // Tela resumida (contratos): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = 'contratos'; }); await p.waitForTimeout(600);
+  if (await p.locator('.resumo-tela').count() !== 1 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').count() !== 1 || await p.locator('details.ver-detalhes[data-det="ct-plano"]').evaluate(d => d.open)) throw new Error('Falhou: tela contratos resumida');
+  console.log('ok: tela contratos abre com o resumo e o Ver detalhes fechado');
   await b.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK: aluguel (percentual sem rede, lançamento automático, aplicar e desfazer, multa, garantia) e plano de saúde (teto, retroativo, faixa, reembolso), sem erros no console.');

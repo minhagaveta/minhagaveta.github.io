@@ -33,3 +33,6 @@
   .pv-valor{font-size:20px}
 }
 .pv-form [hidden],.pv-form[hidden]{display:none!important}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.pv-resumo .resumo-valor{white-space:normal}

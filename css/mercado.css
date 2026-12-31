@@ -23,3 +23,6 @@
 .mc-mira{left:18%;right:18%;top:14%;bottom:14%;border-radius:12px}
 .mc-marca{flex-wrap:nowrap;align-items:flex-start;cursor:pointer}
 .mc-marca input{flex:none;width:22px;height:22px;margin-top:2px}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.mc-tela .resumo-valor{white-space:normal}

@@ -15,7 +15,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br|api\.coingecko\.com)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
   await p.route(/^https:\/\/api\.bcb\.gov\.br\/dados\/serie\/bcdata\.sgs\.25463\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '[{"data":"01/11/2026","valor":"7.41"}]' }));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -77,6 +77,18 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   ok(await item('youtube-premium').getByText('cancelamento pedido em 15/12/2026').isVisible(), 'pedido anotado');
   if (cel) ok(await semRolarDeLado(), 'celular: nada vaza para o lado na aba de assinaturas');
   await shot('3-assinaturas-depois');
+  // Tela enxuta: sem a chave que abre tudo, quanto por mês e o que olhar agora ficam no topo; o resto começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('cobrancas');
+  ok(await main.locator('.resumo-tela').getByText('Assinaturas e contas por mês').isVisible() && /^R\$\s[\d.]+,\d\d$/.test(await main.locator('.resumo-tela .resumo-valor').innerText()) && await main.getByRole('heading', { name: /Para olhar agora/ }).isVisible(), 'assinaturas: resumo por mês e o que olhar agora à vista');
+  ok(await main.locator('details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await main.getByRole('heading', { name: /Tudo em ordem/ }).isHidden(), 'assinaturas: tudo em ordem começa fechado');
+  await shot('3b-enxuta', false);
+  await main.getByRole('tab', { name: 'Banco e cartão' }).click(); await espera();
+  ok(await main.locator('.resumo-tela').getByText(/Banco e cartões por mês/).isVisible() && await main.locator('.resumo-tela').getByRole('button', { name: 'Pedir os serviços gratuitos' }).isVisible(), 'banco: resumo por mês e o pedido do pacote');
+  ok(await main.locator('details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await main.locator('.barras').isHidden(), 'banco: detalhes começam fechados');
+  await shot('3c-enxuta-banco', false);
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
+  await main.getByRole('tab', { name: 'Assinaturas e contas que subiram' }).click(); await espera();
 
   // 6. Aba Banco e cartão.
   await main.getByRole('tab', { name: 'Banco e cartão' }).click(); await espera();

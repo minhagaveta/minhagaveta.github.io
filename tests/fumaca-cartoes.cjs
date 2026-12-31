@@ -11,7 +11,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -79,6 +79,18 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   await p.locator('article', { hasText: 'À vista ou parcelado?' }).getByRole('button', { name: 'Abrir' }).click(); await p.waitForTimeout(400);
   ok(await p.getByRole('tab', { name: 'À vista ou parcelado' }).getAttribute('aria-selected') === 'true', 'Ferramentas abre a aba certa');
   ok(await p.getByLabel('Preço à vista').inputValue() === '900,00', 'calculadora lembra o que foi digitado');
+
+  // 8. Tela resumida: sem a chave dos testes, cada aba abre com o resumo (nas calculadoras, o formulário) e o "Ver detalhes" fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  const main = p.locator('main'), fechados = async () => (await main.locator('details.ver-detalhes').evaluateAll(ds => ds.map(d => d.open))).every(x => !x);
+  const rot = () => main.locator('.resumo-tela .resumo-rot').textContent();
+  await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = 'cartoes'; }); await p.waitForTimeout(500);
+  await aba('Parcelas'); ok(/^Parcelas na fatura de/.test(await rot()) && await fechados(), 'Parcelas: resumo no topo e "Ver detalhes" fechado');
+  ok(!await main.getByRole('heading', { name: 'Já comprometido nas próximas faturas' }).isVisible() && await main.getByRole('heading', { name: 'Compras parceladas' }).isVisible(), 'Parcelas: as compras à vista, os 12 meses recolhidos');
+  await aba('Seus cartões'); ok(await rot() === 'Vencimento da próxima fatura' && await fechados(), 'Seus cartões: próxima fatura no topo e "Ver detalhes" fechado');
+  ok(!await main.getByText(/Cai na fatura que vence em/).isVisible(), 'Seus cartões: calculadora recolhida');
+  await aba('Custo real (CET)'); ok(await main.locator('.resumo-tela').count() === 0 && await main.getByLabel('Valor do empréstimo').isVisible() && await fechados(), 'CET: o formulário à vista e a explicação recolhida');
+  await foto('cartoes-resumo');
 
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }

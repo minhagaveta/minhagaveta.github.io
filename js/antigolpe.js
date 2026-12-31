@@ -1,7 +1,7 @@
 // Tela "Kit antigolpe": três botões grandes. "Estão falando comigo agora" (perguntas de sim/não), "Vou fazer um Pix grande"
 // (pausa com conferências) e "Caí num golpe (SOS)" (roteiro com as datas de cada passo e os protocolos).
 // A Gaveta não fala com o banco, não paga, não trava nem envia nada. Tom calmo: sem sirene, sem vermelho.
-import { h, brl, dia, plural, toast, campo, janela, confirmar, icone, vibra } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, icone, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as C from './antigolpe-calc.js';
 
@@ -222,15 +222,17 @@ function fontes() {
 function inicio(app) {
   const a = A(app), ab = a.casos.filter(c => c.status === 'aberto'), fim = a.casos.filter(c => c.status !== 'aberto');
   const grande = (ic, titulo, sub, fn, id) => h('button', { type: 'button', class: 'ag-grande', id, onclick: fn }, h('span', { class: 'ag-ic' }, icone(ic)), h('span', null, h('strong', null, titulo), h('small', null, sub)));
+  const hj = hoje(), prox = ab.map(c => C.prazos(c, hj, { uf: uf(app) })).filter(R => !R.medPassou).sort((x, y) => x.med.localeCompare(y.med))[0];
   return [
-    folha(null, h('p', { class: 'frase' }, 'Calma: aqui você confere antes e sabe o que fazer depois.'),
-      h('p', { class: 'mudo' }, 'A Gaveta não fala com o seu banco, não paga e não trava nada. Ela ajuda você a parar, conferir e seguir os passos certos, na ordem.')),
+    resumoTela({ rotulo: ab.length ? `${plural(ab.length, 'caso', 'casos')} em andamento` : 'Antes de pagar', tom: ab.length ? 'acc' : null,
+      valor: ab.length ? (prox ? `Devolução (MED) até ${dia(prox.med)}` : 'Siga os passos') : 'Confira o Pix',
+      frase: 'Calma: aqui você confere antes e sabe o que fazer depois. A Gaveta não fala com o seu banco, não paga e não trava nada.' }),
     h('div', { class: 'ag-botoes' },
-      grande('pessoas', 'Estão falando comigo agora', 'Seis perguntas de sim ou não', () => { zera(); vai(app, 'agora'); }, 'ag-agora'),
       grande('relogio', 'Vou fazer um Pix grande', 'Uma pausa para conferir', () => { zera(); vai(app, 'pix'); }, 'ag-pix'),
+      grande('pessoas', 'Estão falando comigo agora', 'Seis perguntas de sim ou não', () => { zera(); vai(app, 'agora'); }, 'ag-agora'),
       grande('escudo', 'Caí num golpe (SOS)', 'O que fazer e até quando', () => { zera(); vai(app, 'sos'); }, 'ag-sos')),
     ab.length > 0 && folha(`Em andamento (${ab.length})`, h('ul', { class: 'ag-casos' }, ab.map(c => itemCaso(app, c)))),
-    folha('Para se proteger', h('ul', { class: 'pilha j ag-dicas' },
+    verDetalhes('antigolpe', 'Ver dicas, a pausa do Pix e os casos encerrados', folha('Para se proteger', h('ul', { class: 'pilha j ag-dicas' },
       h('li', null, 'Banco nunca pede senha, código, Pix nem estorno, nem por telefone nem por mensagem.'),
       h('li', null, 'Quem liga é você: use o número do verso do cartão ou do site oficial, de preferência de outro aparelho. O número que aparece na tela pode ser imitado.'),
       h('li', null, `Baixe o seu limite do Pix à noite (${REGRA_NOITE}). No app do banco, diminuir vale na hora; aumentar leva de ${C.REGRAS.noturno.aumentoHoras} horas.`),
@@ -239,7 +241,7 @@ function inicio(app) {
     folha('Pausa antes de Pix grande', h('p', null, `Em Ler boleto ou Pix, a Gaveta sugere a pausa a partir de ${brl(a.limitePix)}.`),
       h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => editarLimite(app) }, 'Mudar o valor'))),
     fim.length > 0 && h('details', { class: 'folha ag-fim' }, h('summary', null, `Casos encerrados (${fim.length})`), h('ul', { class: 'ag-casos' }, fim.map(c => itemCaso(app, c)))),
-    folha(null, h('p', { class: 'mudo peq' }, `Banco Central: ${C.REGRAS.bc.telefone} (${C.REGRAS.bc.horario}). Em Minas Gerais, denúncia: ${C.REGRAS.boMG.telefone}. A Gaveta não mostra telefone de banco: o número falso é o próprio golpe.`), fontes()),
+    folha(null, h('p', { class: 'mudo peq' }, `Banco Central: ${C.REGRAS.bc.telefone} (${C.REGRAS.bc.horario}). Em Minas Gerais, denúncia: ${C.REGRAS.boMG.telefone}. A Gaveta não mostra telefone de banco: o número falso é o próprio golpe.`), fontes())),
   ];
 }
 const REGRA_NOITE = `das ${C.REGRAS.noturno.de} às ${C.REGRAS.noturno.ate}, o padrão é ${brl(C.REGRAS.noturno.valor)}`;

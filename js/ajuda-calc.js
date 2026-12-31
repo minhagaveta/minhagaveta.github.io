@@ -23,7 +23,7 @@ const T = [
   ['plano', 'Montar o plano do mês', 'Escolher um método, informar a renda e acompanhar quanto ainda cabe.', 'plano', [
     ['plano', 'Escolha um método', 'Cada cartão é um jeito de planejar: kakebo, 50/30/20, base zero, envelopes ou seis potes. Toque em Como funciona para ver um exemplo com os seus números.', ['main .metodos'], { escolher: true }],
     ['plano', 'Informe a renda', 'Use o botão Renda do mês (no kakebo, Renda e meta). Sem informar, o app usa as receitas do mês ou a média dos últimos meses.', ['main .faixa-metodo', 'main .metodos'], {}],
-    ['plano', 'Acompanhe durante o mês', 'A frase do alto diz quanto ainda cabe gastar ou quanto passou. Trocar de método não apaga nada.', ['main .folha .frase', 'main .metodos']],
+    ['plano', 'Acompanhe durante o mês', 'A frase do alto diz quanto ainda cabe gastar ou quanto passou. Trocar de método não apaga nada.', ['main .resumo-tela', 'main .folha .frase', 'main .metodos']],
     ['contas', 'Cadastre as contas fixas', 'Aluguel, luz e internet, com o dia do vencimento: a Visão geral avisa antes de vencer. Também dá para ler o boleto pela câmera.', [ACOES, 'main .vazio']],
     ['anuais', 'Lembre das contas do ano', 'IPVA, IPTU, matrícula e seguro entram num calendário, com quanto guardar por mês para cada um.', ['main .anuais-cal', ACOES]],
     ['recorrentes', 'Deixe pronto o que se repete', 'Salário, aluguel e assinaturas viram regras: na data, o lançamento fica pronto para você confirmar com um toque.', ['main .rec-exemplos', ACOES]],

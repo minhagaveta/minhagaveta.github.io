@@ -19,7 +19,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   p.on('pageerror', e => errs.push('pageerror: ' + e.message));
   p.on('console', m => { if (m.type() === 'error' && !(/Failed to load resource/.test(m.text()) && /api\.bcb\.gov\.br/.test(m.location()?.url || ''))) errs.push('console: ' + m.text()); });
   // Qualquer violação de CSP vira erro (o registro roda antes da página, fora da CSP dela).
-  await p.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' + e.violatedDirective + ' ' + e.blockedURI)); try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' + e.violatedDirective + ' ' + e.blockedURI)); try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); } catch {} });
   await p.route('https://brapi.dev/**', r => r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { ...CORS, 'access-control-allow-methods': 'GET' } }) : r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(quote(decodeURIComponent(new URL(r.request().url()).pathname.split('/quote/')[1]))) }));
   await p.route('https://economia.awesomeapi.com.br/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(AWESOME) }));
   await p.route('https://api.coingecko.com/**', r => r.fulfill({ headers: CORS, contentType: 'application/json', body: JSON.stringify(GECKO) }));
@@ -83,6 +83,15 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok', m); };
   for (const cb of await main.locator('form input[type=checkbox]').all()) await cb.check();
   await main.getByRole('button', { name: 'Aceitar a versão 1.6' }).click(); await main.getByText(/Você aceitou a versão 1\.6 em/).waitFor();
   ok((await legal()).versao === '1.6', 'aceite atualizado');
+  { // Tela enxuta: sem a chave que abre tudo, o resumo aparece no topo e o "Ver detalhes" começa fechado.
+    const assert = require('assert'), vai = async t => { await p.evaluate(t => { location.hash = t; }, t); await p.waitForTimeout(500); };
+    await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+    await vai('glossario'); await vai('legal');
+    await p.locator('main .resumo-tela').first().waitFor();
+    assert.ok(/Versão 1\.6 aceita/.test(await p.locator('main .resumo-tela').first().textContent()), 'o que fica no topo');
+    assert.ok(await p.locator('main details.ver-detalhes').count() > 0, 'tem Ver detalhes'); assert.equal(await p.locator('main details.ver-detalhes[open]').count(), 0, 'Ver detalhes começa fechado');
+    await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1')); await vai('glossario'); await vai('legal');
+  }
   // Na Ferramentas, o cartão da tela.
   await ir('ferramentas'); ok((await texto()).includes('Privacidade e termos'), 'cartão em Ferramentas');
 

@@ -1,6 +1,6 @@
 // Tela "Dinheiro esquecido": checklist anual do que conferir (Valores a Receber, PIS antigo, abono, FGTS, IR, notas fiscais,
 // pontos, vales, consórcio, ações), na época certa, com o passo a passo e o site oficial. A Gaveta não consulta nada sozinha.
-import { h, brl, dia, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as D from './duplicados-calc.js';
 import { saldo as saldoVale } from './mercado-calc.js';
@@ -219,22 +219,24 @@ function tela(app, t) {
   const grupos = [['agora', 'Agora é a época'], ['depois', 'Mais tarde'], ['feito', 'Feito']];
   const seletor = anos.length > 1 && h('div', { class: 'linha esq-anos', role: 'group', 'aria-label': 'Ano do checklist' }, anos.map(a => h('button', { class: 'bt' + (a === ano ? ' pri' : ''), 'aria-pressed': String(a === ano), onclick: () => { anoVisto = a; app.tela(); } }, String(a))));
   const pend = R.agora + R.achados;
-  return [cab(t), h('div', { class: 'pilha' },
+  const topo = resumoTela({ rotulo: 'Falta conferir agora', valor: pend ? plural(pend, 'item', 'itens') : R.depois ? 'Nada por agora' : 'Tudo conferido', tom: pend ? 'acc' : 'pos',
+    frase: pend ? `${plural(pend, 'item', 'itens')} para conferir agora no checklist de ${ano}. Feitos: ${R.feitos} de ${R.total}.` : R.depois ? `Por agora está tudo conferido em ${ano}. ${plural(R.depois, 'item fica', 'itens ficam')} para mais tarde.` : `Checklist de ${ano} concluído.` });
+  const lista = g => { const nome = grupos.find(x => x[0] === g)[1], xs = R.lista.filter(x => x.grupo === g); return xs.length > 0 && folha(`${nome} (${xs.length})`, h('ul', { class: 'esq-lista' }, xs.map(x => cartao(app, ano, x)))); };
+  return [cab(t), h('div', { class: 'pilha' }, topo,
     folha(null, seletor,
-      h('p', { class: 'frase' }, pend ? `${plural(pend, 'item', 'itens')} para conferir agora no checklist de ${ano}.` : R.depois ? `Por agora está tudo conferido em ${ano}.` : `Checklist de ${ano} concluído.`),
-      h('dl', { class: 'trio' }, [['Agora', String(pend)], ['Mais tarde', String(R.depois)], ['Feitos', `${R.feitos} de ${R.total}`]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
       rec > 0 && h('p', { class: 'nota esq-recuperado' }, h('strong', null, `Você recuperou ${brl(rec)} em ${ano}.`), R.aReceber ? ` Ainda há ${brl(R.aReceber)} achados para receber.` : ''),
       !rec && R.aReceber > 0 && h('p', { class: 'nota' }, `Você achou ${brl(R.aReceber)}. Quando cair na conta, toque em Já recebi.`),
       hj.slice(5, 7) === '01' && recAnt > 0 && h('p', { class: 'mudo' }, `Em ${ano - 1}, você recuperou ${brl(recAnt)}.`),
       alerta()),
-    grupos.map(([g, nome]) => { const xs = R.lista.filter(x => x.grupo === g); return xs.length > 0 && folha(`${nome} (${xs.length})`, h('ul', { class: 'esq-lista' }, xs.map(x => cartao(app, ano, x)))); }),
+    lista('agora'),
+    verDetalhes('esquecido', 'Ver o que fica para mais tarde, o que já foi feito e os vencimentos', lista('depois'), lista('feito'),
     vencimentosFolha(app),
     folha('Como não cair em golpe', h('ul', { class: 'pilha j esq-golpe' },
       h('li', null, 'Mensagem dizendo que você tem "valores a receber", "PIS liberado" ou "restituição" com um link é golpe. Apague.'),
       h('li', null, 'Ninguém cobra taxa para liberar dinheiro esquecido. Se pedirem pagamento, é golpe.'),
       h('li', null, 'Nunca passe senha, código que chegou por SMS nem foto de documento por telefone ou mensagem.'),
       h('li', null, 'Digite você mesmo o endereço ou use os botões desta tela: eles só abrem sites oficiais do governo, da Caixa e da B3.'))),
-    h('div', { class: 'linha' }, h('button', { class: 'bt txt', onclick: () => editarPerfil(app) }, 'Mudar minhas respostas')),
+    h('div', { class: 'linha' }, h('button', { class: 'bt txt', onclick: () => editarPerfil(app) }, 'Mudar minhas respostas'))),
     h('p', { class: 'mudo peq' }, `Regras e prazos conferidos em ${dia(C.CONSULTA)} nos sites oficiais. Onde está "a confirmar", o órgão ainda não publicou a regra ou a data deste ano: corrija quando sair. A Gaveta não promete valor: só mostra onde conferir.`))];
 }
 

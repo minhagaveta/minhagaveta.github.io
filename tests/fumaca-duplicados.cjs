@@ -13,7 +13,7 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -67,6 +67,14 @@ const ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); console.log('ok:
   s = await st(); ok(s.dup.naoDup.length === 1 && await p.locator('.dup-par').count() === 0, 'são diferentes: par guardado e some da lista');
   await p.getByRole('button', { name: 'Voltar a perguntar sobre eles' }).click(); await p.waitForTimeout(300);
   ok(await p.locator('.dup-par').count() === 1, 'voltou a perguntar');
+  // Tela enxuta: sem a chave que abre tudo, quantos para revisar fica no topo, o par à vista e o resto fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await ir('visao'); await ir('duplicados');
+  ok(await p.locator('main .resumo-tela .resumo-valor').innerText() === '1 par' && await p.locator('.dup-par').isVisible(), 'resumo: 1 par para revisar, com o par à vista');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.locator('.dup-como').isHidden(), '"Ver detalhes" começa fechado');
+  await p.screenshot({ path: path.join(shots, `3b-enxuta${cel}.png`), fullPage: false });
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
+  await ir('visao'); await ir('duplicados');
   await p.locator('.dup-ficha.recomendado').getByRole('button').click(); await p.waitForTimeout(300);
   s = await st(); ok(s.tx.length === 60 && s.tx.find(t => t.amount === -57930).time === '18:40', 'ficou o recomendado (extrato) com a hora do manual');
 

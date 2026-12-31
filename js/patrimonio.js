@@ -1,5 +1,5 @@
 // Telas de: patrimônio líquido, taxa de poupança, resumo do mês em frases e independência financeira.
-import { h, svg, brl, brl0, dec, dia, mesNome, plural, toast, campo, janela, confirmar, baixar, tabela } from './ui.js';
+import { h, svg, brl, brl0, dec, dia, mesNome, plural, toast, campo, janela, confirmar, baixar, tabela, resumoTela, verDetalhes } from './ui.js';
 import * as F from './finance.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
@@ -156,18 +156,27 @@ function patrimonioTela(app, t) {
   const s = app.state, p = C.patrimonio(s), sr0 = C.serie(s.snapshots);
   if (C.registraMes(s, F.mesLocal(), p)) app.session.save(); // foto do mês: grava sem redesenhar
   const ult = sr0.length ? C.serie(s.snapshots).at(-1) : null;
+  const vazio = !p.invest && !p.caixa && !p.bens && !p.dividas && !p.contas.length && !sr0.length;
+  const abre = id => () => { const el = document.getElementById(id); el?.closest('details.ver-detalhes')?.setAttribute('open', ''); el?.scrollIntoView({ behavior: 'smooth' }); };
   return [cab(t, h('button', { class: 'bt', id: 'copiar-planilha', onclick: () => copiar(app) }, 'Copiar para planilha')),
-    h('div', { class: 'pilha' },
-      h('div', { class: 'duas' },
-        folha(null, h('p', { class: 'frase' }, `Seu patrimônio líquido é ${brl(p.liquido)}.`),
-          h('p', { class: 'mudo' }, 'É tudo o que você tem (investimentos, dinheiro em conta e bens) menos tudo o que você deve. É a régua mais honesta da vida financeira: se ele cresce mês a mês, você está construindo algo, mesmo que o salário não mude.'),
-          contaPat(app, p),
-          p.faltam.length > 0 && h('p', { class: 'nota aviso' }, `Falta o saldo de ${p.faltam.join(', ').replace(/, ([^,]*)$/, ' e $1')}. Informe em Dinheiro em conta para a conta ficar completa.`),
-          ult?.dif != null && h('p', { class: 'mudo peq' }, `Variação desde ${mesNome(ult.ant).toLowerCase()}: ${sinal(ult.dif)}${ult.difPct != null ? ` (${dec(ult.difPct)}%)` : ''}.`)),
-        blocoEvolucao(app)),
-      h('div', { class: 'duas' }, blocoPoupanca(app), h('div', { class: 'pilha' }, blocoContas(app, p), blocoBens(app))),
-      folha(termo('independencia-financeira', 'Independência financeira'), h('p', null, 'Quanto você precisaria juntar para viver da renda dos investimentos, e em quanto tempo chega lá no ritmo de hoje.'), h('div', null, h('button', { class: 'bt pri', onclick: () => app.ir('independencia') }, 'Calcular a independência'))),
-      h('p', { class: 'mudo peq' }, 'O botão Copiar para planilha copia, mês a mês, receitas, gastos, sobra, taxa de poupança e patrimônio, prontos para colar no Google Planilhas ou no Excel.'))];
+    h('div', { class: 'pilha pat-tela' },
+      vazio ? folha(null, h('p', { class: 'frase' }, `Seu patrimônio líquido é ${brl(p.liquido)}.`),
+        h('p', { class: 'mudo' }, 'Cadastre investimentos, o saldo das contas ou um bem para começar. Todo mês a Gaveta tira uma foto do patrimônio e mostra se ele cresce.'),
+        h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => informarSaldo(app) }, 'Informar um saldo'), h('button', { class: 'bt', onclick: () => editarBem(app) }, 'Incluir bem')))
+        : resumoTela({ rotulo: 'Patrimônio líquido', valor: brl(p.liquido), tom: p.liquido < 0 ? 'neg' : ult?.dif > 0 ? 'pos' : null,
+          frase: ult?.dif != null ? `${ult.dif === 0 ? 'Igual a' : `${sinal(ult.dif)}${ult.difPct != null ? ` (${ult.dif > 0 ? '+' : '−'}${dec(Math.abs(ult.difPct))}%)` : ''} desde`} ${mesNome(ult.ant).toLowerCase()}.` : 'A variação aparece a partir da segunda foto mensal.',
+          acoes: [['Ver a evolução', abre('pat-evolucao')], ['Contas e bens', abre('pat-contas')]] }),
+      p.faltam.length > 0 && h('p', { class: 'nota aviso' }, `Falta o saldo de ${p.faltam.join(', ').replace(/, ([^,]*)$/, ' e $1')}. Informe em Dinheiro em conta para a conta ficar completa.`),
+      verDetalhes('patrimonio', 'Ver a conta, a evolução e a poupança',
+        h('div', { class: 'duas' },
+          folha(null, h('p', { class: 'frase' }, `Seu patrimônio líquido é ${brl(p.liquido)}.`),
+            h('p', { class: 'mudo' }, 'É tudo o que você tem (investimentos, dinheiro em conta e bens) menos tudo o que você deve. É a régua mais honesta da vida financeira: se ele cresce mês a mês, você está construindo algo, mesmo que o salário não mude.'),
+            contaPat(app, p),
+            ult?.dif != null && h('p', { class: 'mudo peq' }, `Variação desde ${mesNome(ult.ant).toLowerCase()}: ${sinal(ult.dif)}${ult.difPct != null ? ` (${dec(ult.difPct)}%)` : ''}.`)),
+          h('div', { id: 'pat-evolucao' }, blocoEvolucao(app))),
+        h('div', { class: 'duas' }, blocoPoupanca(app), h('div', { class: 'pilha', id: 'pat-contas' }, blocoContas(app, p), blocoBens(app))),
+        folha(termo('independencia-financeira', 'Independência financeira'), h('p', null, 'Quanto você precisaria juntar para viver da renda dos investimentos, e em quanto tempo chega lá no ritmo de hoje.'), h('div', null, h('button', { class: 'bt pri', onclick: () => app.ir('independencia') }, 'Calcular a independência'))),
+        h('p', { class: 'mudo peq' }, 'O botão Copiar para planilha copia, mês a mês, receitas, gastos, sobra, taxa de poupança e patrimônio, prontos para colar no Google Planilhas ou no Excel.')))];
 }
 
 /* ---------- Independência financeira ---------- */
@@ -175,6 +184,13 @@ function premissas(app) {
   const s = app.state, f = s.fire, tip = F.typical(s), p = C.patrimonio(s);
   const base = f.base, atual = base === 'invest' ? p.invest : base === 'liquido' ? p.liquido : f.atual ?? 0;
   return { gasto: f.gasto ?? tip.spend, inss: f.inss, taxa: f.taxa, base, atual, aporte: f.aporte ?? Math.max(0, tip.surplus), juro: f.juro, media: f.media, desvio: f.desvio, idade: f.idade, idadeMeta: f.idadeMeta, tip, p };
+}
+/** Topo da independência: quanto falta e em quanto tempo, no ritmo de hoje (os mesmos números de resultados()). */
+function resumoFire(r, f) {
+  const ano0 = new Date().getFullYear(), anos = r.meses != null ? Math.ceil(r.meses / 12) : null;
+  const quando = r.meses === 0 ? 'Pelas suas premissas, você já chegou ao número.' : r.meses == null ? 'Com esses números, o patrimônio não chega lá em 100 anos.' : `No ritmo de hoje, chega lá em ${plural(anos, 'ano', 'anos')}, ${f.idade ? `aos ${f.idade + anos} anos` : `em ${ano0 + anos}`}.`;
+  return resumoTela({ rotulo: 'Falta para a independência', tom: r.falta ? 'acc' : 'pos', valor: r.falta ? brl0(r.falta) : 'Já chegou',
+    frase: `${quando} Número da independência: ${brl0(r.alvo)}; você tem ${dec(r.progresso * 100, 0)}% do caminho.` });
 }
 function resultados(r, f) {
   const ano0 = new Date().getFullYear(), anos = r.meses != null ? Math.ceil(r.meses / 12) : null, quando = a => f.idade ? `aos ${f.idade + a} anos` : `em ${ano0 + a}`;
@@ -202,7 +218,7 @@ function resultados(r, f) {
   return out;
 }
 function independencia(app, t) {
-  const s = app.state, f0 = premissas(app), res = h('div', { class: 'pilha', 'aria-live': 'polite' }), err = h('div', { role: 'alert' });
+  const s = app.state, f0 = premissas(app), res = h('div', { class: 'pilha', 'aria-live': 'polite' }), topo = h('div', { class: 'pilha', 'aria-live': 'polite' }), err = h('div', { role: 'alert' });
   const ins = {
     gasto: dinheiro('gasto', f0.gasto, { id: 'fire-gasto' }), inss: dinheiro('inss', f0.inss, { id: 'fire-inss' }),
     taxa: h('input', { type: 'range', id: 'fire-taxa', min: 300, max: 500, step: 25, value: f0.taxa }),
@@ -226,8 +242,9 @@ function independencia(app, t) {
     let v; try { v = le(); err.replaceChildren(); } catch (x) { err.replaceChildren(h('p', { class: 'nota erro' }, x.message)); return; }
     const f = { ...v, gasto: v.gasto ?? f0.tip.spend, aporte: v.aporte ?? Math.max(0, f0.tip.surplus) };
     if (grava) { s.fire = { ...s.fire, gasto: v.gasto, inss: v.inss, taxa: v.taxa, base: v.base, atual: v.base === 'manual' ? v.atual : null, aporte: v.aporte, juro: v.juro, media: v.media, desvio: v.desvio, idade: v.idade, idadeMeta: v.idadeMeta }; app.session.save(); }
-    if (!f.gasto) { res.replaceChildren(folha(null, h('p', { class: 'nota' }, 'Informe o gasto mensal que você quer ter para calcular o número da independência.'))); return; }
-    res.replaceChildren(...resultados(C.independencia(f), f));
+    if (!f.gasto) { topo.replaceChildren(folha(null, h('p', { class: 'nota' }, 'Informe o gasto mensal que você quer ter para calcular o número da independência.'))); res.replaceChildren(); return; }
+    const r = C.independencia(f);
+    topo.replaceChildren(resumoFire(r, f)); res.replaceChildren(...resultados(r, f));
   };
   ins.base.addEventListener('change', () => { const b = ins.base.value; if (b !== 'manual') ins.atual.value = reais(b === 'invest' ? f0.p.invest : f0.p.liquido); else ins.atual.focus(); calcula(true); });
   ins.atual.addEventListener('input', () => { ins.base.value = 'manual'; });
@@ -242,14 +259,16 @@ function independencia(app, t) {
       campo('Juro real por ano (%)', ins.juro, 'Rendimento acima da inflação. O juro real muda muito com o tempo e já foi negativo no Brasil, como em 2021.'),
       campo('Sua idade (opcional)', ins.idade), campo('Idade desejada (opcional)', ins.idadeMeta)),
     h('label', { class: 'campo' }, h('span', null, termo('regra-4', 'Taxa de retirada'), ' ', taxaTxt), ins.taxa),
-    h('p', { class: 'mudo peq' }, '4% é uma régua, não uma promessa. O número saiu de estudos feitos nos Estados Unidos, com ações e títulos americanos (William Bengen em 1994 e o estudo Trinity em 1998): quem retirou 4% no primeiro ano, corrigindo pela inflação, não ficou sem dinheiro em 30 anos na maior parte do histórico. O Brasil tem juros e inflação diferentes. Quanto menor a taxa, maior o número e maior a folga.'),
+    h('details', { class: 'fire-regua' }, h('summary', null, 'Por que 4%?'), h('p', { class: 'mudo peq' }, '4% é uma régua, não uma promessa. O número saiu de estudos feitos nos Estados Unidos, com ações e títulos americanos (William Bengen em 1994 e o estudo Trinity em 1998): quem retirou 4% no primeiro ano, corrigindo pela inflação, não ficou sem dinheiro em 30 anos na maior parte do histórico. O Brasil tem juros e inflação diferentes. Quanto menor a taxa, maior o número e maior a folga.')),
     h('details', null, h('summary', null, 'Ajustes do sorteio'), h('div', { class: 'grade' }, campo('Média do rendimento real (%)', ins.media), campo('Variação típica por ano (%)', ins.desvio, 'Quanto o rendimento costuma se afastar da média num ano. Carteira com ações varia mais; só renda fixa, bem menos.'))),
     err);
   calcula(false);
   return [cab(t, h('button', { class: 'bt txt', onclick: () => app.ir('patrimonio') }, 'Patrimônio'), h('button', { class: 'bt txt', onclick: () => app.ir('ferramentas') }, 'Todas as ferramentas')),
-    h('div', { class: 'pilha' },
-      h('p', { class: 'mudo', style: { maxWidth: '72ch' } }, 'Independência financeira é ter dinheiro investido suficiente para que o rendimento pague o seu custo de vida, sem depender do salário. Trabalhar vira escolha. Aqui você vê quanto precisa juntar e em quanto tempo chega lá. Mude os números à vontade: nada muda nos seus lançamentos.'),
-      h('div', { class: 'duas pat-topo' }, form, res),
+    h('div', { class: 'pilha pat-tela' },
+      topo, form,
+      verDetalhes('independencia', 'Ver o número, a projeção e os cenários',
+        h('p', { class: 'mudo', style: { maxWidth: '72ch' } }, 'Independência financeira é ter dinheiro investido suficiente para que o rendimento pague o seu custo de vida, sem depender do salário. Trabalhar vira escolha. Aqui você vê quanto precisa juntar e em quanto tempo chega lá. Mude os números à vontade: nada muda nos seus lançamentos.'),
+        res),
       avisoInvestimento('Simulação com premissas constantes.', { classe: 'rodape-fire' }))];
 }
 

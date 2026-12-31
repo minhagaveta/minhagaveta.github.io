@@ -1,5 +1,5 @@
 // Telas de: reserva de emergência, cofrinhos com prazo e metas de longo prazo em ações e FIIs.
-import { h, brl, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, brl, dec, pct, dia, mesNome, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { reserveTarget } from './profile.js';
 import { CLASSES } from './state.js';
@@ -113,7 +113,6 @@ function secaoReserva(app) {
     h('div', { class: 'linha' }, h('button', { class: 'bt pri', onclick: () => ajustarReserva(app) }, 'Informar gasto essencial'), !s.tx.length && h('button', { class: 'bt', onclick: () => app.ir('importar') }, 'Importar extrato')), explicacoes(app, R, temPerfil));
   const cofre = R.fonte !== 'investimentos';
   return h('section', { class: 'folha pilha', id: 'reserva' }, titulo,
-    h('p', { class: 'frase' }, R.completa ? `Sua reserva está completa: cobre ${mesesTxt(R.cobertos)} de gastos essenciais.` : `Sua reserva cobre ${mesesTxt(R.cobertos)} de gastos essenciais.`),
     h('p', { class: 'mudo' }, `A meta é de ${R.meses} meses. Cada quadrinho é um mês.`), blocos(R.cobertos, R.meses),
     trio([['Meta da reserva', brl(R.alvo)], ['Você já tem', brl(R.tem)], R.completa ? ['Acima da meta', brl(R.tem - R.alvo)] : ['Falta', brl(R.falta)]]),
     textoRitmo(R.ritmo, s.goals.reserve.due, R.falta),
@@ -313,7 +312,8 @@ function secaoCofrinhos(app) {
   const g = app.state.goals, ord = [...g.list].sort((a, b) => M.statusMeta(a).concluida - M.statusMeta(b).concluida || (a.due || '9999').localeCompare(b.due || '9999'));
   return h('section', { class: 'folha pilha', id: 'cofrinhos' }, h('h2', null, 'Cofrinhos com prazo'),
     h('p', { class: 'mudo' }, 'Separe dinheiro para objetivos com data: uma viagem, a troca do celular, o IPVA do ano que vem. Ver o valor por dia ajuda a manter o hábito.'),
-    ord.length ? h('ul', { class: 'pilha cofrinhos' }, ord.map(m => cartaoMeta(app, m))) : h('div', { class: 'vazio' }, h('p', null, 'Nenhuma meta ainda. Que tal começar por algo que você quer para os próximos meses?')),
+    ord.length ? h('ul', { class: 'pilha cofrinhos' }, ord.slice(0, 5).map(m => cartaoMeta(app, m))) : h('div', { class: 'vazio' }, h('p', null, 'Nenhuma meta ainda. Que tal começar por algo que você quer para os próximos meses?')),
+    ord.length > 5 && verDetalhes('metas-cofrinhos', `Ver as outras ${ord.length - 5} metas`, h('ul', { class: 'pilha cofrinhos' }, ord.slice(5).map(m => cartaoMeta(app, m)))),
     g.list.length < M.MAX_METAS ? h('div', { class: 'linha' }, h('button', { class: 'bt' + (ord.length ? '' : ' pri'), onclick: () => editarMeta(app) }, 'Nova meta'), h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo'))
       : h('p', { class: 'mudo peq' }, `Você chegou ao limite de ${M.MAX_METAS} metas.`),
     h('p', { class: 'mudo peq' }, 'Os modelos (bebê, casamento, morar junto ou sozinho, reforma, intercâmbio e carro) já vêm com os itens e valores de referência, que você ajusta ao seu caso.'));
@@ -419,10 +419,23 @@ function metas(app, t) {
   if (app.params.modelo) { const k = app.params.modelo; app.params = {}; if (s.goals.list.length < M.MAX_METAS) setTimeout(() => usarModelo(app, P.MODELOS[k] ? k : ''), 0); }
   return [cab(t, s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => editarMeta(app) }, 'Nova meta'), s.goals.list.length < M.MAX_METAS && h('button', { class: 'bt', onclick: () => usarModelo(app) }, 'Usar um modelo')),
     h('div', { class: 'pilha' },
-      h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Primeiro a reserva para imprevistos, depois os sonhos com data, e por fim as metas de longo prazo. Tudo fica salvo no seu cofre cifrado.'),
-      secaoPoupeMais(app), secaoParaOnde(app), secaoReserva(app),
-      h('div', { class: 'duas' }, secaoCofrinhos(app), secaoConstancia(app, novos)), secaoLongoPrazo(app))];
+      resumoMetas(app), secaoPoupeMais(app), secaoReserva(app), secaoCofrinhos(app),
+      verDetalhes('metas', 'Ver para onde vai o que eu guardo, a constância e o longo prazo',
+        h('p', { class: 'mudo', style: { maxWidth: '68ch' } }, 'Primeiro a reserva para imprevistos, depois os sonhos com data, e por fim as metas de longo prazo. Tudo fica salvo no seu cofre cifrado.'),
+        secaoParaOnde(app), secaoConstancia(app, novos), secaoLongoPrazo(app)))];
 }
+/** Topo: quantos meses a reserva cobre e a meta mais próxima. Sem reserva calculada e sem metas, a tela fica só com o convite. */
+function resumoMetas(app) {
+  const s = app.state, R = M.reserva(s, faixaDe(s)), prox = proximaMeta(s);
+  if (!R.essencial && !prox) return null;
+  const cofre = R.fonte !== 'investimentos';
+  return resumoTela({ rotulo: 'Reserva de emergência', tom: R.completa ? 'pos' : null,
+    valor: R.essencial ? mesesTxt(R.cobertos) : 'Sem meta ainda',
+    frase: [R.essencial ? `Cobre os gastos essenciais por esse tempo; a meta é de ${R.meses} meses. ${R.completa ? 'A reserva está completa.' : `Faltam ${brl(R.falta)}.`}` : 'Informe o gasto essencial para calcular a reserva.',
+      prox ? `Meta mais próxima: ${prox.m.name}, faltam ${brl(prox.st.falta)}${prox.m.due ? ` até ${dia(prox.m.due)}` : ''}.` : ''].filter(Boolean).join(' '),
+    acoes: [R.essencial && cofre && !R.completa && ['Guardar na reserva', () => guardar(app, 'reserva'), 'pri'], prox && [`Guardar em ${prox.m.name}`, () => guardar(app, prox.m.id), !(R.essencial && cofre && !R.completa) && 'pri']].filter(Boolean) });
+}
+const proximaMeta = s => s.goals.list.map(m => ({ m, st: M.statusMeta(m) })).filter(x => !x.st.concluida).sort((a, b) => (a.m.due || '9999').localeCompare(b.m.due || '9999'))[0];
 
 export const TELAS = { metas: ['Reserva e metas', metas] };
 export const FERR = [['metas', 'Reserva de emergência e cofrinhos', 'Calcula a reserva pelos seus gastos essenciais e acompanha metas com data, mostrando quanto guardar por mês e por dia.']];
@@ -438,7 +451,7 @@ export function avisos(app) {
 }
 
 export function blocoVisao(app) {
-  const s = app.state, R = M.reserva(s, faixaDe(s)), prox = s.goals.list.map(m => ({ m, st: M.statusMeta(m) })).filter(x => !x.st.concluida).sort((a, b) => (a.m.due || '9999').localeCompare(b.m.due || '9999'))[0];
+  const s = app.state, R = M.reserva(s, faixaDe(s)), prox = proximaMeta(s);
   if (!R.essencial && !prox && !s.tx.length) return null;
   return h('section', { class: 'folha pilha' }, h('h2', null, 'Reserva e metas'),
     R.essencial ? [h('p', null, h('strong', null, `Sua reserva cobre ${mesesTxt(R.cobertos)} de gastos essenciais`), ` (meta: ${R.meses} meses).`), blocos(R.cobertos, R.meses)]

@@ -2,7 +2,7 @@
 // argentino em reais (AwesomeAPI, ao vivo a cada minuto com a tela aberta, e a PTAX do Banco Central como dado oficial e reserva),
 // as 12 maiores criptomoedas (CoinGecko, a cada 10 min), conversor e o gráfico de 3 meses de cada ativo. As cotações ficam só na memória desta sessão (a lista de códigos revela a carteira);
 // o token e o contador de consultas ficam na chave `cot` do cofre cifrado.
-import { h, svg, brl, dec, dia, plural, toast, campo, janela, confirmar, tabela } from './ui.js';
+import { h, svg, brl, dec, dia, plural, toast, campo, janela, confirmar, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney, plain } from './parsers.js';
 import { termo } from './glossario.js';
 import * as C from './cotacoes-calc.js';
@@ -384,14 +384,31 @@ function conversorFolha(app) {
 }
 
 /* ---------- Tela ---------- */
+/** Topo da tela: o dólar (ou a primeira moeda escolhida) e as outras moedas numa linha, ao vivo. */
+function resumoCot(app) {
+  const el = h('div', { class: 'cot-resumo' });
+  const fn = () => {
+    const cods = cotDe(app).moedas, tem = cods.filter(k => mem.fx[k] || mem.ptax.get(k)?.d), k0 = tem.includes('USD') ? 'USD' : tem[0];
+    const val = k => mem.fx[k]?.preco ?? mem.ptax.get(k)?.d?.venda, vr = k => mem.fx[k]?.varPct ?? mem.ptax.get(k)?.d?.varPct;
+    const outras = tem.filter(k => k !== k0).slice(0, 4).map(k => `${C.MOEDAS[k][0]} ${fx$(val(k))}`).join(' · ');
+    const s = mem.fxs, fonte = k0 && (mem.fx[k0] ? `Comercial, AwesomeAPI ${quando(mem.fx[k0].hora || s.at)}.` : 'PTAX do Banco Central (a comercial não respondeu).');
+    const v0 = k0 && vr(k0);
+    el.replaceChildren(resumoTela({ rotulo: k0 ? `${C.MOEDAS[k0][0]} agora` : 'Moedas',
+      valor: k0 ? fx$(val(k0)) : (s.rodando || !s.tent ? 'Buscando…' : 'Sem cotação agora'),
+      frase: k0 ? [v0 != null && `${sinal(v0)}${p2(Math.abs(v0))}% hoje.`, outras && outras + '.', fonte].filter(Boolean).join(' ') : 'O app tenta de novo sozinho.',
+      acoes: [['Escolher as moedas', () => escolherMoedas(app)]] }));
+  };
+  fn(); return vivo(app, el, fn);
+}
+const detMoedas = app => verDetalhes('cotacoes-moedas', 'Ver cada moeda, a PTAX e as criptomoedas', moedasFolha(app), criptoFolha(app));
 function tela(app, t) {
   confere(app);
-  if (app.session.active) return [cab(t), moedasFolha(app), criptoFolha(app), conversorFolha(app), folha(null, h('p', null, 'As moedas e as criptomoedas funcionam em qualquer espaço, sem token. As cotações de ações e fundos usam o seu token da brapi, que fica só no seu cofre pessoal; para não dividir o token com o grupo, essa parte funciona apenas nas finanças pessoais.'),
+  if (app.session.active) return [cab(t), resumoCot(app), conversorFolha(app), detMoedas(app), folha(null, h('p', null, 'As moedas e as criptomoedas funcionam em qualquer espaço, sem token. As cotações de ações e fundos usam o seu token da brapi, que fica só no seu cofre pessoal; para não dividir o token com o grupo, essa parte funciona apenas nas finanças pessoais.'),
     h('div', null, h('button', { class: 'bt', onclick: () => app.trocaEspaco?.('') }, 'Ir para as finanças pessoais'))), rodapeFx()];
   const corpo = h('div', { class: 'pilha cot-corpo' }), tk = app.params.ativo && C.tickerOk(app.params.ativo);
   // As moedas, as criptomoedas e o conversor ficam fora do redesenho das ações: o relógio deles é outro e o conversor não perde o que está sendo digitado.
-  const bolsa = h('div', { class: 'pilha' }), fx = tk ? null : [moedasFolha(app), criptoFolha(app), conversorFolha(app)];
-  if (fx) corpo.append(...fx, bolsa);
+  const bolsa = h('div', { class: 'pilha' }), fx = tk ? null : [resumoCot(app), conversorFolha(app), detMoedas(app)];
+  if (fx) corpo.append(...fx, verDetalhes('cotacoes-acoes', 'Ver as ações e a carteira', bolsa));
   repinta = { el: corpo, fn: () => (fx ? bolsa : corpo).replaceChildren(...(tk ? detalhe(app, tk) : lista(app)).filter(Boolean)) };
   repinta.fn(); liga(app);
   if (tk) { if (!mem.serie.has(tk) && !mem.err.has(tk) && C.liberado(tk, !!cotDe(app).token) && !bloqueado(Date.now())) setTimeout(() => buscaSerie(app, tk), 0); }

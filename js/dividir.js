@@ -1,5 +1,5 @@
 // Dividir despesas (casal, família, república): regra de divisão, quem pagou, quem deve a quem e o Pix do acerto.
-import { h, svg, brl, pct, dia, mesNome, plural, toast, campo, janela, confirmar, tabela } from './ui.js';
+import { h, svg, brl, pct, dia, mesNome, plural, toast, campo, janela, confirmar, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { months, mesLocal } from './finance.js';
 import { termo } from './glossario.js';
@@ -378,7 +378,21 @@ function dividir(app, t) {
     h('button', { class: 'bt pri', onclick: () => editarPessoa(app) }, 'Incluir a primeira pessoa')))];
   const r = { ...C.calcula(s, ym), ym };
   if (sp.people.length < 2) return [...topo, pessoas(app)];
-  return [...topo, h('div', { class: 'pilha' }, acordo(app, r), resultado(app, r), h('div', { class: 'duas' }, regra(app, r), pessoas(app)), gastos(app, r), avulsas(app, r), historico(app, r))];
+  return [...topo, h('div', { class: 'pilha' }, resumoDividir(app, r), avisoAcordo(app), resultado(app, r),
+    verDetalhes('dividir', 'Ver o acordo, a regra, os gastos e o histórico', acordo(app, r), h('div', { class: 'duas' }, regra(app, r), pessoas(app)), gastos(app, r), avulsas(app, r), historico(app, r)))];
+}
+/** Topo: quem deve quanto a quem no mês. */
+function resumoDividir(app, r) {
+  const nome = nomes(dados(app.state)), M = mesNome(r.ym).toLowerCase(), n = r.transf.length, soma = r.transf.reduce((a, t) => a + t.valor, 0);
+  return resumoTela({ rotulo: `Acerto de ${M}`, tom: n ? null : 'pos',
+    valor: !n ? 'Nada a acertar' : brl(soma),
+    frase: !n ? (r.total ? `Gastos divididos: ${brl(r.total)}. Ninguém deve nada a ninguém.` : 'Ainda sem gastos para dividir neste mês.') : n === 1 ? `${nome(r.transf[0].de)} para ${nome(r.transf[0].para)}. Gastos divididos: ${brl(r.total)}.` : `Em ${plural(n, 'transferência', 'transferências')}. Gastos divididos: ${brl(r.total)}.` });
+}
+/** O pedido de revisão do acordo pede ação: fica fora do "Ver detalhes". */
+function avisoAcordo(app) {
+  const sp = dados(app.state); if (!sp.acordo?.modelo) return null;
+  const rev = C.revisao(sp, hoje()); if (!rev.length) return null;
+  return h('div', { class: 'nota aviso linha' }, h('span', { style: { flex: '1 1 220px' } }, 'Uma renda mudou ou o acordo já fez 6 meses.'), h('button', { class: 'bt', onclick: () => editarAcordo(app) }, 'Rever o acordo'));
 }
 
 export const TELAS = { dividir: ['Dividir despesas', dividir] };

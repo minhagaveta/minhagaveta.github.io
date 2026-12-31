@@ -1,5 +1,5 @@
 // Telas de: recorrentes. Lançamentos que se repetem (salário, aluguel, academia) e compras parceladas, lançados na data certa.
-import { h, brl, dia, plural, toast, campo, janela, confirmar } from './ui.js';
+import { h, brl, dia, plural, toast, campo, janela, confirmar, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { SPECIAL, RECEITA } from './state.js';
 import { merchantKey } from './finance.js';
@@ -21,6 +21,7 @@ const opcoesConta = (s, v) => [h('option', { value: '' }, 'Lançamento manual'),
 const radio = (name, value, atual, texto) => h('label', null, h('input', { type: 'radio', name, value, checked: value === atual }), texto);
 const mesmo = (app, st) => { try { return app.state === st; } catch { return false; } };
 const lista = nomes => { const u = [...new Set(nomes)]; return u.length <= 3 ? u.join(', ').replace(/, ([^,]*)$/, ' e $1') : u.slice(0, 3).join(', ') + '…'; };
+const VER = 5; // regras à vista antes do "Ver detalhes"
 /** Nome da regra sem o "x/n" da parcela. */
 const nomeRegra = (s, it) => s.recur.rules.find(r => r.id === it.rule)?.desc || it.desc;
 
@@ -173,15 +174,22 @@ function tela(app, t) {
     h('div', { class: 'linha rec-exemplos' }, h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.salario) }, 'Salário'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.aluguel) }, 'Aluguel'), h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, MODELOS.academia) }, 'Academia'),
       h('button', { class: 'bt', onclick: () => abrirNovaRegra(app, { parc: true }) }, 'Compra parcelada'), h('button', { class: 'bt txt', onclick: () => abrirNovaRegra(app) }, 'Outra')));
   if (!R.rules.length) return [cab(t, nova), h('div', { class: 'pilha recorrentes' }, intro, exemplos, comoFunciona())];
-  const out = [intro];
+  // Topo: quantas regras estão ativas, o que espera conferência e o próximo lançamento. Previsão, histórico, exemplos e a explicação ficam em "Ver detalhes".
+  const ativas = R.rules.filter(r => !C.terminou(r, hj)), esperam = C.prontos(s, hj).length;
+  const prox = ativas.map(r => [r, C.proxima(r, hj)]).filter(([, d]) => d).sort((a, b) => a[1].localeCompare(b[1]))[0];
+  const topo = resumoTela({ rotulo: 'Lançamentos automáticos', valor: plural(ativas.length, 'regra ativa', 'regras ativas'), tom: esperam ? 'acc' : null,
+    frase: [esperam ? `${plural(esperam, 'lançamento espera', 'lançamentos esperam')} você conferir.` : 'Nenhum lançamento esperando conferência.', prox && ` Próximo: ${prox[0].desc}, ${sinal(prox[0].amount)}, em ${dia(prox[1])}.`].filter(Boolean).join(''),
+    acoes: [['Nova regra', () => abrirNovaRegra(app), 'pri']] });
+  const out = [topo];
   // O que entrou sozinho agora há pouco
   if (ultimoAuto && ultimoAuto.st === s && R.lotes.some(l => l.id === ultimoAuto.lote)) {
     const a = ultimoAuto;
     out.push(h('div', { class: 'nota linha', role: 'status' }, h('span', { style: { flex: '1 1 260px' } }, [a.lancados.length && `Entraram sozinhos agora: ${a.lancados.map(i => `${i.desc} (${brl(i.amount)})`).join(', ')}.`, a.extrato.length && ` ${plural(a.extrato.length, 'já estava', 'já estavam')} na Gaveta (pelo extrato ou lançado na mão) e não ${a.extrato.length === 1 ? 'foi lançado' : 'foram lançados'} de novo.`].filter(Boolean).join('')),
       h('button', { class: 'bt', onclick: () => { ultimoAuto = null; desfazLote(app, s, a.lote); } }, 'Desfazer')));
   }
-  out.push(prontosFolha(app, hj), previsaoFolha(app, hj), regrasFolha(app, hj), loteFolha(app), exemplos, comoFunciona());
-  return [cab(t, nova), h('div', { class: 'pilha recorrentes' }, out.filter(Boolean))];
+  const pf = prontosFolha(app, hj), temProntos = C.prontos(s, hj).length > 0;
+  out.push(temProntos && pf, regrasFolha(app, hj), verDetalhes('recorrentes', 'Ver a previsão, o último lote e os exemplos', intro, !temProntos && pf, previsaoFolha(app, hj), loteFolha(app), exemplos, comoFunciona()));
+  return [cab(t), h('div', { class: 'pilha recorrentes' }, out.filter(Boolean))];
 }
 
 function prontosFolha(app, hj) {
@@ -227,7 +235,7 @@ function regrasFolha(app, hj) {
         h('button', { class: 'bt txt perigo', 'aria-label': `Excluir ${r.desc}`, onclick: async () => { if (await confirmar(`Excluir ${r.desc}`, 'A regra para de gerar lançamentos. O que já foi lançado continua nos seus lançamentos.', 'Excluir')) { C.excluirRegra(s, r.id); app.salvar(); toast('Regra excluída.'); } } }, 'Excluir')));
   };
   const ativas = s.recur.rules.filter(r => !C.terminou(r, hj)), fim = s.recur.rules.filter(r => C.terminou(r, hj));
-  return folha(`Suas regras (${s.recur.rules.length} de ${C.MAX_REGRAS})`, ativas.length ? h('ul', { class: 'pilha j' }, ativas.map(item)) : h('p', { class: 'mudo' }, 'Todas as regras já terminaram.'),
+  return folha(`Suas regras (${s.recur.rules.length} de ${C.MAX_REGRAS})`, ativas.length ? [h('ul', { class: 'pilha j' }, ativas.slice(0, VER).map(item)), ativas.length > VER && verDetalhes('recorrentes-regras', `Ver mais ${plural(ativas.length - VER, 'regra', 'regras')}`, h('ul', { class: 'pilha j' }, ativas.slice(VER).map(item)))] : h('p', { class: 'mudo' }, 'Todas as regras já terminaram.'),
     fim.length > 0 && h('details', null, h('summary', null, `Regras que já terminaram (${fim.length})`), h('ul', { class: 'pilha j' }, fim.map(item))));
 }
 

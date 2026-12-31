@@ -17,7 +17,7 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br|api\.coingecko\.com)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));
   let pedidosBC = 0;
   await p.route(/^https:\/\/api\.bcb\.gov\.br\/dados\/serie\/bcdata\.sgs\.25464\//, r => { pedidosBC++; r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '[{"data":"01/11/2026","valor":"5.80"}]' }); });
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const x of await p.locator('form input[type=checkbox]').all()) await x.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -127,6 +127,15 @@ const errs = [], ok = (c, m) => { if (!c) throw new Error('Falhou: ' + m); conso
   // 11. Estado antigo sem campos novos continua abrindo.
   await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.state.tools.debts = [{ id: 'v', name: 'Antiga', balance: 50000, rate: 300, min: 5000 }]; delete app.state.tools.saida; app.ir('ferramentas', { ferramenta: 'dividas' }); }); await espera();
   ok(await main.getByText('Antiga', { exact: true }).isVisible() && await main.getByRole('button', { name: 'Avaliar proposta: Antiga' }).isVisible(), 'dívida antiga abre com os botões novos');
+  // Tela resumida (dividas): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.ir('visao'); }); await p.waitForTimeout(400);
+  await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.ir('ferramentas', { ferramenta: 'dividas' }); }); await p.waitForTimeout(600);
+  ok(await main.locator('.resumo-tela').count() === 1 && await main.locator('details.ver-detalhes[data-det="dividas"]').evaluate(d => !d.open), 'dívidas abre com o resumo e o Ver detalhes fechado');
+  // Desafio das 52 semanas: resumo no topo, progresso do ano recolhido.
+  await p.evaluate(async () => { const { app } = await import('/js/app.js'); app.ir('ferramentas', { ferramenta: 'semanas' }); }); await p.waitForTimeout(500);
+  if (await main.getByRole('button', { name: 'Começar o desafio' }).count()) { await main.getByRole('button', { name: 'Começar o desafio' }).click(); await dlg().getByRole('button', { name: 'Salvar' }).click(); await espera(); }
+  ok(await main.locator('.resumo-tela').count() === 1 && await main.locator('details.ver-detalhes[data-det="semanas"]').evaluate(d => !d.open) && await main.locator('.grade52 button').count() === 52, '52 semanas com o resumo e a grade à vista');
   await br.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
   console.log('OK, sem erros no console.');

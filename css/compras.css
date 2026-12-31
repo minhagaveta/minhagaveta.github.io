@@ -36,3 +36,6 @@
 .cp-texto{width:100%;font:inherit;font-size:14px;line-height:1.45;padding:10px;border:1px solid var(--campob);border-radius:8px;background:var(--campo);color:var(--tinta);resize:vertical}
 .cp-links{flex-wrap:wrap;gap:8px}
 @media (max-width:480px){.cp-botoes .bt{flex:1 1 calc(50% - 6px)}.cp-cartao{padding:12px}}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.cp .resumo-valor{white-space:normal}

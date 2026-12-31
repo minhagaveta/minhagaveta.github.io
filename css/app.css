@@ -650,3 +650,20 @@ body:has(dialog[open]) .bt-duvidas,#app:has(main .pers-rodape) .bt-duvidas{displ
 .visao-mais[open] .mais-fecha{display:inline}
 .visao-mais-corpo{display:grid;gap:16px;margin-top:14px}
 .tambem-mais>summary{cursor:pointer;color:var(--pri);font-weight:600;padding:6px 0}
+/* Telas enxutas */
+.resumo-tela{display:grid;gap:4px}
+.resumo-rot{font-size:.82rem;letter-spacing:.04em;text-transform:uppercase;color:var(--tinta2);font-weight:600}
+.resumo-valor{font-family:Fraunces,serif;font-size:2rem;line-height:1.1;margin:0;color:var(--tinta)}
+.resumo-tela[data-tom=pos] .resumo-valor{color:var(--ok)}
+.resumo-tela[data-tom=neg] .resumo-valor{color:var(--erro)}
+.resumo-tela[data-tom=acc] .resumo-valor{color:var(--ouro)}
+.resumo-frase{margin:0}
+.resumo-acoes{margin-top:8px}
+.ver-detalhes{margin:4px 0}
+.ver-detalhes>summary{list-style:none;cursor:pointer;padding:12px 16px;border:1px dashed var(--linha);border-radius:14px;background:var(--folha2);color:var(--pri);font-weight:600}
+.ver-detalhes>summary::-webkit-details-marker{display:none}
+.ver-detalhes .det-fecha,.ver-detalhes[open] .det-abre{display:none}
+.ver-detalhes[open] .det-fecha{display:inline}
+.ver-detalhes-corpo{margin-top:14px}
+@media print{.ver-detalhes>summary{display:none}.ver-detalhes-corpo{display:block!important}}
+.resumo-valor{text-align:left;white-space:normal;overflow-wrap:anywhere}

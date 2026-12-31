@@ -2,7 +2,7 @@
 // Aba Aluguel: reajuste pelo índice do contrato (IGP-M e IPCA buscados no Banco Central; IVAR digitado), multa de saída, garantia e base do carnê-leão.
 // Aba Plano de saúde: boleto novo comparado com o teto da ANS, retroativo, faixa de idade e prazos de reembolso.
 // "Aplicar reajuste" troca o valor do lançamento automático ligado dali em diante (a regra antiga termina na véspera). Tudo é estimativa; confira no contrato.
-import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
+import { h, brl, dia, mesNome, plural, toast, campo, janela, confirmar, icone, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { avisoEstimativa } from './legal.js';
 import { indicePeriodo, taxaAtual } from './taxas.js';
@@ -266,13 +266,14 @@ function cartaoAluguel(app, c, hj) {
     h('div', { class: 'linha ct-topo' }, h('h2', null, AL.nomeDe(c)), h('span', { class: 'chip' }, c.papel === 'recebo' ? 'Recebo' : 'Pago'), h('span', { class: 'empurra num ct-mensal' }, brl(c.valor), h('small', { class: 'mudo' }, ' por mês'))),
     h('p', { class: 'mudo peq' }, `Reajuste pelo ${I.nome}. Contrato de ${dia(c.inicio)} a ${dia(S.fim)} (${c.meses} meses)${S.venceu ? ', já sem prazo (segue valendo até alguém avisar)' : ''}.`),
     blocoReajuste(app, c, hj),
+    verDetalhes('ct-aluguel-' + c.id, c.papel === 'recebo' ? 'Ver o lançamento automático, a garantia, o carnê-leão e o histórico' : 'Ver o lançamento automático, a saída, a garantia e o histórico',
     blocoLigacao(app, { id: c.recurId, nome: c.nome || 'Aluguel', valor: c.valor, sinal: c.papel === 'recebo' ? 1 : -1, cat: c.papel === 'recebo' ? '_receita' : 'moradia', dia: c.diaPag, palavras: ['aluguel', 'locacao', 'imobiliaria'], liga: id => { c.recurId = id; } }),
     c.papel === 'pago' && blocoSaida(c),
     blocoGarantia(app, c),
     c.papel === 'recebo' && blocoCarne(app, c),
     hist.length > 0 && explica(`Reajustes guardados (${hist.length})`, h('ul', { class: 'ct-hist' }, hist.map((x, i) => h('li', null,
       h('span', null, `${dia(x.aniv)}: ${brl(x.de)} → ${brl(x.para)} (${pctTxt(x.pct, true)}, ${AL.INDICES[x.indice].nome})`),
-      i === 0 && h('button', { type: 'button', class: 'bt txt', onclick: async () => { if (await confirmar('Desfazer o último reajuste', `O aluguel volta a ${brl(x.de)}.${x.regra ? ' O lançamento automático volta a ser como era.' : ''}${x.conta ? ' A conta da diferença sai das contas a vencer.' : ''}`, 'Desfazer', false)) desfazAluguel(app, app.state, c.id); } }, 'Desfazer'))))),
+      i === 0 && h('button', { type: 'button', class: 'bt txt', onclick: async () => { if (await confirmar('Desfazer o último reajuste', `O aluguel volta a ${brl(x.de)}.${x.regra ? ' O lançamento automático volta a ser como era.' : ''}${x.conta ? ' A conta da diferença sai das contas a vencer.' : ''}`, 'Desfazer', false)) desfazAluguel(app, app.state, c.id); } }, 'Desfazer')))))),
     h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt', onclick: () => editarAluguel(app, c) }, 'Editar'),
       h('button', { type: 'button', class: 'bt txt perigo', onclick: async () => {
         if (!await confirmar('Excluir o contrato', 'Sai o contrato e o histórico de reajustes. O lançamento automático e o que já foi lançado continuam.', 'Excluir')) return;
@@ -284,17 +285,29 @@ function abaAluguel(app) {
   const e = E(app), hj = hoje();
   const novos = h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', onclick: () => editarAluguel(app, null, 'pago') }, 'Eu pago aluguel'), h('button', { type: 'button', class: 'bt', onclick: () => editarAluguel(app, null, 'recebo') }, 'Eu recebo aluguel'));
   const intro = h('p', { class: 'mudo' }, 'Guarde o contrato de aluguel, de quem paga ou de quem recebe. A Gaveta lembra o aniversário do contrato, estima o reajuste pelo índice combinado e, com um toque, atualiza o lançamento automático do aluguel.');
-  return [
-    e.aluguel.length ? intro : folha(null, intro, novos),
+  if (!e.aluguel.length) return [folha(null, intro, novos), ...explicaAluguel()];
+  return [resumoAluguel(e.aluguel, hj),
     ...e.aluguel.map(c => cartaoAluguel(app, c, hj)),
-    e.aluguel.length > 0 && e.aluguel.length < AL.MAX_CONTRATOS && folha('Outro contrato', novos),
+    verDetalhes('ct-aluguel', 'Ver como o reajuste funciona e incluir outro contrato', intro,
+      e.aluguel.length < AL.MAX_CONTRATOS && folha('Outro contrato', novos), ...explicaAluguel())];
+}
+/** Topo da aba Aluguel: o reajuste que chegou ou o próximo, do contrato mais perto. */
+function resumoAluguel(lista, hj) {
+  const xs = lista.map(c => ({ c, S: AL.situacao(c, hj) })).filter(x => x.S.alvo).sort((a, b) => !!b.S.pendente - !!a.S.pendente || a.S.alvo.localeCompare(b.S.alvo)), x = xs[0];
+  if (!x) return resumoTela({ rotulo: 'Aluguel', valor: brl(lista[0].valor), frase: `${AL.nomeDe(lista[0])}, por mês.` });
+  const { c, S } = x, I = AL.INDICES[c.indice], est = !S.pendente && c.estimativa?.aniv === S.alvo ? c.estimativa : null;
+  return resumoTela({ rotulo: S.pendente ? 'Reajuste do aluguel para conferir' : 'Próximo reajuste do aluguel', valor: dia(S.alvo), tom: S.pendente ? 'acc' : null,
+    frase: `${AL.nomeDe(c)}: ${brl(c.valor)} por mês, pelo ${I.nome}.${est ? ` Estimativa de ${pctTxt(est.pct, true)}, cerca de ${brl(AL.valorReajustado(c, est.pct))}; confira no contrato.` : ''}${S.pendente ? ' Confira o percentual e aplique abaixo.' : ''}` });
+}
+function explicaAluguel() {
+  return [
     explica('Como o reajuste do aluguel funciona',
       'O aluguel sobe uma vez por ano, no aniversário do contrato. O índice (IGP-M, IPCA, IVAR ou outro) está numa cláusula do contrato. A conta soma a variação dos 12 meses que terminam no mês anterior ao aniversário: para um contrato de 10 de janeiro, de janeiro a dezembro do ano anterior.',
       'Se o índice ficar negativo, depende do que o contrato diz: muitos mantêm o valor. Reajuste com menos de 1 ano do último não vale (Lei 10.192/2001). Depois de 3 anos, dá para rever o valor de mercado, por acordo ou na Justiça (arts. 18 e 19 da Lei do Inquilinato).',
       'A Gaveta só calcula e cita o contrato e a lei: quem combina o valor são você e a outra parte.'),
     h('footer', { class: 'pilha j ct-rodape' }, avisoEstimativa(AVISO),
       h('p', { class: 'mudo peq' }, 'Fontes: ', linkOficial(AL.FONTES.lei8245.link, AL.FONTES.lei8245.nome), ' (multa proporcional no art. 4º, aviso de 30 dias no art. 6º, garantias nos arts. 37 e 38); ', linkOficial(AL.FONTES.lei10192.link, AL.FONTES.lei10192.nome), '; ', linkOficial(AL.FONTES.rir.link, AL.FONTES.rir.nome), '. IGP-M, IPCA e IGP-DI: Banco Central, séries 189, 433 e 190. Conferido em 31/12/2026.')),
-  ].filter(Boolean);
+  ];
 }
 
 /* =================== PLANO DE SAÚDE =================== */
@@ -335,10 +348,11 @@ function resumoPlano(app, sa, hj) {
     SA.temTeto(p) && h('p', { class: 'peq' }, t ? `Teto da ANS para planos individuais de ${mesTxt(t.de)} a ${mesTxt(t.ate)}: ${pctTxt(t.pct)} (${t.fonte}).` : `O teto da ANS do ciclo que começa em maio de ${SA.cicloDe(pend || ym)} ainda não saiu (aguardando a ANS).`),
     p.tipo !== 'individual' && p.tipo !== '?' && h('p', { class: 'mudo peq' }, 'Plano coletivo: não há teto da ANS. Veja abaixo como conferir.'),
     p.tipo === 'individual' && !SA.temTeto(p) && h('p', { class: 'mudo peq' }, SA.TEXTOS.antigo),
+    verDetalhes('ct-plano-card', 'Ver o lançamento automático e o histórico',
     blocoLigacao(app, { id: p.recurId, nome: 'Plano de saúde', valor: p.valor, sinal: -1, cat: 'saude', dia: 10, palavras: ['plano', 'saude', 'unimed', 'amil', 'hapvida', 'sulamerica', 'bradesco saude'], liga: id => { p.recurId = id; } }),
     hist.length > 0 && explica(`Reajustes guardados (${hist.length})`, h('ul', { class: 'ct-hist' }, hist.map((x, i) => h('li', null,
       h('span', null, `${mesTxt(x.ym)}: ${brl(x.antes)} → ${brl(x.depois)} (${pctTxt(x.pct, true)})${x.retro ? `, diferença de ${brl(x.retro)}` : ''}`),
-      i === 0 && h('button', { type: 'button', class: 'bt txt', onclick: async () => { if (await confirmar('Desfazer o último reajuste', `A mensalidade volta a ${brl(x.antes)}.`, 'Desfazer', false)) desfazPlano(app, app.state); } }, 'Desfazer'))))),
+      i === 0 && h('button', { type: 'button', class: 'bt txt', onclick: async () => { if (await confirmar('Desfazer o último reajuste', `A mensalidade volta a ${brl(x.antes)}.`, 'Desfazer', false)) desfazPlano(app, app.state); } }, 'Desfazer')))))),
     h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt txt', onclick: () => editarPlano(app) }, 'Editar'),
       h('button', { type: 'button', class: 'bt txt perigo', onclick: async () => {
         if (!await confirmar('Excluir o plano', 'Sai o plano e o histórico de reajustes. As pessoas e os reembolsos continuam guardados.', 'Excluir')) return;
@@ -531,7 +545,15 @@ function abaPlano(app) {
       h('p', { class: 'mudo peq' }, 'A Gaveta não busca nada na operadora: tudo fica no seu aparelho. Fontes: ANS (tetos de 6,06% para maio de 2025 a abril de 2026 e de 5,11% para maio de 2026 a abril de 2027; FAQ do reajuste 2026; ', linkOficial(SA.LINKS.entenda, 'Entenda o reajuste'), '; faixa etária; reembolso), Lei 9.656/1998 e RN 63/2003. Conferido em 31/12/2026.')),
   ];
   if (!sa.plano) return [folha(null, intro, h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', id: 'ct-cad-plano', onclick: () => editarPlano(app) }, 'Cadastrar o plano'))), ...comum].filter(Boolean);
-  return [intro, resumoPlano(app, sa, hj), boletoNovo(app, sa, hj), ...comum].filter(Boolean);
+  const atrasados = sa.reembolsos.filter(r => SA.statusReembolso(r, hj) === 'atrasado').length;
+  return [topoPlano(sa, hj), atrasados > 0 && h('p', { class: 'nota aviso' }, `${plural(atrasados, 'reembolso passou', 'reembolsos passaram')} do prazo. Veja em Reembolsos, abaixo.`),
+    resumoPlano(app, sa, hj), boletoNovo(app, sa, hj), verDetalhes('ct-plano', 'Ver faixa de idade, reembolsos e tetos da ANS', intro, ...comum)].filter(Boolean);
+}
+/** Topo da aba Plano: o mês do próximo reajuste anual e a mensalidade de hoje. */
+function topoPlano(sa, hj) {
+  const p = sa.plano, ym = hj.slice(0, 7), pend = SA.pendente(p, ym), prox = SA.proximoAniv(p, ym), alvo = pend || prox;
+  return resumoTela({ rotulo: pend ? 'Reajuste do plano para conferir' : 'Próximo reajuste do plano', valor: alvo ? mesNome(alvo) : MESES[p.aniv - 1], tom: pend ? 'acc' : null,
+    frase: `Mensalidade de hoje: ${brl(p.valor)}.${pend ? ' Quando vier o boleto novo, confira abaixo.' : ''}` });
 }
 
 /* ---------- Tela ---------- */

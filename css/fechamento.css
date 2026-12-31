@@ -78,3 +78,6 @@
   .fech-navega .bt{flex:1}
 }
 @media print{.fech-roteiro{display:none}}
+
+/* Telas enxutas: o número do resumo pode quebrar linha no celular (não alarga a tela) */
+.fech-tela .resumo-valor{white-space:normal}

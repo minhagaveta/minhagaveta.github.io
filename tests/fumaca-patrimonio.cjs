@@ -11,7 +11,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -32,7 +32,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   const ok = (cond, msg) => { if (!cond) throw new Error('Falhou: ' + msg); console.log('  ok: ' + msg); };
   const vai = async h => { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(400); };
   const dlg = () => p.locator('dialog[open]');
-  const frase = () => p.locator('main .frase').first().innerText();
+  const frase = () => p.locator('main .resumo-tela .resumo-valor').first().innerText();
   await vai('patrimonio');
   const antes = await frase();
   await p.getByRole('button', { name: 'Incluir bem' }).click(); await dlg().getByLabel('Nome').fill('Carro'); await dlg().getByLabel('Tipo').selectOption('veiculo'); await dlg().getByLabel('Valor estimado').fill('40.000,00'); await dlg().getByRole('button', { name: 'Incluir' }).click(); await p.waitForTimeout(300);
@@ -62,6 +62,21 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await vai('visao'); await vai('independencia');
   ok((await p.locator('#fire-gasto').inputValue()) === '5.000,00' && (await p.locator('#fire-base').inputValue()) === 'liquido' && (await p.locator('#fire-juro').inputValue()) === '3', 'premissas ficam salvas');
   if (shots) await p.screenshot({ path: path.join(shots, 'independencia-depois.png'), fullPage: true });
+  // Telas enxutas: sem a chave que abre tudo, o número principal fica no topo e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await vai('visao'); await vai('patrimonio');
+  ok(await p.locator('main .resumo-tela').getByText('Patrimônio líquido').isVisible() && /R\$/.test(await frase()), 'patrimônio: resumo com o patrimônio líquido');
+  ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open) && await p.locator('ul.conta-pat').isHidden(), 'patrimônio: detalhes começam fechados');
+  await p.locator('main .resumo-tela').getByRole('button', { name: 'Contas e bens' }).click(); await p.waitForTimeout(300);
+  ok(await p.getByRole('button', { name: 'Incluir bem' }).isVisible(), 'patrimônio: Contas e bens abre os detalhes');
+  if (shots) await p.screenshot({ path: path.join(shots, 'patrimonio-enxuta.png'), fullPage: false });
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+  await vai('visao'); await vai('independencia');
+  ok(await p.locator('main .resumo-tela').getByText('Falta para a independência').isVisible() || await p.locator('main .resumo-tela .resumo-valor', { hasText: 'Já chegou' }).isVisible(), 'independência: resumo com quanto falta');
+  ok(await p.locator('#fire-gasto').isVisible() && await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open), 'independência: premissas à vista e detalhes fechados');
+  ok((await p.locator('main').innerText()).includes('Conteúdo educativo, não é recomendação de investimento.'), 'independência: aviso fora dos detalhes');
+  if (shots) await p.screenshot({ path: path.join(shots, 'independencia-enxuta.png'), fullPage: true });
+  await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
   await vai('visao'); ok(await p.getByRole('heading', { name: 'Resumo do mês' }).count() === 1, 'resumo do mês na Visão geral');
   if (shots) await p.screenshot({ path: path.join(shots, 'visao-depois.png'), fullPage: true });
   await br.close(); srv.close();

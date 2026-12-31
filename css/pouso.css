@@ -22,3 +22,5 @@
 .po-rodape{border-top:1px solid var(--linha);padding-top:12px}.po-rodape p{margin:0}
 @media (max-width:640px){.po-grande{font-size:22px}.po-barra{grid-template-columns:70px 1fr auto}}
 .po-crise-frase{font-weight:650;font-size:17px;margin:0}
+/* Resumo do topo: a frase do tempo quebra a linha no celular */
+.po-resumo .resumo-valor{white-space:normal;text-align:left;font-size:1.7rem}

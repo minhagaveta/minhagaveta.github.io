@@ -1,6 +1,6 @@
 // Tela "Saldo previsto" e o cartão do topo da Visão geral ("Livre até o salário", previsão do mês e Próximo passo do dia).
 // Tudo é calculado no aparelho, a cada abertura; a projeção não é guardada. A edição de cada item é feita na tela de origem.
-import { h, svg, brl, brl0, dec, dia, plural, toast, campo, janela } from './ui.js';
+import { h, svg, brl, brl0, dec, dia, plural, toast, campo, janela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as C from './previsto-calc.js';
 import * as RC from './recorrentes-calc.js';
@@ -214,36 +214,40 @@ function tela(app, t) {
   const partes = [cab(t)];
   if (!pr.temSaldo) partes.push(folhaSaldo(app));
   if (pedeSalario) partes.push(folhaSalario(app));
+  // Fora do "Ver detalhes": o resumo (livre por dia), o aviso de negativo e o que falta cadastrar. O resto fica recolhido.
+  const det = [];
+  const abreLista = () => { const el = document.getElementById('pv-lista'); el?.closest('details.ver-detalhes')?.setAttribute('open', ''); el?.scrollIntoView({ behavior: 'smooth' }); };
   if (pr.temSaldo) {
     const n = pr.negativo, maior = n?.pesam[0];
-    partes.push(h('section', { class: 'folha pilha pv-resumo', 'aria-labelledby': 'pv-t' },
-      h('span', { class: 'olho-ouro', id: 'pv-t' }, rotuloLivre(l)),
-      h('p', { class: 'frase' }, l.falta ? h('span', { class: 'neg' }, textoCurto(l)) : [h('b', null, brl0(l.porDia)), ' por dia']),
-      h('p', { class: 'mudo' }, l.falta ? `Os compromissos até ${dia(l.ate)} passam o saldo em ${brl(l.falta)}.` : `${brl(l.total)} livres em ${plural(l.dias, 'dia', 'dias')}${l.gastoHoje ? `. Hoje você já gastou ${brl(l.gastoHoje)} e ainda dá ${brl(l.hojeResta)}` : ''}.`),
-      h('p', { class: 'mudo peq' }, `Saldo de partida: ${brl(pr.base.valor)} (${pr.base.conhecidas.join(' e ')}, de ${dia(pr.base.data)}). `, h('button', { type: 'button', class: 'bt txt', onclick: () => atualizarSaldo(app, pr) }, 'Atualizar o saldo')),
-      n ? h('div', { class: 'nota aviso pilha j pv-neg', role: 'note' },
+    partes.push(h('div', { class: 'pilha pv-resumo' },
+      resumoTela({ rotulo: rotuloLivre(l), valor: textoCurto(l), tom: l.falta ? 'neg' : 'pos',
+        frase: l.falta ? `Os compromissos até ${dia(l.ate)} passam o saldo em ${brl(l.falta)}.` : `${brl(l.total)} livres em ${plural(l.dias, 'dia', 'dias')}${l.gastoHoje ? `. Hoje você já gastou ${brl(l.gastoHoje)} e ainda dá ${brl(l.hojeResta)}` : ''}.`,
+        acoes: [['Atualizar o saldo', () => atualizarSaldo(app, pr)], !n && pr.eventos.length > 0 && ['Ver o que vem aí', abreLista]].filter(Boolean) }),
+      n && h('div', { class: 'nota aviso pilha j pv-neg', role: 'note' },
         h('p', null, h('strong', null, `${Mai(C.quando(n.date, hj))} fica ${brl(-n.valor)} negativo.`), n.pesam.length ? ` Pesam: ${n.pesam.map(e => e.nome).join(' e ')}.` : ''),
         pr.custo.total > 0 && h('p', { class: 'peq' }, `Se ficar no cheque especial, pode custar uns ${brl(pr.custo.total)} (juros de ${brl(pr.custo.juros)} e IOF de ${brl(pr.custo.iof)}) nos ${pr.dias} dias. Estimativa com ${dec(P.taxaCheque / 100, 2)}% ao mês; seu banco pode cobrar menos: veja o contrato.`),
-        h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => document.getElementById('pv-lista')?.scrollIntoView({ behavior: 'smooth' }) }, 'Ver o que pesa'),
-          maior && h('button', { type: 'button', class: 'bt txt', onclick: () => app.ir(maior.tela) }, 'Mudar a data')))
-        : pr.negativoRitmo ? h('p', { class: 'nota pv-neg' }, `Só com os compromissos, o saldo não fica negativo. No ritmo de gastos de sempre, ficaria negativo ${C.quando(pr.negativoRitmo.date, hj)}.`)
-          : h('p', { class: 'nota pv-ok' }, `O saldo não fica negativo nos próximos ${pr.dias} dias. Ponto mais baixo: ${brl(pr.minimo.valor)} ${C.quando(pr.minimo.date, hj)}.`)));
-    partes.push(folha(`Próximos ${pr.dias} dias`, grafico(pr),
-      h('p', { class: 'mudo peq' }, `Ponto mais baixo: ${brl(pr.minimo.valor)} em ${dia(pr.minimo.date)}${pr.ritmo.dia ? `; com o dia a dia, ${brl(pr.minimoRitmo.valor)} em ${dia(pr.minimoRitmo.date)}` : ''}. A linha cheia soma só o que está cadastrado; a tracejada desconta também o gasto do dia a dia de costume.`)));
+        h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: abreLista }, 'Ver o que pesa'),
+          maior && h('button', { type: 'button', class: 'bt txt', onclick: () => app.ir(maior.tela) }, 'Mudar a data')))));
+    det.push(h('p', { class: 'mudo peq' }, `Saldo de partida: ${brl(pr.base.valor)} (${pr.base.conhecidas.join(' e ')}, de ${dia(pr.base.data)}).`),
+      !n && (pr.negativoRitmo ? h('p', { class: 'nota pv-neg' }, `Só com os compromissos, o saldo não fica negativo. No ritmo de gastos de sempre, ficaria negativo ${C.quando(pr.negativoRitmo.date, hj)}.`)
+        : h('p', { class: 'nota pv-ok' }, `O saldo não fica negativo nos próximos ${pr.dias} dias. Ponto mais baixo: ${brl(pr.minimo.valor)} ${C.quando(pr.minimo.date, hj)}.`)),
+      folha(`Próximos ${pr.dias} dias`, grafico(pr),
+        h('p', { class: 'mudo peq' }, `Ponto mais baixo: ${brl(pr.minimo.valor)} em ${dia(pr.minimo.date)}${pr.ritmo.dia ? `; com o dia a dia, ${brl(pr.minimoRitmo.valor)} em ${dia(pr.minimoRitmo.date)}` : ''}. A linha cheia soma só o que está cadastrado; a tracejada desconta também o gasto do dia a dia de costume.`)));
   }
   const m = pr.mes;
-  if (m) partes.push(folha(`Como ${C.nomeMes(m.ym)} deve fechar`,
+  if (m) det.push(folha(`Como ${C.nomeMes(m.ym)} deve fechar`,
     h('p', { class: 'frase' }, fraseMes(m)),
     h('dl', { class: 'trio pv-mes-num' }, [['Já entrou', brl(m.entrou)], ['Já saiu', brl(m.saiu)], ['Ainda deve entrar', brl(m.restoEntra)], ['Ainda deve sair', brl(m.restoSai + m.diaADia)]].map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))),
     h('p', { class: 'mudo peq' }, `"Ainda deve sair" junta contas, automáticos e despesas do ano que vencem até o fim do mês${m.diaADia ? ` e uns ${brl0(m.diaADia)} de dia a dia nos ${plural(m.diasRestantes + 1, 'dia', 'dias')} que faltam` : ''}. Fatura de cartão não entra: a compra já contou no dia em que foi feita.`)));
-  partes.push(listaEventos(app, pr));
+  det.push(listaEventos(app, pr));
   const pend = [
     ...pr.semData.map(c => [`O cartão ${c} está sem o dia de fechamento e de vencimento, então a fatura não entra na previsão.`, 'Informar as datas', 'cartoes']),
     ...pr.semValor.map(c => [`A conta ${c} está sem valor e não achei pagamentos parecidos: ela não entra na previsão.`, 'Pôr o valor', 'contas']),
   ];
   if (pend.length) partes.push(folha('Para a previsão ficar completa', h('ul', { class: 'avisos' }, pend.map(([m2, b, tl]) => h('li', { class: 'nota aviso linha' }, h('span', { style: { flex: '1 1 220px' } }, m2), h('button', { class: 'bt', onclick: () => app.ir(tl) }, b))))));
-  partes.push(ajustes(app, pr, sal));
-  partes.push(h('p', { class: 'mudo peq' }, 'É uma estimativa feita no seu aparelho com o que está cadastrado e com o seu gasto de costume. Não é garantia: confira sempre o saldo no banco. Vencimento em fim de semana ou feriado bancário aparece no dia útil seguinte, quando pode ser pago sem multa.'));
+  det.push(ajustes(app, pr, sal));
+  det.push(h('p', { class: 'mudo peq' }, 'É uma estimativa feita no seu aparelho com o que está cadastrado e com o seu gasto de costume. Não é garantia: confira sempre o saldo no banco. Vencimento em fim de semana ou feriado bancário aparece no dia útil seguinte, quando pode ser pago sem multa.'));
+  partes.push(verDetalhes('previsto', pr.temSaldo ? 'Ver o gráfico, o mês e o que vem aí' : 'Ver detalhes', det));
   return partes;
 }
 

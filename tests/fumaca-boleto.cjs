@@ -20,7 +20,7 @@ async function entrar(br, simula) {
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && errs.push('console: ' + m.text()));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas (Visão geral e Cotações) sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   if (simula) await p.addInitScript(SIMULA);
   await p.goto(srv.url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
@@ -52,6 +52,13 @@ async function entrar(br, simula) {
     ok(!/undefined|null/.test(await p.locator('main').innerText()), 'sem texto undefined/null na tela');
     ok(await p.getByRole('button', { name: 'Ligar a câmera', exact: true }).count() === 0 && await p.getByText('Por uma foto').count() === 0, 'sem botão de câmera nem de foto');
     await p.screenshot({ path: path.join(shots, `1-digitar${cel}.png`), fullPage: true });
+    // Tela enxuta: sem a chave que abre tudo, digitar ou colar fica no topo e a explicação começa fechada.
+    await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); Object.keys(localStorage).filter(k => k.startsWith('gaveta-det-')).forEach(k => localStorage.removeItem(k)); });
+    await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = 'boleto'; }); await p.waitForTimeout(400);
+    ok(await p.locator('main section.folha h2').first().innerText() === 'Digitar ou colar' && await p.locator('#bl-codigo').isVisible() && await p.locator('main .resumo-tela').count() === 0, 'sem leitor: digitar ou colar no topo, sem resumo');
+    ok(await p.locator('main details.ver-detalhes').evaluateAll(ds => ds.length === 1 && !ds[0].open), 'explicação começa fechada');
+    await p.screenshot({ path: path.join(shots, `1b-enxuta${cel}.png`), fullPage: false });
+    await p.evaluate(() => localStorage.setItem('gaveta-detalhes-abertos', '1'));
     // Linha com erro de digitação
     await p.getByLabel('Código do boleto ou do Pix').fill(linha.slice(0, 12) + ((+linha[12] + 1) % 10) + linha.slice(13)); await p.getByRole('button', { name: 'Ler código' }).click();
     ok(await p.getByText('O 2º bloco da linha digitável não confere').isVisible(), 'erro de digitação avisado');

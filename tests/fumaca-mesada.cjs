@@ -15,7 +15,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.route('https://api.bcb.gov.br/**', r => r.abort('internetdisconnected'));
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'export const SUPABASE_URL="",SUPABASE_ANON_KEY="",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="";' }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' })); // moedas sem rede
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-detalhes-abertos', '1'); localStorage.setItem('gaveta-passo-perfil', '1'); } catch {} });
   await p.goto(url);
   await p.getByRole('tab', { name: 'Criar conta' }).click(); await p.getByLabel('E-mail').fill('teste@exemplo.com'); await p.getByLabel('Crie uma senha').fill(PW); await p.getByLabel('Repita a senha').fill(PW); for (const c of await p.locator('form input[type=checkbox]').all()) await c.check(); await p.getByRole('button', { name: 'Criar conta' }).click();
   await p.getByRole('checkbox', { name: /Guardei/ }).check(); await p.getByRole('button', { name: 'Continuar' }).click();
@@ -93,6 +93,11 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.locator('#ms-cr-sair').click(); const [x2, y2] = (await dlg.locator('label').innerText()).match(/(\d+) × (\d+)/).slice(1).map(Number);
   await dlg.locator('#ms-cr-conta').fill(String(x2 * y2)); await dlg.getByRole('button', { name: 'Sair' }).click(); await p.waitForTimeout(400); assert.equal(await p.locator('#ms-crianca').count(), 0);
 
+  // Tela resumida (mesada): sem a chave que abre tudo, o resumo aparece e o "Ver detalhes" começa fechado.
+  await p.evaluate(() => { localStorage.removeItem('gaveta-detalhes-abertos'); for (const k of Object.keys(localStorage)) if (k.startsWith('gaveta-det-')) localStorage.removeItem(k); });
+  await p.evaluate(() => { location.hash = 'visao'; }); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = 'mesada'; }); await p.waitForTimeout(600);
+  if (await p.locator('.resumo-tela').count() !== 1 || await p.locator('details.ver-detalhes[data-det="mesada"]').count() !== 1 || await p.locator('details.ver-detalhes[data-det="mesada"]').evaluate(d => d.open)) throw new Error('Falhou: tela mesada resumida');
+  console.log('ok: tela mesada abre com o resumo e o Ver detalhes fechado');
   // Editar o valor vale só para frente; excluir apaga tudo da criança e avisa das cópias antigas.
   await p.locator('#ms-editar').click(); await dlg.locator('#ms-valor').fill('10,00'); await dlg.getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(300);
   m = await st(); assert.equal(m.filhos[0].valor, 1000); assert.equal(m.filhos[0].antes.length, 1); assert.equal(m.filhos[0].antes[0].valor, 700);

@@ -1,5 +1,5 @@
 // Tela "Renda fixa e CDI": taxas do Banco Central, comparador líquido, marcação a mercado, "Ganhei do CDI?" e vencimentos.
-import { h, brl, dec, dia, plural, campo, barras, tabela } from './ui.js';
+import { h, brl, dec, dia, plural, campo, barras, tabela, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import { avisoInvestimento } from './legal.js';
@@ -34,7 +34,9 @@ function tela(app, t) {
   };
   const lista = h('div', { class: 'abas rf-abas', role: 'tablist', 'aria-label': 'Ferramentas de renda fixa' }, ABAS.map(([k, n]) => { const b = h('button', { type: 'button', role: 'tab', id: 'rf-aba-' + k, 'data-k': k, onclick: () => mostra(k) }, n); botoes.push(b); return b; }));
   mostra(aba);
-  return [cab(t), h('div', { class: 'pilha' }, taxasHoje(), lista, corpo, rodape())];
+  const cdi = taxaAtual('cdi'), sel = taxaAtual('selic'), ip = taxaAtual('ipca12'), po = taxaAtual('poupanca');
+  const topo = resumoTela({ rotulo: 'CDI hoje', valor: p2(cdi.valor) + ' ao ano', frase: `Selic ${p2(sel.valor)}, poupança ${p2(po.valor)} e inflação (IPCA) de ${p2(ip.valor)} em 12 meses.${[cdi, sel, ip, po].some(x => x.reserva) ? ' Últimos valores guardados no app; confira.' : ''}` });
+  return [cab(t), h('div', { class: 'pilha' }, topo, lista, corpo, verDetalhes('rendafixa-taxas', 'Ver as taxas de referência e a fonte', taxasHoje()), rodape())];
 }
 
 /* ---------- Taxas de hoje ---------- */
@@ -121,7 +123,7 @@ function comparar(app) {
         h('p', { class: 'mudo peq' }, 'Começam com as taxas de hoje do Banco Central. Mude para testar outros cenários: o app supõe a mesma taxa durante todo o prazo.'),
         h('div', { class: 'grade' }, campo('CDI, % ao ano', tx.cdi), campo('Selic, % ao ano', tx.selic), campo('IPCA suposto, % ao ano', tx.ipca, `Hoje: ${p2(ipcaH)} em 12 meses (IBGE).`)), hojeBt)),
       erro),
-    folha('Resultado', saida), explicaComparar()];
+    folha('Resultado', saida), verDetalhes('rendafixa-comparar', 'Ver como a conta é feita', explicaComparar())];
 }
 function cartaoOferta(i, valor, primeiro) {
   const linhas = [['Valor bruto', brl(i.bruto)], i.iof > 0 && ['IOF', '− ' + brl(i.iof)], ['Imposto de Renda', i.ir ? `− ${brl(i.ir)} (${dec(i.aliqIr * 100, 1)}%)` : i.textoIR], i.custodia > 0 && ['Custódia da B3', '− ' + brl(i.custodia)], ['Garantia', i.garantia], ['Liquidez', i.liquidez]].filter(Boolean);
@@ -170,12 +172,12 @@ function mercado(app) {
       h('dl', { class: 'trio' }, h('div', null, h('dt', null, `Se a taxa do mercado subir ${dec(d, 2)} ponto${d === 1 ? '' : 's'}`), h('dd', { class: 'rf-cai' }, `${dec(sobe, 2)}%`), h('dd', { class: 'mudo peq' }, `preço de ${brl(C.precoPre(face, t + d, a))}`)),
         h('div', null, h('dt', null, `Se a taxa do mercado descer ${dec(d, 2)} ponto${d === 1 ? '' : 's'}`), h('dd', { class: 'pos' }, `+${dec(desce, 2)}%`), h('dd', { class: 'mudo peq' }, `preço de ${brl(C.precoPre(face, t - d, a))}`))),
       h('p', { class: 'nota' }, h('strong', null, 'No vencimento você recebe a taxa combinada; a perda só existe se vender antes. '), 'Quem segura o título até o fim recebe os mesmos ', brl(face), ', não importa o que a taxa do mercado faça no caminho.'),
-      tabela(['Mudança na taxa', 'Preço hoje', 'Variação'], [-2, -1, -0.5, 0.5, 1, 2].filter(x => t + x >= 0).map(x => linha(x, C.variacaoPreco(t, x, a)))));
+      verDetalhes('rendafixa-mercado-tab', 'Ver a tabela com outras mudanças', tabela(['Mudança na taxa', 'Preço hoje', 'Variação'], [-2, -1, -0.5, 0.5, 1, 2].filter(x => t + x >= 0).map(x => linha(x, C.variacaoPreco(t, x, a))))));
   };
   for (const el of Object.values(f)) el.addEventListener('input', calcula);
   calcula();
-  return [folha('Por que o preço de um título muda?', h('p', null, 'Um título prefixado promete pagar um valor fixo (o valor de face) no ', termo('vencimento', 'vencimento'), '. O preço de hoje é esse valor trazido para o presente pela taxa: preço = valor de face ÷ (1 + taxa) elevado aos anos que faltam.'),
-      h('p', null, 'Se a taxa do mercado sobe, quem compra hoje quer a taxa nova, maior. Para isso o preço do seu título precisa cair. Se a taxa desce, o seu título, que paga mais, fica mais caro. Isso é a ', termo('marcacao-mercado', 'marcação a mercado'), '. Quanto mais longe o vencimento, maior o sobe e desce.'),
+  return [folha('Por que o preço de um título muda?', verDetalhes('rendafixa-mercado', 'Ler a explicação', h('p', null, 'Um título prefixado promete pagar um valor fixo (o valor de face) no ', termo('vencimento', 'vencimento'), '. O preço de hoje é esse valor trazido para o presente pela taxa: preço = valor de face ÷ (1 + taxa) elevado aos anos que faltam.'),
+      h('p', null, 'Se a taxa do mercado sobe, quem compra hoje quer a taxa nova, maior. Para isso o preço do seu título precisa cair. Se a taxa desce, o seu título, que paga mais, fica mais caro. Isso é a ', termo('marcacao-mercado', 'marcação a mercado'), '. Quanto mais longe o vencimento, maior o sobe e desce.')),
       h('div', { class: 'grade' }, campo('Valor de face (R$)', f.face, 'No Tesouro Prefixado, R$ 1.000,00 por título'), campo('Taxa da compra, % ao ano', f.taxa), campo('Anos até o vencimento', f.anos, 'Pode usar decimais, como 2,5'), campo('Mudança da taxa, em pontos', f.delta, '1 ponto = de 13% para 14%')), erro),
     folha('O que acontece com o preço', saida, h('p', { class: 'mudo peq' }, 'Conta simplificada com juros compostos ao ano, sem cupons, IR e custódia. Títulos atrelados à inflação (IPCA+) também oscilam assim. O Tesouro Selic quase não oscila, porque a taxa dele acompanha a Selic todo dia.'))];
 }
@@ -225,8 +227,10 @@ function calendario(app) {
   const sem = (app.state.assets || []).filter(a => !a.maturity && ['posfixado', 'prefixado', 'ipca'].includes(a.cls)).length;
   return [folha('Vencimentos nos próximos 24 meses', h('p', { class: 'mudo' }, 'No ', termo('vencimento', 'vencimento'), ' o dinheiro volta para a sua conta. Vale saber antes para decidir com calma o que fazer com ele.'),
     l.length ? [h('p', null, `${plural(l.length, 'investimento vence', 'investimentos vencem')} até ${dia(l.at(-1).maturity)}, somando ${brl(total)} no valor de hoje.`),
-      h('ul', { class: 'rf-venc' }, l.map(a => h('li', { class: 'item-lista' + (a.dias <= 30 ? ' rf-perto' : '') }, h('div', { class: 'linha' }, h('strong', null, a.name), h('span', { class: 'chip' + (a.dias <= 7 ? ' hoje' : '') }, falta(a.dias)), h('span', { class: 'empurra num' }, brl(a.value))), h('small', { class: 'mudo peq' }, [`vence em ${dia(a.maturity)}`, a.issuer || a.inst].filter(Boolean).join(', '))))),
-      tabela(['Investimento', 'Vencimento', 'Dias', 'Valor hoje'], l.map(a => [a.name, dia(a.maturity), String(a.dias), brl(a.value)]))]
+      ...(() => { const li = a => h('li', { class: 'item-lista' + (a.dias <= 30 ? ' rf-perto' : '') }, h('div', { class: 'linha' }, h('strong', null, a.name), h('span', { class: 'chip' + (a.dias <= 7 ? ' hoje' : '') }, falta(a.dias)), h('span', { class: 'empurra num' }, brl(a.value))), h('small', { class: 'mudo peq' }, [`vence em ${dia(a.maturity)}`, a.issuer || a.inst].filter(Boolean).join(', ')));
+        return [h('ul', { class: 'rf-venc' }, l.slice(0, 5).map(li)),
+          verDetalhes('rendafixa-venc', l.length > 5 ? `Ver os outros ${l.length - 5} e a tabela` : 'Ver a tabela', l.length > 5 && h('ul', { class: 'rf-venc' }, l.slice(5).map(li)),
+            tabela(['Investimento', 'Vencimento', 'Dias', 'Valor hoje'], l.map(a => [a.name, dia(a.maturity), String(a.dias), brl(a.value)])))]; })()]
       : h('div', { class: 'vazio' }, h('p', null, 'Nenhum investimento da carteira vence nos próximos 24 meses.'), h('button', { class: 'bt', onclick: () => app.ir('carteira') }, 'Abrir a carteira')),
     sem > 0 && h('p', { class: 'nota' }, `${plural(sem, 'título de renda fixa está', 'títulos de renda fixa estão')} sem data de vencimento. Edite na Carteira para aparecerem aqui.`),
     h('p', { class: 'mudo peq' }, 'O valor mostrado é o de hoje, cadastrado na carteira; no vencimento ele costuma ser maior. Alguns títulos permitem resgate antes, conforme a ', termo('liquidez', 'liquidez'), '.'))];

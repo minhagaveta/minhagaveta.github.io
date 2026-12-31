@@ -1,5 +1,5 @@
 // Tela "Viagens": orçamento por categoria, quanto guardar até a data, reservas, gastos da viagem ligados aos lançamentos e resumo final.
-import { h, brl, brl0, dec, pct, dia, plural, toast, campo, janela, confirmar, vibra, tabela } from './ui.js';
+import { h, brl, brl0, dec, pct, dia, plural, toast, campo, janela, confirmar, vibra, tabela, resumoTela, verDetalhes } from './ui.js';
 import { uid } from './state.js';
 import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
@@ -279,12 +279,21 @@ function folhaResumo(app, v, R) {
 }
 
 /* ---------- Tela da viagem ---------- */
-function topo(v, P) {
-  const s = P.sit, d = P.dias;
-  const frase = s.fase === 'antes' ? (s.faltam === 1 ? `Falta 1 dia para ${v.nome}.` : `Faltam ${s.faltam} dias para ${v.nome}.`)
+const fraseTopo = (v, P) => { const s = P.sit, d = P.dias;
+  return s.fase === 'antes' ? (s.faltam === 1 ? `Falta 1 dia para ${v.nome}.` : `Faltam ${s.faltam} dias para ${v.nome}.`)
     : s.fase === 'durante' ? (P.orc ? (P.sobra >= 0 ? `Dia ${s.dia} de ${d}: sobram ${brl(P.porDia)} por dia.` : `Dia ${s.dia} de ${d}: o orçamento já passou ${brl0(-P.sobra)}.`) : `Dia ${s.dia} de ${d} da viagem.`)
-    : `${v.nome} terminou.`;
-  return folha(null, h('p', { class: 'frase' }, frase),
+    : `${v.nome} terminou.`; };
+/** Topo da viagem: antes, quanto falta guardar; durante, quanto sobra por dia; depois, quanto custou. */
+function resumoViagem(v, P, R) {
+  const s = P.sit, G = V.guardar(v, hoje()), frase = fraseTopo(v, P);
+  if (s.fase === 'antes') return resumoTela({ rotulo: 'Falta guardar', valor: G.total ? brl0(G.falta) : 'Sem orçamento', tom: G.total && !G.falta ? 'pos' : null,
+    frase: [frase, G.total && G.falta && G.meses ? `Guarde ${brl0(G.porMes)} por mês até ${mesTxt(G.ate)}.` : !G.total ? 'Monte o orçamento para saber quanto guardar.' : ''].filter(Boolean).join(' ') });
+  if (s.fase === 'durante') return resumoTela({ rotulo: P.orc ? (P.sobra >= 0 ? 'Sobra por dia' : 'Passou do orçamento') : 'Gasto até agora', valor: P.orc ? (P.sobra >= 0 ? brl(P.porDia) : brl0(-P.sobra)) : brl(P.total), tom: P.orc && P.sobra < 0 ? 'neg' : null, frase: `${frase} Gasto até agora: ${brl(P.total)}.` });
+  return resumoTela({ rotulo: 'A viagem custou', valor: brl(R.total), tom: R.orc ? (R.sobra >= 0 ? 'pos' : 'neg') : null, frase: R.orc ? (R.sobra >= 0 ? `${brl(R.sobra)} abaixo do planejado.` : `${brl(-R.sobra)} acima do planejado.`) : `${v.nome} terminou.` });
+}
+function topo(v, P) {
+  const d = P.dias;
+  return folha(null,
     h('p', { class: 'mudo' }, [v.destino, `${dia(v.ida)} a ${dia(v.volta)} (${plural(d, 'dia', 'dias')}, contando a ida e a volta)`, plural(v.pessoas, 'pessoa', 'pessoas'), v.moeda !== 'BRL' && `${simbolo(v)}, ${cotTxt(v)}`].filter(Boolean).join(' · ')),
     trio([['Orçamento', ambos(v, P.orc, V.orcamentoMoeda(v))], ['Gasto', brl(P.total)], P.orc > 0 && [P.sobra >= 0 ? 'Sobra' : 'Passou', brl(Math.abs(P.sobra))], P.orc > 0 && v.pessoas > 1 && ['Orçamento por pessoa', brl(P.orcPorPessoa)]]),
     P.orc > 0 && barra(P.orc ? P.total / P.orc * 100 : 0, P.total > P.orc ? 'passou' : ''));
@@ -302,13 +311,15 @@ function detalhe(app, v) {
   const P = V.painel(v, app.state.tx, hoje()), R = V.resumo(v, app.state.tx, hoje()), fase = P.sit.fase;
   const antes = folhaAntes(app, v, P), gastos = folhaGastos(app, v, P), orc = folhaOrcamento(app, v, P), res = fase === 'antes' && !R.total ? null : folhaResumo(app, v, R);
   const ordem = fase === 'antes' ? [orc, antes, gastos, res] : fase === 'durante' ? [gastos, orc, antes, res] : [res, orc, gastos, antes];
+  const [primeira, ...resto] = ordem.filter(Boolean);
   return [cab(v.nome, h('button', { class: 'bt txt', onclick: () => app.ir('viagem') }, 'Todas as viagens'), h('button', { class: 'bt', onclick: () => editarViagem(app, v) }, 'Editar viagem')),
-    h('div', { class: 'pilha' }, topo(v, P), ...ordem, premissas(v),
+    h('div', { class: 'pilha' }, resumoViagem(v, P, R), primeira,
+      verDetalhes('viagem', 'Ver orçamento, reservas, gastos e premissas', topo(v, P), ...resto, premissas(v),
       h('div', null, h('button', { class: 'bt txt perigo', onclick: async () => {
         if (!await confirmar(`Excluir ${v.nome}`, 'A viagem sai do app, com o orçamento, as reservas e as marcações. Os lançamentos continuam em Lançamentos.', 'Excluir')) return;
         const L = st(app).lista, i = L.indexOf(v); if (i < 0) return; L.splice(i, 1); app.params = {}; app.salvar();
         toast(`${v.nome} excluída.`, false, { rotulo: 'Desfazer', fn: () => { L.splice(Math.min(i, L.length), 0, v); app.salvar(); } });
-      } }, 'Excluir viagem')))];
+      } }, 'Excluir viagem'))))];
 }
 
 /* ---------- Lista de viagens ---------- */
@@ -331,9 +342,18 @@ function listaViagens(app, t) {
     h('p', null, 'O app monta o orçamento por categoria, mostra quanto guardar por mês até a data e, durante a viagem, junta os gastos que já estão nos seus lançamentos, sem redigitar.'),
     h('ol', { class: 'passos-num' }, h('li', null, 'Crie a viagem com as datas, o número de pessoas e a moeda.'), h('li', null, 'Monte o orçamento: transporte, hospedagem, alimentação, passeios, compras, seguro e outros.'), h('li', null, 'Inclua as reservas que já comprou e veja quanto guardar por mês.'), h('li', null, 'Na viagem e na volta, marque os gastos e veja o resumo.')),
     novo))];
-  return [topoL, h('div', { class: 'pilha' },
+  return [topoL, h('div', { class: 'pilha' }, resumoLista(app, prox, foram),
     prox.length > 0 && folha('Próximas e em andamento', h('ul', { class: 'pilha vg-lista' }, prox.map(v => cartaoViagem(app, v)))),
-    foram.length > 0 && folha('Viagens que já foram', h('ul', { class: 'pilha vg-lista' }, foram.map(v => cartaoViagem(app, v)))))];
+    foram.length > 0 && verDetalhes('viagem-lista', `Ver as viagens que já foram (${foram.length})`, folha('Viagens que já foram', h('ul', { class: 'pilha vg-lista' }, foram.map(v => cartaoViagem(app, v))))))];
+}
+/** Topo da lista: a próxima viagem e quanto falta guardar (ou quanto sobra por dia, se já começou). */
+function resumoLista(app, prox, foram) {
+  const v = prox[0];
+  if (!v) return resumoTela({ rotulo: 'Próxima viagem', valor: 'Nenhuma marcada', frase: `${plural(foram.length, 'viagem já foi', 'viagens já foram')}. Toque em Nova viagem para planejar a próxima.` });
+  const P = V.painel(v, app.state.tx, hoje()), G = V.guardar(v, hoje()), ver = [`Ver ${v.nome}`, () => app.ir('viagem', { viagem: v.id }), 'pri'];
+  if (P.sit.fase === 'durante') return resumoTela({ rotulo: `${v.nome}: sobra por dia`, valor: P.orc ? (P.sobra >= 0 ? brl(P.porDia) : `−${brl0(-P.sobra)}`) : brl(P.total), tom: P.orc && P.sobra < 0 ? 'neg' : null, frase: fraseTopo(v, P), acoes: [ver] });
+  return resumoTela({ rotulo: `Falta guardar para ${v.nome}`, valor: G.total ? brl0(G.falta) : 'Sem orçamento', tom: G.total && !G.falta ? 'pos' : null,
+    frase: [fraseTopo(v, P), G.total && G.falta && G.meses ? `Guarde ${brl0(G.porMes)} por mês até ${mesTxt(G.ate)}.` : ''].filter(Boolean).join(' '), acoes: [ver] });
 }
 
 function tela(app, t) {

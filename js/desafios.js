@@ -1,6 +1,6 @@
 // Tela "Desafios e conquistas": um desafio curto por vez (7 a 30 dias), medido sozinho pelos lançamentos, com folgas embutidas;
 // o Desafio das 52 semanas; e as conquistas, só por marcos que melhoram a vida financeira. Sem ranking, pontos, confete nem culpa.
-import { h, brl, brl0, dia, plural, toast, campo, janela, confirmar, vibra } from './ui.js';
+import { h, brl, brl0, dia, plural, toast, campo, janela, confirmar, vibra, resumoTela, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import * as P from './plano.js';
 import * as M from './metas-calc.js';
@@ -224,9 +224,18 @@ function tela(app, t) {
   atualiza(app);
   const d = D(app), ultimo = !d.ativo && C.resultadoRecente(app.state, hoje());
   return [cab(t), h('div', { class: 'pilha' },
+    resumoDesafio(app, d, ultimo),
     d.ativo ? emAndamento(app, d.ativo) : [ultimo && resultado(app, ultimo), escolher(app)],
-    semanas52(app), conquistas(app), historico(app),
-    h('p', { class: 'mudo peq' }, 'Sem ranking, sem pontos e sem prêmio: o objetivo é o dinheiro que fica com você. Se precisar usar a reserva numa emergência, use: é para isso que ela existe.'))];
+    verDetalhes('desafios', 'Ver as 52 semanas, as conquistas e os desafios anteriores',
+      semanas52(app), conquistas(app), historico(app),
+      h('p', { class: 'mudo peq' }, 'Sem ranking, sem pontos e sem prêmio: o objetivo é o dinheiro que fica com você. Se precisar usar a reserva numa emergência, use: é para isso que ela existe.')))];
+}
+/** Topo: o desafio atual e como ele está. Sem desafio, sem resultado e sem histórico, a tela fica só com a escolha. */
+function resumoDesafio(app, d, ultimo) {
+  if (d.ativo) { const a = d.ativo, p = C.progresso(app.state, a, hoje()); return resumoTela({ rotulo: 'Desafio atual', valor: C.MODELOS[a.modelo].nome, frase: `${C.fraseAgora(p).replace(/\.$/, '')}. Termina em ${dia(a.fim)}.` }); }
+  if (ultimo) return resumoTela({ rotulo: 'Último desafio', valor: C.MODELOS[ultimo.modelo].nome, frase: `De ${dia(ultimo.ini)} a ${dia(ultimo.fim)}. Veja o resultado e escolha o próximo abaixo.` });
+  if (!d.hist.length) return null;
+  return resumoTela({ rotulo: 'Desafio atual', valor: 'Nenhum agora', frase: `${plural(d.hist.length, 'desafio feito', 'desafios feitos')} até aqui. Escolha o próximo abaixo.` });
 }
 
 export const TELAS = { [TELA]: ['Desafios e conquistas', tela] };

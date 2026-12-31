@@ -1,6 +1,6 @@
 // Colar do banco: cole SMS, notificação, comprovante de Pix ou linhas do extrato, confira e grave como lançamentos.
 // O texto fica só na memória desta aba: não vai para a rede nem para o armazenamento do navegador.
-import { h, brl, dia, plural, toast, campo, vibra } from './ui.js';
+import { h, brl, dia, plural, toast, campo, vibra, verDetalhes } from './ui.js';
 import { parseMoney } from './parsers.js';
 import { SPECIAL, RECEITA, uid } from './state.js';
 import { classify, markDuplicates, recategorize } from './finance.js';
@@ -125,11 +125,12 @@ function colar(app, t) {
   const daArea = async () => { try { const tx = await navigator.clipboard.readText(); if (!tx.trim()) return toast('A área de transferência está vazia. Copie o texto no app do banco primeiro.', true); campoTexto.value = tx.slice(0, C.MAX_TEXTO); ler(); } catch { toast('O navegador não deixou ler a área de transferência. Toque e segure o campo e escolha Colar.', true); } };
   const out = [cab(t), h('div', { class: 'pilha' },
     folha(null, h('p', { class: 'frase' }, 'Cole aqui o texto que o banco mandou.'),
-      h('p', { class: 'mudo' }, 'Serve para SMS de compra, notificação, comprovante de Pix ou linhas copiadas do extrato. Pode colar vários de uma vez: o app separa cada lançamento e mostra tudo para você conferir.'),
       campo('Texto do banco', campoTexto),
       h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', id: 'colar-ler', onclick: ler }, 'Ler texto'), navigator.clipboard?.readText && h('button', { type: 'button', class: 'bt', onclick: daArea }, 'Colar da área de transferência'), h('button', { type: 'button', class: 'bt txt', onclick: () => { mem = null; campoTexto.value = ''; res.replaceChildren(); campoTexto.focus(); } }, 'Limpar')),
       h('p', { class: 'nota peq', id: 'colar-priv' }, 'O texto é lido aqui no aparelho e não é enviado para lugar nenhum. Ele também não fica guardado: só os lançamentos que você confirmar são gravados, cifrados, no seu cofre.')),
-    res, ...guia())];
+    res, verDetalhes('colar', 'Como trazer o texto do banco',
+      h('p', { class: 'mudo' }, 'Serve para SMS de compra, notificação, comprovante de Pix ou linhas copiadas do extrato. Pode colar vários de uma vez: o app separa cada lançamento e mostra tudo para você conferir.'),
+      guia()))];
   resultado(app, res);
   return out;
 }

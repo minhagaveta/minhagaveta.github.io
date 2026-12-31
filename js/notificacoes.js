@@ -1,7 +1,7 @@
 // Telas de: notificacoes. Avisos no celular, inclusive com o app fechado (Web Push pela nuvem).
 // O texto de cada aviso é cifrado aqui com a chave de notificação do aparelho (IndexedDB, nunca enviada).
 // O servidor guarda só a hora de envio, o tipo e o texto cifrado. Detalhes em NOTIFICACOES.md.
-import { h, toast, campo, confirmar, plural } from './ui.js';
+import { h, toast, campo, confirmar, plural, resumoTela, verDetalhes } from './ui.js';
 import * as C from './config.js';
 import { termo } from './glossario.js';
 import * as N from './notificacoes-calc.js';
@@ -375,7 +375,12 @@ function tela(app, t) {
   if (info.uid !== app.session.backend.uid || !info.pronto) info = { ...info, uid: app.session.backend.uid };
   queueMicrotask(() => { carregarChave(app); atualizaSituacao(app); });
   if (app.session.active) return [cab(t), folha(null, h('p', null, `Os avisos usam as suas finanças pessoais, e você está em ${app.session.spaceName}.`), h('button', { class: 'bt pri', onclick: () => app.trocaEspaco?.('') }, 'Ir para as finanças pessoais'))];
-  return [cab(t), h('div', { class: 'pilha notif' }, situacao(app), escolhas(app), proximos(app), privacidade())];
+  const b = app.session.backend, perm = permissao(), st = app.state, prox = N.planejar(st, st.notificacoes, new Date()).filter(a => a.tipo !== 'renovar')[0];
+  const ligadas = b.push ? info.inscrito : perm === 'granted';
+  const topo = resumoTela({ rotulo: 'Notificações', tom: ligadas ? 'pos' : perm === 'denied' ? 'neg' : null,
+    valor: ligadas ? (b.push ? 'Ligadas neste aparelho' : 'Ligadas ao abrir o app') : perm === 'denied' ? 'Bloqueadas pelo navegador' : 'Desligadas neste aparelho',
+    frase: prox ? `Próximo aviso, ${quando(prox.quando)}: ${prox.titulo}.` : 'Nenhum aviso programado para os próximos 30 dias.' });
+  return [cab(t), h('div', { class: 'pilha notif' }, topo, situacao(app), verDetalhes('notificacoes', 'Ver o que avisar, os próximos avisos e a privacidade', escolhas(app), proximos(app), privacidade()))];
 }
 
 export const TELAS = { notificacoes: ['Notificações', tela] };
