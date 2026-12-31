@@ -6,6 +6,7 @@ import * as A from './anuais-calc.js';
 import * as P from './plano.js';
 import { termo } from './glossario.js';
 import * as C from './fechamento-calc.js';
+import { notaDoMes, faixa as faixaNota } from './nota-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -209,7 +210,14 @@ function telaMes(app, t, hj) {
       topo(app, f, seq),
       sugestoesFolha(app, f),
       h('div', { class: 'duas' }, ondeEstourou(app, f, ctx), h('div', { class: 'pilha' }, entradasSaidas(f), guardadosFolha(app, f))),
-      h('div', { class: 'duas' }, anotacao(app, f, ctx), h('div', { class: 'pilha' }, contasFolha(app, f), investFolha(app, f), sequenciaFolha(seq, ym))))];
+      h('div', { class: 'duas' }, anotacao(app, f, ctx), h('div', { class: 'pilha' }, contasFolha(app, f), investFolha(app, f), notaFolha(app, ym), sequenciaFolha(seq, ym))))];
+}
+/** A nota de saúde financeira guardada para o mês (só aparece se a pessoa abriu a tela da nota naquele mês). */
+function notaFolha(app, ym) {
+  const n = notaDoMes(app.state, ym); if (n == null) return null;
+  const ant = notaDoMes(app.state, C.mesAnterior(ym)), dif = ant == null ? 0 : n - ant;
+  return folha('Nota de saúde financeira', h('p', null, h('strong', null, `${n} de 100`), ` (${faixaNota(n).toLowerCase()})`, dif ? `, ${Math.abs(dif)} ${Math.abs(dif) === 1 ? 'ponto' : 'pontos'} ${dif > 0 ? 'a mais' : 'a menos'} que no mês anterior.` : '.'),
+    h('div', { class: 'linha nao-print' }, h('button', { class: 'bt txt', onclick: () => app.ir('nota') }, 'Ver a nota e o que melhorar')));
 }
 function sequenciaFolha(seq, ym) {
   return folha('Sequência', h('p', null, seq.meses ? h('strong', null, `${plural(seq.meses, 'mês fechado', 'meses fechados')} em seguida`) : 'A sequência começa no próximo fechamento.'),

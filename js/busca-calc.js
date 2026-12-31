@@ -47,6 +47,9 @@ export const SINONIMOS = {
   'imovel:consorcio': 'consorcio carta',
   'imovel:carro': 'uber 99 aplicativo carro corrida',
   clt: 'salario holerite contracheque trabalho salario minimo 1743',
+  previsto: 'saldo previsto fluxo caixa previsao livre ate salario quanto posso gastar gastar por dia cheque especial negativo quando cai salario 5 dia util previsao mes',
+  nota: 'nota saude financeira score pontuacao indice isfb finhealth diagnostico checkup como estou situacao financeira termometro avaliacao',
+  cobrancas: 'assinatura streaming netflix cancelar assinatura gasto escondido cacador conta subiu cobranca duplicada tarifa cesta servicos pacote banco juros cheque especial rotativo iof anuidade raio x servicos essenciais gratuitos',
   esquecido: 'dinheiro esquecido valores receber svr banco central pis pasep pis antigo cotas abono abono salarial fgts inativo conta inativa restituicao restituicao nao resgatada lote nota fiscal paulista gaucha mineira cashback pontos milhas vale cartao presente consorcio dividendos esquecidos acoes esquecidas',
   'clt:salario': 'liquido inss imposto ir holerite',
   'clt:ferias': 'ferias decimo 13 terceiro',
@@ -146,7 +149,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

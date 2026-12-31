@@ -131,3 +131,9 @@ test('datas e ano: virada dezembro/janeiro, datas inválidas e sem referência u
   assert.deepEqual(r.tx.map(t => t.date), ['2025-12-30', '2026-01-02']);
   assert.deepEqual(P.parsePDFTexto(['Fatura vencimento', '28/12 LOJA 10,00'], '2026-01-03').tx[0].date, '2025-12-28');
 });
+test('juros e encargos com data entram na fatura; o quadro-resumo sem data continua fora', () => {
+  const r = P.parsePDFTexto(['Banco Exemplo', 'Fatura do cartão', 'Vencimento 20/12/2026', 'Pagamento mínimo 150,00', 'Encargos financeiros 57,30', 'Juros do rotativo 14,90',
+    '10/11 MERCADO CENTRAL 100,00', '15/11 JUROS DO ROTATIVO 45,30', '16/11 ENCARGOS FINANCEIROS 12,00', '17/11 PARCELAMENTO DE FATURA 02/06 210,00', '18/11 LIMITE DISPONIVEL 3.000,00']);
+  assert.deepEqual(r.tx.map(t => [t.date, t.desc, t.amount]), [['2026-11-10', 'MERCADO CENTRAL', -10000], ['2026-11-15', 'JUROS DO ROTATIVO', -4530], ['2026-11-16', 'ENCARGOS FINANCEIROS', -1200], ['2026-11-17', 'PARCELAMENTO DE FATURA 02/06', -21000]]);
+  assert.deepEqual(r.pdf.ignorados.map(i => i.motivo), ['resumo', 'resumo', 'resumo', 'resumo'], 'mínimo, encargos e juros sem data, e o limite com data, ficam fora');
+});

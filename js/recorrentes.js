@@ -73,7 +73,16 @@ export function abrirNovaRegra(app, modelo = {}) {
   const dir = h('div', { class: 'opcoes', onchange: e => { if (e.target.name !== 'dir') return; if (e.target.value === 'in' && selCat.value === 'outros') selCat.value = RECEITA; if (e.target.value === 'out' && selCat.value === RECEITA) selCat.value = 'outros'; } },
     radio('dir', 'out', entra ? 'in' : 'out', 'Sai dinheiro: uma conta, um gasto fixo'), radio('dir', 'in', entra ? 'in' : 'out', 'Entra dinheiro: salário, aluguel que você recebe, pensão'));
   const freq = r?.freq || 'mensal', fim = r?.endKind || '';
-  const diaMes = h('div', { class: 'grade', hidden: freq !== 'mensal' || null }, campo('Dia do mês', h('input', { name: 'day', inputmode: 'numeric', autocomplete: 'off', placeholder: '5', value: m.day || '' }), 'Nos meses que não têm esse dia (como 31 em abril ou 30 em fevereiro), vale o último dia do mês.'));
+  // Quando no mês: dia fixo (padrão, como antes), o 5º dia útil (prazo do salário), outro dia útil ou o último dia útil.
+  const u0 = m.util || 0, quando0 = !u0 ? 'dia' : u0 === 5 ? 'util5' : u0 < 0 ? 'ultimo' : 'utilN';
+  const campoDia = campo('Dia do mês', h('input', { name: 'day', inputmode: 'numeric', autocomplete: 'off', placeholder: '5', value: m.day || '' }), 'Nos meses que não têm esse dia (como 31 em abril ou 30 em fevereiro), vale o último dia do mês.');
+  const campoN = campo('Qual dia útil', h('input', { name: 'utilN', inputmode: 'numeric', autocomplete: 'off', placeholder: '3', value: u0 > 0 && u0 !== 5 ? u0 : '' }), `Do 1º ao ${C.MAX_UTIL}º. O sábado conta; domingo e feriado nacional, não.`);
+  const selQuando = h('select', { name: 'quando', value: quando0, onchange: e => mostraQuando(e.target.value) },
+    h('option', { value: 'dia' }, 'Num dia fixo do mês'), h('option', { value: 'util5' }, 'No 5º dia útil (prazo do salário)'), h('option', { value: 'utilN' }, 'Em outro dia útil'), h('option', { value: 'ultimo' }, 'No último dia útil'));
+  const mostra = (el, sim) => { el.hidden = !sim; el.style.display = sim ? '' : 'none'; }; // .campo usa display:grid, que venceria o hidden
+  const mostraQuando = v => { mostra(campoDia, v === 'dia'); mostra(campoN, v === 'utilN'); };
+  const diaMes = h('div', { class: 'grade', hidden: freq !== 'mensal' || null }, campo('Quando no mês', selQuando, 'O salário de carteira sai até o 5º dia útil do mês seguinte: o sábado conta; domingo e feriado, não.'), campoDia, campoN);
+  mostraQuando(quando0);
   const dicaFreq = h('p', { class: 'mudo peq rec-dica' });
   const explicaFreq = v => { diaMes.hidden = v !== 'mensal'; dicaFreq.textContent = { mensal: 'Repete uma vez por mês, no dia que você escolher.', semanal: 'Repete a cada 7 dias, no mesmo dia da semana da data de início. Bom para diarista, feira ou mesada semanal.', anual: 'Repete uma vez por ano, no mesmo dia e mês da data de início. Bom para IPVA, seguro do carro ou anuidade.' }[v]; };
   const freqs = h('div', { class: 'opcoes', onchange: e => e.target.name === 'freq' && explicaFreq(e.target.value) }, Object.entries(C.FREQS).map(([k, n]) => radio('freq', k, freq, n)));
@@ -98,19 +107,22 @@ export function abrirNovaRegra(app, modelo = {}) {
       const desc = String(f.get('desc') || '').trim(), v = lerValor(f.get('v'), 'Valor'), start = String(f.get('start') || ''), fq = f.get('freq') || 'mensal', ek = f.get('endKind') || '';
       if (!desc) throw new Error('Informe a descrição.'); if (!v) throw new Error('Informe o valor, como 1.250,00.');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start < '2000-01-01') throw new Error('Informe a data em que começa.');
-      const day = fq === 'mensal' ? lerInt(f.get('day')) : +start.slice(8, 10);
+      const qd = fq === 'mensal' ? f.get('quando') || 'dia' : 'dia', nU = lerInt(f.get('utilN'));
+      const util = qd === 'util5' ? 5 : qd === 'ultimo' ? -1 : qd === 'utilN' ? nU : 0;
+      if (qd === 'utilN' && (nU == null || nU < 1 || nU > C.MAX_UTIL)) throw new Error(`Informe qual dia útil, do 1º ao ${C.MAX_UTIL}º.`);
+      const day = fq !== 'mensal' ? +start.slice(8, 10) : qd === 'dia' ? lerInt(f.get('day')) : lerInt(f.get('day')) || +start.slice(8, 10);
       if (fq === 'mensal' && (day == null || day < 1 || day > 31)) throw new Error('Informe o dia do mês, de 1 a 31.');
       const end = String(f.get('end') || ''), times = lerInt(f.get('times'));
       if (ek === 'data' && (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start)) throw new Error('Informe a última data, igual ou depois do começo.');
       if (ek === 'vezes' && (times == null || times < 1 || times > C.MAX_VEZES)) throw new Error(`Informe quantas vezes, de 1 a ${C.MAX_VEZES}.`);
-      const n = C.novaRegra({ id: r?.id, desc, amount: f.get('dir') === 'in' ? v : -v, cat: f.get('cat'), account: f.get('account'), freq: fq, day, start, endKind: ek, end, times: times || 0, auto: f.get('auto') === 'on' });
+      const n = C.novaRegra({ id: r?.id, desc, amount: f.get('dir') === 'in' ? v : -v, cat: f.get('cat'), account: f.get('account'), freq: fq, day, util, start, endKind: ek, end, times: times || 0, auto: f.get('auto') === 'on' });
       if (!n) throw new Error('Confira os campos.');
       salvaRegra(app, r, n);
     } });
 }
 function salvaRegra(app, antiga, nova) {
   const s = app.state;
-  if (antiga) Object.assign(antiga, nova); else if (s.recur.rules.length >= C.MAX_REGRAS) throw new Error(`O limite é de ${C.MAX_REGRAS} regras.`); else s.recur.rules.push(nova);
+  if (antiga) { Object.assign(antiga, nova); if (!nova.util) delete antiga.util; } else if (s.recur.rules.length >= C.MAX_REGRAS) throw new Error(`O limite é de ${C.MAX_REGRAS} regras.`); else s.recur.rules.push(nova);
   const prontas = C.prontos(s, hoje()).filter(i => i.rule === nova.id).length;
   if (location.hash === '#recorrentes') app.salvar(); else { app.session.save(); app.ir('recorrentes'); }
   if (nova.auto && prontas) return; // a tela já lançou e avisou

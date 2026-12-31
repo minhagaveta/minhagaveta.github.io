@@ -452,7 +452,7 @@ const INTERNOS = [
 /** Seções da tela Ferramentas. Cada cartão cai na primeira seção que lista 'tela:aba' (ou 'tela:ferramenta') ou a própria tela. */
 const SECOES = [
   ['Lançar sem digitar', 'Para os lançamentos entrarem sem você digitar um por um.', ['colar', 'boleto', 'importar', 'recorrentes', 'bancos', 'duplicados']],
-  ['Planejar e guardar', 'Para organizar o mês, guardar e sair das dívidas.', ['metas', 'anuais', 'fechamento', 'ferramentas:semanas', 'ferramentas:dividas', 'cartoes:avista', 'cartoes:cet']],
+  ['Planejar e guardar', 'Para organizar o mês, guardar e sair das dívidas.', ['metas', 'anuais', 'fechamento', 'ferramentas:semanas', 'ferramentas:dividas', 'nota', 'cartoes:avista', 'cartoes:cet']],
   ['Casa e família', 'Contas da casa, empréstimos entre pessoas e imóvel.', ['dividir', 'emprestimos', 'imovel:sacprice', 'imovel:alugar', 'imovel:consorcio', 'imovel']],
   ['Carro e viagens', 'Gastos com o carro e o orçamento das viagens.', ['carro', 'viagem', 'imovel:carro']],
   ['Trabalho e impostos', 'Salário, férias, rescisão e o imposto das ações.', ['clt', 'impostos']],

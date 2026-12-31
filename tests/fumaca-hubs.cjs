@@ -68,7 +68,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
 
   // 3. Faixa "Explore a Gaveta" na Visão geral.
   const faixa = p.locator('main .explorar a.explorar-item');
-  ok(await faixa.count() === 7, 'faixa com Patrimônio, Fechamento, Relatório e as quatro áreas');
+  ok(await faixa.count() === 9, 'faixa com o Início e as quatro áreas');
   await faixa.filter({ hasText: 'Relatório' }).click(); await espera(); ok(await h1() === 'Relatório', 'faixa abre o Relatório');
   ok(await p.locator('main .migalha').getAttribute('href') === '#visao', 'migalha do Relatório volta ao Início');
   await p.locator('main .migalha').click(); await espera(); ok(await h1() === 'Visão geral', 'migalha volta para a Visão geral');

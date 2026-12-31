@@ -255,6 +255,8 @@ const IGNORA = [
   ['total', /^(total|subtotal|sub-total|valor total|total geral)\b/],
   ['resumo', /^(resumo|limite|valor (minimo|da fatura)|pagamento minimo|minimo|fatura anterior|lancamentos( no cartao| nacionais| internacionais| do mes| atuais)?$|encargos( financeiros| totais| do mes| cobrados)?$|juros (do rotativo|rotativo|de financiamento)|taxa de juros|cet\b|custo efetivo|credito rotativo|parcelamento de fatura|proxima fatura|demais faturas|compras parceladas)/],
 ];
+// Juros e encargos COM data são cobrança de verdade (o banco lança no dia): entram como lançamento. Sem data, são o quadro-resumo da fatura.
+const ENCARGO_COM_DATA = /^(juros|encargos?|credito rotativo|parcelamento de fatura|multa|mora\b|iof)/;
 const PAGAMENTO = /^(pagamento|pagto|pgto|pag\.? ?fat|pagamento de fatura|credito de pagamento)\b/;
 const ESTORNO = /\bestorno|\bestornad|\bdevolu|\breembols|\bcashback|\bcredito (de|por|ref)|\bajuste a credito/;
 const CREDITO_CONTA = /credito|recebid|deposito|salario|rendimento|estorno|devolu|resgate|reembols/;
@@ -304,7 +306,7 @@ export function parsePDFTexto(linhas, hoje = new Date().toISOString().slice(0, 1
       return;
     }
     for (const a of achou) {
-      ultimaData = a.dt; const d = plain(a.desc), m = motivo(d);
+      ultimaData = a.dt; const d = plain(a.desc), m0 = motivo(d), m = m0 === 'resumo' && ENCARGO_COM_DATA.test(d) ? '' : m0;
       if (m) { ignorados.push({ texto: `${a.desc} ${a.v}`.slice(0, 120), motivo: m }); continue; }
       const date = completa(a.dt), v = parseMoney(a.v.replace(/\+$/, '')), cred = /^\+|[C+]$/.test(a.v);
       if (!date || v === null || !a.desc) continue;

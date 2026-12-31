@@ -608,3 +608,5 @@ body:has(dialog[open]) .bt-duvidas,#app:has(main .pers-rodape) .bt-duvidas{displ
 :root[data-tema=escuro]{--ilu-fundo:color-mix(in srgb,var(--pri) 9%,var(--folha))}
 @media(prefers-color-scheme:dark){:root:not([data-tema=claro]){--ilu-fundo:color-mix(in srgb,var(--pri) 9%,var(--folha))}}
 @media screen and (min-width:861px){.apr-lado>.apr-frase{margin-top:auto}.apr-lado>.apr{margin-bottom:8px}}
+
+[hidden]{display:none!important}

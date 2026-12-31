@@ -6,7 +6,8 @@ const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const L = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
 const novoId = () => crypto.randomUUID();
 import { procuraParecidos, origem } from './duplicados-calc.js';
-export const MAX_REGRAS = 100, MAX_VEZES = 600, MAX_PARCELAS = 120, MAX_FEITOS = 6000, MAX_LOTES = 20, JANELA = 365, GUARDA = 400;
+import { nDiaUtil, ultimoDiaUtil } from './datas-calc.js';
+export const MAX_UTIL = 10, MAX_REGRAS = 100, MAX_VEZES = 600, MAX_PARCELAS = 120, MAX_FEITOS = 6000, MAX_LOTES = 20, JANELA = 365, GUARDA = 400;
 export const FREQS = { mensal: 'Todo mês', semanal: 'Toda semana', anual: 'Todo ano' };
 const ESTADOS = ['lancado', 'pulado', 'extrato'], ESPECIAIS = ['_receita', '_transf', '_invest'];
 
@@ -21,8 +22,10 @@ function regra(x) {
   if (endKind === 'vezes' && !times) endKind = '';
   const day = Number.isInteger(x.day) && x.day >= 1 && x.day <= 31 ? x.day : +start.slice(8, 10);
   const ajuste = parc && Number.isSafeInteger(x.ajuste) && Math.abs(x.ajuste) < 10000 ? x.ajuste : 0;
+  // util: N-ésimo dia útil do mês (1 a 10; o 5º é o prazo do salário) ou −1 (último dia útil). Só em regra mensal sem parcelas; 0 = dia fixo (dados antigos ficam iguais).
+  const util = freq === 'mensal' && !parc && Number.isInteger(x.util) && ((x.util >= 1 && x.util <= MAX_UTIL) || x.util === -1) ? x.util : 0;
   return { id: S(x.id, 60) || novoId(), desc, amount, cat: typeof x.cat === 'string' && /^[a-z0-9_-]{1,60}$/.test(x.cat) ? x.cat : '', account: S(x.account, 80),
-    freq, day, start, endKind, end: endKind === 'data' ? end : '', times: endKind === 'vezes' ? times : 0, parc, ajuste, auto: x.auto === true };
+    freq, day, start, endKind, end: endKind === 'data' ? end : '', times: endKind === 'vezes' ? times : 0, parc, ajuste, auto: x.auto === true, ...(util && { util }) };
 }
 
 /** Valida a chave `recur`: { rules, done: [{ r, d, st, tx, lote }], lotes: [{ id, at, tipo, n }] }. */
@@ -49,6 +52,11 @@ const fimMes = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 /** Data no mês; dia 31 vira o último dia nos meses curtos (e 29/02 vira 28/02 fora dos anos bissextos). */
 const dataMes = (y, m, d) => `${y}-${pad(m)}-${pad(Math.min(d, fimMes(y, m)))}`;
 export const diaSemana = iso => new Date(ms(iso)).getUTCDay();
+/**
+ * Data do N-ésimo dia útil do mês (n de 1 a 10), contando o sábado e pulando domingo e feriado nacional, como no prazo do salário (CLT, art. 459, §1º).
+ * n = −1: último dia útil do mês, de segunda a sexta (sem feriado nacional).
+ */
+export const diaUtilDoMes = (y, m, n) => n < 0 ? ultimoDiaUtil(y, m) : nDiaUtil(y, m, n, { sabado: true });
 
 /** Ocorrências da regra entre `de` e `ate` (inclusive): [{ date, k }], k = número da vez (1 = primeira). */
 export function ocorrencias(r, de, ate) {
@@ -57,7 +65,7 @@ export function ocorrencias(r, de, ate) {
     let d;
     if (r.freq === 'semanal') d = somaDias(r.start, 7 * i);
     else if (r.freq === 'anual') d = dataMes(y0 + i, m0, d0);
-    else { const t = y0 * 12 + m0 - 1 + i; d = dataMes(Math.floor(t / 12), t % 12 + 1, r.day); if (d < r.start) continue; }
+    else { const t = y0 * 12 + m0 - 1 + i, y = Math.floor(t / 12), m = t % 12 + 1; d = r.util ? diaUtilDoMes(y, m, r.util) || dataMes(y, m, r.day) : dataMes(y, m, r.day); if (d < r.start) continue; }
     if (d > fim || d > ate) break;
     k++; if (d >= de) out.push({ date: d, k });
   }
@@ -157,10 +165,13 @@ export function divideParcelas(total, n) { const p = Math.trunc(total / n); retu
 const SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const dataBr = iso => iso.split('-').reverse().join('/');
+/** "no 5º dia útil (o sábado conta; domingo e feriado, não)" ou "no último dia útil". */
+export const quandoUtil = n => n < 0 ? 'no último dia útil (de segunda a sexta, sem feriado)' : `no ${n}º dia útil (o sábado conta; domingo e feriado, não)`;
 /** "Todo mês, no dia 5", "Toda semana, na segunda-feira", "Todo ano, em 15 de março", com o fim. */
 export function descreve(r) {
   const quando = r.freq === 'semanal' ? `Toda semana, na ${SEMANA[diaSemana(r.start)]}`.replace('na domingo', 'no domingo').replace('na sábado', 'no sábado')
-    : r.freq === 'anual' ? `Todo ano, em ${+r.start.slice(8, 10)} de ${MESES[+r.start.slice(5, 7) - 1]}` : `Todo mês, no dia ${r.day}${r.day > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}`;
+    : r.freq === 'anual' ? `Todo ano, em ${+r.start.slice(8, 10)} de ${MESES[+r.start.slice(5, 7) - 1]}` : r.util ? `Todo mês, ${quandoUtil(r.util)}`
+    : `Todo mês, no dia ${r.day}${r.day > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}`;
   const fim = r.parc ? `${r.parc} parcelas` : r.endKind === 'data' ? `até ${dataBr(r.end)}` : r.endKind === 'vezes' ? `${r.times} ${r.times === 1 ? 'vez' : 'vezes'}` : 'sem data para acabar';
   return `${quando}, ${fim}. Começa em ${dataBr(r.start)}.`;
 }

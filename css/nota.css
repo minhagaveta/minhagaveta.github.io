@@ -1,0 +1,35 @@
+/* Estilos de: nota (Nota de saúde financeira). Prefixo sf- (a classe .nota já é a caixa de aviso do app). */
+.sf-placar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.sf-numero{margin:0;line-height:1;font-variant-numeric:lining-nums tabular-nums}
+.sf-numero strong{font:500 clamp(54px,7vw,76px)/1 Fraunces,Georgia,serif;letter-spacing:-.03em}
+.sf-numero span{font-size:18px;color:var(--tinta2);font-weight:600}
+.sf-faixa{font-size:13px;padding:4px 11px}
+.chip.sf-ok{background:var(--okf);color:var(--ok)}
+.chip.sf-meio{background:var(--aviso);color:var(--ouro-t)}
+.chip.sf-baixo{background:var(--chip);color:var(--tinta)}
+.medidor i.sf-ok{background:var(--ok)}
+.medidor i.sf-meio{background:var(--latao)}
+.medidor i.sf-baixo{background:var(--traco)}
+.sf-dica p{margin:0 0 8px}
+.sf-dica .linha{flex-wrap:wrap;gap:8px}
+.sf-pilares{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.sf-pilar{border:1px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--folha);display:grid;gap:8px}
+.sf-pilar.sem{background:var(--folha2);border-style:dashed}
+.sf-pilar p{margin:0}
+.sf-pilar-cab{flex-wrap:wrap;gap:6px 10px;align-items:center}
+.sf-pilar-cab strong{font-size:16px}
+.sf-pontos{font-weight:700;white-space:nowrap}
+.sf-resumo{font-weight:600}
+.sf-itens{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:14px}
+.sf-itens li{color:var(--tinta2)}.sf-itens li.ok{color:var(--ok);font-weight:600}
+.sf-pilar .linha .bt{min-height:40px}
+.sf-evol{list-style:none;margin:0;padding:0;display:flex;gap:6px;align-items:flex-end;overflow-x:auto;padding-bottom:4px}
+.sf-evol li{display:grid;justify-items:center;gap:3px;min-width:38px;flex:1 0 38px}
+.sf-barra{position:relative;display:block;width:22px;height:110px;border-radius:7px;background:var(--chip);overflow:hidden}
+.sf-barra i{position:absolute;left:0;right:0;bottom:0;border-radius:7px;background:var(--pri)}
+.sf-barra i.sf-ok{background:var(--ok)}.sf-barra i.sf-meio{background:var(--latao)}.sf-barra i.sf-baixo{background:var(--traco)}
+.sf-evol b{font-size:13px}.sf-evol small{font-size:11px;white-space:nowrap}
+.sf-como>summary{cursor:pointer;padding:2px 0}
+.sf-como ul{margin:0;padding-left:18px}
+.sf-como p{margin:0}
+@media (max-width:480px){.sf-pilar .linha .bt{flex:1 1 100%}.sf-numero strong{font-size:58px}}

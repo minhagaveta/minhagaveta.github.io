@@ -138,3 +138,25 @@ test('limpa: esquece marcas fora da janela', () => {
   s.recur.done.push({ r: s.recur.rules[0].id, d: '2024-02-10', st: 'pulado', tx: '', lote: 'L' }); s.recur.lotes.push({ id: 'L', at: '', tipo: 'pular', n: 1 });
   C.limpa(s.recur, '2026-12-30'); assert.equal(s.recur.done.length, 0); assert.equal(s.recur.lotes.length, 0);
 });
+
+test('util: salário no 5º dia útil (sábado conta) e no último dia útil; dados antigos iguais', () => {
+  const s = regra({ desc: 'Salário', amount: 500000, cat: '_receita', util: 5, start: '2026-07-01', day: 5 });
+  assert.equal(s.util, 5);
+  assert.deepEqual(datas(s, '2026-08-01', '2027-01-31'), ['2026-08-06', '2026-09-05', '2026-10-06', '2026-11-07', '2026-12-05', '2027-01-07']);
+  const u = regra({ desc: 'Bolsa', amount: 100000, cat: '_receita', util: -1, start: '2026-07-01' });
+  assert.deepEqual(datas(u, '2026-10-01', '2026-12-31'), ['2026-10-30', '2026-11-30', '2026-12-31']);
+  const n3 = regra({ desc: 'Comissão', amount: 1000, util: 3, start: '2026-01-01' });
+  assert.deepEqual(datas(n3, '2027-01-01', '2027-01-31'), ['2027-01-05'], '3º dia útil de janeiro: 2 (sáb), 4 e 5');
+  // Com o começo no meio do mês, a data do mês só entra se não for antes do começo.
+  assert.deepEqual(datas(regra({ desc: 'S', amount: 1, util: 5, start: '2026-12-06' }), '2026-12-01', '2027-01-31'), ['2027-01-07']);
+  // Uma marca por mês: lançar a ocorrência de janeiro tira ela dos prontos.
+  const st = estado([s]);
+  assert.deepEqual(C.prontos(st, '2027-01-07').map(i => i.date).slice(-1), ['2027-01-07']);
+  C.lancar(st, C.prontos(st, '2027-01-07'), { chave: merchantKey });
+  assert.equal(C.prontos(st, '2027-01-07').length, 0); assert.equal(C.previsao(st, '2027-01-07', 40).itens[0].date, '2027-02-05');
+  // Normaliza: guarda util válido, ignora o resto e não cria o campo em regra antiga.
+  const R = C.normaliza({ recur: { rules: [{ id: 'a', desc: 'A', amount: 1, start: '2026-01-01', util: 5 }, { id: 'b', desc: 'B', amount: 1, start: '2026-01-01', util: 12 }, { id: 'c', desc: 'C', amount: 1, start: '2026-01-01' }, { id: 'd', desc: 'D', amount: 1, start: '2026-01-01', freq: 'anual', util: 5 }] } }).recur.rules;
+  assert.deepEqual(R.map(r => r.util), [5, undefined, undefined, undefined]);
+  assert.deepEqual(Object.keys(R[2]), Object.keys(regra({ desc: 'X', amount: 1 })), 'regra sem util tem as mesmas chaves de antes');
+  assert.equal(C.descreve(s), 'Todo mês, no 5º dia útil (o sábado conta; domingo e feriado, não), sem data para acabar. Começa em 01/07/2026.');
+});

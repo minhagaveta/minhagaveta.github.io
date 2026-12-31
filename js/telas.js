@@ -10,6 +10,7 @@ import * as P from './plano.js'; import * as M from './metas-calc.js'; import { 
 import { EXTRAS, avisosExtras, blocosVisaoPorModulo } from './extras.js';
 import { termo } from './glossario.js'; import { avisoInvestimento } from './legal.js';
 import * as Dup from './duplicados.js'; import * as DC from './duplicados-calc.js';
+import { topoVisao } from './previsto.js';
 import { faixaExplorar } from './navegacao.js'; import { preparaConsulta, casaTx } from './busca-calc.js'; import { ligacoes } from './alimenta-calc.js';
 
 const cab = (t, ...a) => h('div', { class: 'cab' }, h('h1', null, t), a.some(Boolean) && h('div', { class: 'acoes' }, a.filter(Boolean)));
@@ -101,15 +102,18 @@ function visao(app, t) {
     h('li', null, h('div', null, h('h3', null, 'Responda o perfil do investidor'), h('p', { class: 'mudo peq' }, 'São 9 perguntas de múltipla escolha.')), irBt(app, 'perfil', 'Responder'))),
     h('div', { class: 'linha' }, h('span', { class: 'mudo' }, 'Quer ver como fica antes?'), h('button', { class: 'bt', onclick: () => exemplo(app) }, 'Explorar com dados fictícios'))), atalhosVisao(app), faixaExplorar(app)];
   const avisos = [], sm = F.summary(s, app.mes), p = R.portfolio(s.assets), av = R.evaluate(s.profile?.answers), falta = app.mes && F.missingCard(s, app.mes);
-  if (sm.review) avisos.push([`${plural(sm.review, 'lançamento precisa', 'lançamentos precisam')} de revisão neste mês.`, 'Revisar', () => { app.filtro = '?'; app.ir('lancamentos'); }]);
+  if (sm.review) avisos.push([`${plural(sm.review, 'lançamento precisa', 'lançamentos precisam')} de revisão neste mês.`, 'Revisar', () => { app.filtro = '?'; app.ir('lancamentos'); }, 45]);
   if (falta) avisos.push([`Há ${brl(falta)} de fatura de cartão paga, mas nenhuma fatura importada. Esses gastos não aparecem nos centros de custo.`, 'Importar fatura', () => app.ir('importar')]);
   for (const i of p.issuers.filter(i => i.fgc > R.FGC_LIMIT)) avisos.push([`${brl0(i.fgc)} em ${i.name}: acima dos R$ 250 mil cobertos pelo FGC por instituição.`, 'Ver carteira', () => app.ir('carteira')]);
-  avisos.unshift(...avisosContas(app));
+  avisos.unshift(...avisosContas(app).map(a => [...a, 20]));
+  // Saldo previsto: "Livre até o salário" no topo e os candidatos ao Próximo passo do dia (negativo em 7 dias, salário que não veio, gasto fora do normal...).
+  const topo = topoVisao(app); avisos.push(...topo.passos);
   const lembrete = lembreteCopia(app); if (lembrete) avisos.push([lembrete, 'Fazer cópia', () => app.ir('conta')]);
   avisos.push(...avisosExtras(app));
   if (!s.tx.length) avisos.push(['Falta o extrato para calcular gastos e reserva.', 'Importar', () => app.ir('importar')]);
   if (!s.assets.length) avisos.push(['Falta a carteira para comparar com o perfil.', 'Adicionar', () => app.ir('carteira')]);
   if (!av) avisos.push(['Falta responder o perfil do investidor.', 'Responder', () => app.ir('perfil')]);
+  avisos.sort((a, b) => (a[3] ?? 50) - (b[3] ?? 50)); // ordem do Próximo passo: o que mais ajuda agora primeiro (a ordenação é estável)
   const blocos = new Map(blocosVisaoPorModulo(app)), cot = blocos.get('cotacoes'), resumo = blocos.get('patrimonio'); for (const k of ['cotacoes', 'patrimonio', 'metas']) blocos.delete(k);
   const nomeMes = app.mes ? mesNome(app.mes).split(' ')[0].toLowerCase() : 'este mês';
   // Cartão do mês: sobrou, entrou, saiu, guardado e o dinheiro nas contas (quando o saldo é conhecido).
@@ -122,7 +126,7 @@ function visao(app, t) {
     F.months(s).length > 1 && h('p', { class: 'heroi-sub so-toque', 'aria-hidden': 'true' }, 'Deslize para o lado para trocar o mês.')));
   // Próximo passo: o aviso mais urgente em destaque; os outros logo abaixo, cada um com o seu botão.
   const [pri, ...resto] = avisos;
-  const proximo = h('section', { class: 'folha proximo-passo', 'aria-labelledby': 'pp-t' }, h('div', { class: 'cartao-cab' }, h('span', { class: 'olho-ouro', id: 'pp-t' }, 'Próximo passo'), avisos.length > 1 && h('span', { class: 'mudo peq' }, `${avisos.length} avisos`)),
+  const proximo = h('section', { class: 'folha proximo-passo', 'aria-labelledby': 'pp-t' }, topo.faixa, h('div', { class: 'cartao-cab' }, h('span', { class: 'olho-ouro', id: 'pp-t' }, 'Próximo passo do dia'), avisos.length > 1 && h('span', { class: 'mudo peq' }, `${avisos.length} avisos`)),
     pri ? h('ul', { class: 'avisos' }, h('li', { class: 'nota aviso proximo' }, h('span', { class: 'ic-tom', 'data-tom': 'acc' }, icone('aviso')), h('span', { class: 'proximo-txt' }, pri[0]), h('button', { class: 'bt pri', onclick: pri[2] }, pri[1])))
       : h('div', { class: 'proximo tudo-certo' }, h('span', { class: 'ic-tom', 'data-tom': 'pos' }, icone('check')), h('div', null, h('h3', null, 'Tudo em dia por aqui'), h('p', { class: 'mudo peq' }, 'Nenhuma conta, revisão ou aviso pendente. Que tal conferir o plano do mês?')), irBt(app, 'plano', 'Ver o plano')),
     resto.length > 0 && h('div', { class: 'tambem' }, h('h3', null, 'Também pede atenção'), h('ul', { class: 'avisos' }, resto.map(([m, b, f]) => h('li', { class: 'nota aviso linha' }, h('span', { class: 'ponto-ouro', 'aria-hidden': 'true' }), h('span', { style: { flex: '1 1 220px' } }, m), h('button', { class: 'bt', onclick: f }, b))))));

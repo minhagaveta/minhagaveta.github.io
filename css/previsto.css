@@ -1,0 +1,35 @@
+/* Estilos de: previsto (Saldo previsto e a faixa "Livre até o salário" na Visão geral) */
+.pv-faixa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--folha2);border:1px solid var(--linha)}
+.pv-livre{display:grid;gap:2px;min-width:0}
+.pv-rot{font-size:12.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--tinta2)}
+.pv-valor{font-size:22px;font-weight:800;line-height:1.2}
+.pv-valor.neg,.pv-resumo .neg{color:var(--erro)}
+.pv-mes{grid-column:1/-1;margin:0}
+.pv-ir{align-self:start;white-space:nowrap}
+.pv-resumo .frase{margin:0}
+.pv-resumo .frase b{font-size:1.25em}
+.pv-neg{margin:0}.pv-neg p{margin:0}
+.pv-ok{margin:0;background:var(--okf);color:var(--ok)}
+.pv-graf .pv-linha{fill:none;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.pv-graf .pv-fixo{stroke:var(--traco)}
+.pv-graf .pv-ritmo{stroke:var(--latao);stroke-dasharray:6 5}
+.pv-graf .pv-min{fill:var(--folha);stroke:var(--erro);stroke-width:2.5}
+.pv-graf .pv-abaixo{fill:var(--errof);opacity:.6}
+.legenda .pv-l-fixo{background:var(--traco)!important}
+.legenda .pv-l-ritmo{background:repeating-linear-gradient(90deg,var(--latao) 0 6px,transparent 6px 10px)!important}
+.pv-eventos{list-style:none;margin:0;padding:0;display:grid}
+.pv-eventos li{border-top:1px solid var(--linha)}
+.pv-ev{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.pv-ev .linha-txt{flex:1 1 auto;display:grid;gap:2px;min-width:0}
+.pv-ev .num.pos{color:var(--ok)}
+.pv-ev:focus-visible{outline:2px solid var(--foco);outline-offset:2px;border-radius:8px}
+.pv-mes-num{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.pv-ajustes>summary{cursor:pointer;list-style:none}.pv-ajustes>summary h2{display:inline;margin:0}
+.pv-ajustes>summary::after{content:' ▾';color:var(--tinta2)}.pv-ajustes[open]>summary::after{content:' ▴'}
+.pv-ajustes hr{border:0;border-top:1px solid var(--linha);width:100%;margin:4px 0}
+@media (max-width:640px){
+  .pv-faixa{grid-template-columns:minmax(0,1fr)}
+  .pv-ir{justify-self:start;padding-left:0}
+  .pv-valor{font-size:20px}
+}
+.pv-form [hidden],.pv-form[hidden]{display:none!important}

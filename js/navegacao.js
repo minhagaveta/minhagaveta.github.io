@@ -4,7 +4,7 @@ import { h, svg, brl0, dec, plural, mesNome, icone, vibra } from './ui.js';
 import * as F from './finance.js'; import * as R from './profile.js'; import * as P from './plano.js'; import * as M from './metas-calc.js';
 import * as A from './anuais-calc.js'; import * as V from './viagem-calc.js'; import * as K from './carro-calc.js'; import * as E from './emprestimos-calc.js';
 import * as RC from './recorrentes-calc.js'; import * as DC from './duplicados-calc.js'; import * as C from './cotacoes-calc.js'; import * as Cot from './cotacoes.js';
-import * as ES from './esquecido-calc.js'; import { rendaMensalMedia } from './proventos-calc.js'; import { patrimonio } from './patrimonio-calc.js'; import { taxaAtual } from './taxas.js'; import { VERBETES } from './glossario.js';
+import * as ES from './esquecido-calc.js'; import * as NT from './nota-calc.js'; import { rendaMensalMedia } from './proventos-calc.js'; import { patrimonio } from './patrimonio-calc.js'; import { taxaAtual } from './taxas.js'; import { VERBETES } from './glossario.js';
 
 /* ---------- Dados vivos: cada um devolve texto, [texto, tom] ou nada ---------- */
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -22,6 +22,7 @@ const VIVO = {
     return alvo > 0 ? [`${brl0(real)} de ${brl0(alvo)} em ${mesCurto(app.mes)}`, real <= alvo ? 'pos' : 'acc'] : `Método: ${m.nome}`; },
   fechamento: s => { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); if (md >= 1226 || md <= 131) { const a = md >= 1226 ? d.getFullYear() : d.getFullYear() - 1; return [`Feche ${a} e planeje ${a + 1}`, 'acc']; }
     if (!s.tx.length) return null; d.setDate(1); d.setMonth(d.getMonth() - 1); return `Resumo de ${d.toLocaleDateString('pt-BR', { month: 'long' })}`; },
+  nota: s => { const r = NT.notaResumo(s, hoje()); return r ? [`Nota ${r.nota} de 100 (${r.faixa})`, r.nota >= 60 ? 'pos' : 'acc'] : null; },
   esquecido: (s, app) => ES.linhaViva(s.esquecido, hoje(), s.mercado?.vales),
   metas: s => { const Rs = M.reserva(s, R.reserveTarget(s.profile?.answers)); if (!Rs.essencial) return s.goals?.list?.length ? plural(s.goals.list.length, 'meta', 'metas') : null; const c = Math.round(Rs.cobertos * 10) / 10;
     return [`Reserva cobre ${dec(c)} ${c >= 2 || c === 0 ? 'meses' : 'mês'}`, c >= Rs.meses ? 'pos' : 'acc']; },
@@ -53,6 +54,8 @@ const c = (tela, nome, frase, o = {}) => ({ tela, nome, frase, ilu: o.ilu || tel
 export const AREAS = [
   { id: 'inicio', nome: 'Início', sub: 'Resumo e patrimônio', ic: 'casa', hub: 'visao', ilu: 'patrimonio', vivo: 'patrimonio', blocos: [['', [
     c('visao', 'Visão geral', 'O mês num relance: quanto sobrou, o que vence e o próximo passo.'),
+    c('previsto', 'Saldo previsto', 'Quanto dá para gastar por dia até o salário e o saldo nos próximos 90 dias.'),
+    c('nota', 'Nota de saúde financeira', 'De 0 a 100, com seis pilares e o próximo passo para melhorar.'),
     c('patrimonio', 'Patrimônio', 'Tudo o que você tem menos o que deve, mês a mês, e a taxa de poupança.'),
     c('fechamento', 'Fechamento do mês e do ano', 'O mês ou o ano que passou em resumo e o plano do próximo.'),
     c('relatorio', 'Relatório', 'Um retrato completo para ler com calma, imprimir ou guardar em PDF.')]]] },
@@ -62,7 +65,7 @@ export const AREAS = [
       c('mercado', 'Mercado', 'Cupom fiscal pelo QR code, lista de compras, preços e saldo dos vales.')]],
     ['Trazer do banco', [c('importar', 'Importar extrato', 'OFX, Excel, CSV ou a fatura em PDF, lidos neste aparelho.'), c('colar', 'Colar do banco', 'Cole o SMS, a notificação ou o comprovante e confira.'),
       c('boleto', 'Ler boleto ou Pix', 'A câmera lê o código e cria a conta a vencer.'), c('bancos', 'Como exportar do banco', 'Onde baixar o extrato no app de cada banco, passo a passo.')]],
-    ['Organizar', [c('duplicados', 'Revisar duplicados', 'Lançamentos que parecem o mesmo gasto, para ficar com um só.'), c('centros', 'Centros de custo', 'As caixas onde cada gasto cai: moradia, mercado, lazer…')]]] },
+    ['Organizar', [c('cobrancas', 'Conferir cobranças', 'Assinaturas, contas que subiram e tarifas e juros do banco.'), c('duplicados', 'Revisar duplicados', 'Lançamentos que parecem o mesmo gasto, para ficar com um só.'), c('centros', 'Centros de custo', 'As caixas onde cada gasto cai: moradia, mercado, lazer…')]]] },
   { id: 'planejar', nome: 'Planejar', sub: 'Plano e caixinhas', ic: 'alvo', hub: 'hub-planejar', ilu: 'a-planejar', vivo: 'metas', frase: 'Decida para onde vai o dinheiro do mês, guarde para o que importa e cuide da casa e das dívidas.', blocos: [
     ['Seu mês', [c('plano', 'Plano do mês', 'Kakebo, 50/30/20 ou o seu jeito, comparado com o que aconteceu.')]],
     ['Guardar', [c('metas', 'Reserva e caixinhas', 'A reserva de emergência e as metas com data, com quanto guardar por mês.'), c('anuais', 'Despesas do ano', 'IPVA, IPTU, matrícula e seguros divididos em parcelas mensais.'),
@@ -112,6 +115,9 @@ const ILU = {
   anuais: [['r', 8, 12, 48, 40, 6, 'b l'], ...[14, 24, 34, 44].flatMap((x, i) => [19, 29, 39].map((y, j) => ['r', x, y, 7, 7, 2, (i === 1 && j === 0) || (i === 3 && j === 1) || (i === 0 && j === 2) ? 'o' : 's']))],
   semanas: [...[10, 19, 28, 37, 46].map((x, i) => ['r', x, 44 - i * 7, 7, 9 + i * 7, 2, i === 4 ? 'o' : i === 3 ? 'k' : 's']), ['l', 7, 54, 57, 54, 'l']],
   viagem: [['p', 'M25 20v-6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6', 'l'], ['r', 12, 20, 40, 30, 6, 'b'], ['r', 12, 31, 40, 6, 0, 's'], ['r', 12, 20, 40, 30, 6, 'l'], ['l', 22, 20, 22, 50, 'l'], ['l', 42, 20, 42, 50, 'l'], ['r', 28, 30, 8, 8, 2, 'o'], ['c', 20, 54, 2.5, 'k'], ['c', 44, 54, 2.5, 'k']],
+  previsto: [['l', 8, 54, 56, 54, 'l'], ['p', 'M8 22l10 6 9-10 9 18 10-8 10 4', 'l'], ['c', 36, 36, 4.5, 'o'], ['p', 'M8 22l10 6 9-10 9 18 10-8 10 4V54H8z', 's']],
+  nota: [['p', 'M10 44a22 22 0 0 1 44 0', 'aS'], ['p', 'M10 44a22 22 0 0 1 34-18.5', 'aO'], ['l', 32, 44, 42, 30, 'l'], ['c', 32, 44, 4, 'k'], ['l', 8, 52, 56, 52, 'l']],
+  cobrancas: [['r', 10, 8, 30, 44, 4, 'b l'], ['l', 16, 18, 34, 18, 'l'], ['l', 16, 26, 30, 26, 'l'], ['l', 16, 34, 26, 34, 'l'], ['c', 42, 40, 10, 's l'], ['l', 49, 47, 56, 54, 'l'], ['c', 42, 40, 4, 'o']],
   esquecido: [['c', 26, 30, 15, 'o'], ['c', 26, 30, 8, 'w'], ['c', 26, 30, 19, 'l'], ['l', 40, 44, 54, 58, 'l'], ['c', 48, 14, 4, 's']],
   mercado: [['p', 'M6 14h8l6 26h28l6-18H17', 'b l'], ['r', 22, 26, 26, 8, 2, 's'], ['c', 24, 48, 4, 'k'], ['c', 44, 48, 4, 'k'], ['c', 40, 15, 4, 'o']],
   carro: [['p', 'M8 44v-7l6-11h26l10 11h4a2 2 0 0 1 2 2v5z', 'b l'], ['p', 'M17 29h10v8H13z', 's'], ['p', 'M31 29h8l7 8H31z', 's'], ['r', 51, 39, 5, 3, 1, 'o'], ['c', 20, 45, 6, 'b l'], ['c', 45, 45, 6, 'b l'], ['c', 20, 45, 2, 'k'], ['c', 45, 45, 2, 'k']],
