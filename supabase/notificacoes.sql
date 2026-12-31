@@ -56,6 +56,25 @@ grant select, delete on public.push_subscriptions to authenticated;
 grant select, insert, delete on public.push_queue to authenticated;
 
 -- ============================================================
+-- 2b. Configuração pública do app (app_config): o app lê daqui a chave pública VAPID, sem precisar publicar de novo.
+--     Qualquer um pode LER (são dados públicos por natureza); só o dono (SQL Editor) ou o servidor podem gravar.
+-- ============================================================
+create table if not exists public.app_config (
+  chave text primary key check (chave ~ '^[a-z0-9_]{1,40}$'),
+  valor text not null check (length(valor) <= 500),
+  atualizado timestamptz not null default now(),
+  check (chave <> 'vapid_public_key' or valor ~ '^B[A-Za-z0-9_-]{86}$') -- 65 bytes em base64url, começando por 0x04
+);
+alter table public.app_config enable row level security; -- sem "force": o dono (SQL Editor) grava direto; anon e authenticated só leem
+drop policy if exists "todos leem a configuracao publica" on public.app_config;
+create policy "todos leem a configuracao publica" on public.app_config for select to anon, authenticated using (chave in ('vapid_public_key'));
+revoke all on public.app_config from anon, authenticated;
+grant select on public.app_config to anon, authenticated;
+-- Para gravar a chave pública (o assistente da tela config-avisos já monta esta linha):
+--   insert into public.app_config (chave, valor) values ('vapid_public_key', 'A-CHAVE-PUBLICA')
+--   on conflict (chave) do update set valor = excluded.valor, atualizado = now();
+
+-- ============================================================
 -- 3. Funções chamadas pelo app (com o login da pessoa)
 -- ============================================================
 -- Liga as notificações num aparelho. O endpoint é único: se o aparelho já esteve ligado em outra conta, passa para esta
@@ -133,7 +152,7 @@ grant execute on function public.push_pegar(integer, uuid), public.push_apagar_i
 -- ============================================================
 -- 5. Agendamento: a cada 5 minutos o banco chama a Edge Function, MAS só quando há aviso na hora.
 --    Assim a função quase não é chamada (poucas vezes por dia), bem abaixo do limite do plano grátis.
---    Antes de executar esta parte, crie os dois segredos no Vault (passo 4 de NOTIFICACOES.md):
+--    Antes de executar esta parte, crie os dois segredos no Vault (o assistente da tela config-avisos já monta isso):
 --      select vault.create_secret('https://SEU-PROJETO.supabase.co', 'gaveta_url');
 --      select vault.create_secret('UM-TEXTO-ALEATORIO-LONGO', 'gaveta_avisos_segredo');
 --    O mesmo texto aleatório vai no secret AVISOS_SEGREDO da Edge Function.

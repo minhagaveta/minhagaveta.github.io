@@ -1,7 +1,7 @@
 import { makeBackend } from './backend.js'; import { Session, Digital } from './session.js'; import * as Trava from './trava.js'; import { LOCK_MINUTES } from './config.js';
 import { h, toast, campo, icone, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
-import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js';
+import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
@@ -244,6 +244,7 @@ function abrir(novo, o = {}) {
   else { expira = agora + VALIDADE; const m = s.pacoteSessao(); if (m) Ret.guardar({ pack: m, tela: location.hash.slice(1), espaco: s.active }, VALIDADE, agora).catch(() => {}); }
   tela(); if (o.trancar && travaLigada()) trancar(); agendaSessao(); if (!trancada) cumprePedido();
   setTimeout(() => { if (s?.state && !trancada && !document.querySelector('dialog[open]')) passoAPasso(false); }, 300); // uma vez por aparelho
+  ganchosAvisos(app); // avisos: ao abrir, depois de cada gravação e a oferta de ativar ao instalar (js/notificacoes.js)
   if (!backend.remote) navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não apagar o cofre sozinho
 }
 

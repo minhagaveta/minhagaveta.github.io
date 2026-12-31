@@ -8,5 +8,6 @@ export const LOCK_MINUTES = 45;
 // Cópia automática no Google Drive: ID do cliente OAuth (tipo Aplicativo da Web) do projeto no Google Cloud. Vazio: a opção não aparece.
 // Passo a passo em GOOGLE-DRIVE.md. O ID do cliente é público por natureza; nunca coloque aqui a chave secreta do cliente.
 export const GOOGLE_CLIENT_ID = '';
-// Notificações com o app fechado: chave pública VAPID (gerada por node supabase/gerar-chaves-vapid.mjs). Vazio: a tela avisa que falta configurar. Passo a passo em NOTIFICACOES.md.
+// Notificações com o app fechado: o app lê a chave pública VAPID da tabela app_config do Supabase (assistente na tela config-avisos).
+// Esta linha é só a reserva, para quando a tabela não responder; pode ficar vazia. Passo a passo em NOTIFICACOES.md.
 export const VAPID_PUBLIC_KEY = '';

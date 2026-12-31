@@ -25,6 +25,8 @@ class LocalBackend {
   async pushDesligar() {}
   async pushRegravar() { throw new Error(SEM_NUVEM); }
   async pushTeste() { throw new Error(SEM_NUVEM); }
+  async configPublica() { return null; }
+  async pushDiagnostico() { return { erroRede: true }; }
   async deleteAccount() { localStorage.removeItem('prumo.cofre.' + this.uid); }
   async signOut() { this.uid = null; }
 }
@@ -99,6 +101,16 @@ class SupabaseBackend {
   async pushRegravar(aparelho, itens) { return this.#rpc('push_regravar', { p_aparelho: aparelho, p_itens: itens }); }
   /** Pede à Edge Function para mandar agora os avisos desta conta que já estão na hora (o de teste). */
   async pushTeste() { return this.#http('/functions/v1/enviar-avisos', { method: 'POST', body: { teste: true } }); }
+  /** Configuração pública do app (tabela app_config de supabase/notificacoes.sql), como a chave pública dos avisos. Não precisa de login. */
+  async configPublica(chave) { return this.#http(`/rest/v1/app_config?select=valor&chave=eq.${encodeURIComponent(chave)}`, { auth: false }); }
+  /** Diagnóstico da Edge Function (assistente de configuração). Vai SEM login, de propósito: assim dá para ver se o Verify JWT está desligado. */
+  async pushDiagnostico() {
+    try {
+      const r = await fetch(this.url + '/functions/v1/enviar-avisos', { method: 'POST', cache: 'no-store', headers: { apikey: this.key, 'Content-Type': 'application/json' }, body: '{"diagnostico":true}' });
+      let corpo = null; try { corpo = await r.json(); } catch { /* resposta sem JSON */ }
+      return { status: r.status, corpo };
+    } catch { return { erroRede: true }; }
+  }
   async deleteAccount() { await this.#http('/rest/v1/rpc/delete_me', { method: 'POST', body: {} }); this.#s = null; }
   async signOut() { if (this.#s) { try { await this.#http('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* a sessão local é descartada de qualquer forma */ } } this.#s = null; this.uid = null; }
 }

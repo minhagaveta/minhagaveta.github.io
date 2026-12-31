@@ -1,12 +1,13 @@
 // Edge Function "enviar-avisos": manda os avisos da Gaveta que chegaram na hora.
-// Chamada de duas formas:
+// Chamada de três formas (a terceira só confere a configuração):
 //  1. pelo agendamento do banco (pg_cron + pg_net), com o cabeçalho x-avisos-segredo igual ao secret AVISOS_SEGREDO;
-//  2. pelo app, com o login da pessoa (botão "Mandar um aviso de teste agora"): manda só os avisos dela que já estão na hora.
+//  2. pelo app, com o login da pessoa (botão "Mandar um aviso de teste agora"): manda só os avisos dela que já estão na hora;
+//  3. pelo assistente de configuração, com { "diagnostico": true }: responde se os secrets existem e se as chaves VAPID formam um par.
 // Ela nunca consegue ler os avisos: o texto chega cifrado com uma chave que só o aparelho tem, e segue assim até o celular.
 // Segredos (Project Settings > Edge Functions > Secrets), nunca no código:
 //   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (ex.: mailto:voce@exemplo.com), AVISOS_SEGREDO.
 // O Supabase já fornece SUPABASE_URL e a chave secreta do projeto (SUPABASE_SECRET_KEYS ou SUPABASE_SERVICE_ROLE_KEY).
-import { importarVapid, montarPedido, endpointValido } from './webpush.js';
+import { importarVapid, montarPedido, endpointValido, confereVapid } from './webpush.js';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -47,6 +48,11 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   if (req.method !== 'POST') return resposta({ erro: 'Use POST.' }, 405);
   for (const k of ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'AVISOS_SEGREDO']) if (!env(k)) return resposta({ erro: `Falta o secret ${k}.` }, 500);
+
+  // Diagnóstico do assistente de configuração (tela config-avisos): só diz se os secrets estão certos. Não lê nem manda nada.
+  let corpo: Record<string, unknown> = {};
+  try { corpo = await req.clone().json(); } catch { /* corpo vazio ou sem JSON */ }
+  if (corpo?.diagnostico === true) return resposta({ pronto: true, vapid: env('VAPID_PUBLIC_KEY'), par: await confereVapid(env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY')) });
 
   let dono: string | null = null;
   if (!iguais(req.headers.get('x-avisos-segredo') || '', env('AVISOS_SEGREDO'))) {

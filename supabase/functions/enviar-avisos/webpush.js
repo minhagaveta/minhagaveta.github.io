@@ -27,6 +27,15 @@ export async function gerarVapid() {
   const jwk = await crypto.subtle.exportKey('jwk', par.privateKey), pub = new Uint8Array(await crypto.subtle.exportKey('raw', par.publicKey));
   return { publica: b64url(pub), privada: jwk.d };
 }
+/** Confere se a chave privada é par da pública: assina um texto de teste e verifica com a pública. Nunca lança. */
+export async function confereVapid(publica, privada) {
+  try {
+    const v = await importarVapid(publica, privada), txt = enc.encode('gaveta-confere-vapid');
+    const ass = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, v.chave, txt);
+    const pub = await crypto.subtle.importKey('raw', deB64url(publica), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, ass, txt);
+  } catch { return false; }
+}
 /** JWT ES256 assinado com a chave VAPID. `aud` é a origem do servidor de push; vale por 12 horas. */
 export async function jwtVapid(vapid, aud, sub, agora = Date.now()) {
   const cab = b64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))), corpo = b64url(enc.encode(JSON.stringify({ aud, exp: Math.floor(agora / 1000) + 12 * 3600, sub })));
