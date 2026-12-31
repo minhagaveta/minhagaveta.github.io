@@ -24,7 +24,7 @@ function vota(d, sim) { const v = votos(), k = A.chaveDoc(d), a = v[k] || { sim:
 const visivel = el => !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 /** O primeiro elemento visível entre os seletores; null se nenhum existir (seletor inválido também conta como ausente). */
 export function achar(seletores) {
-  for (const s of [].concat(seletores || [])) { let el = null; try { el = document.querySelector(s); } catch {} if (visivel(el)) return el; }
+  for (const s of [].concat(seletores || [])) { let el = null; try { el = document.querySelector(s); } catch {} if (el && !visivel(el)) { const d = el.closest('details:not([open])'); if (d) d.open = true; } if (visivel(el)) return el; }
   return null;
 }
 const SEM_ALVO = 'Este item não aparece na tela agora, por exemplo quando ainda não há dados. Siga pelo texto.';

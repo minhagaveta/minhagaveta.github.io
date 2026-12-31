@@ -94,6 +94,15 @@ function planoCartao(app) {
     h('p', { class: 'mudo peq' }, `Método: ${P.METODOS[pm.metodo]?.nome || pm.metodo}. O traço é o limite de cada grupo.`),
     barras(ls.map(l => ({ nome: l.nome, valor: l.real, limite: l.alvo, texto: `${brl0(l.real)} de ${brl0(l.alvo)}`, cor: l.cor, dica: `${l.nome}: ${brl(l.real)} de ${brl(l.alvo)}${l.real > l.alvo ? `\nPassou ${brl(l.real - l.alvo)}` : ''}`, onclick: () => app.ir('plano') })), max));
 }
+const VER_TAMBEM = 3, CHAVE_MAIS = 'gaveta-visao-mais';
+/** O resto da Visão geral fica recolhido em "Mostrar mais"; a escolha fica guardada neste aparelho. */
+function maisDaVisao(app, filhos) {
+  const itens = filhos.filter(Boolean); if (!itens.length) return null;
+  let aberto = false; try { aberto = localStorage.getItem(CHAVE_MAIS) === '1'; } catch {}
+  return h('details', { class: 'visao-mais', open: aberto, ontoggle: e => { try { localStorage.setItem(CHAVE_MAIS, e.target.open ? '1' : '0'); } catch {} } },
+    h('summary', { class: 'visao-mais-t' }, h('span', { class: 'mais-abre' }, 'Mostrar mais da Visão geral'), h('span', { class: 'mais-fecha' }, 'Mostrar menos'), h('small', { class: 'mudo peq' }, 'Patrimônio, gastos por centro, plano do mês e os resumos de cada função')),
+    h('div', { class: 'visao-mais-corpo' }, itens));
+}
 function visao(app, t) {
   const s = app.state;
   if (!s.tx.length && !s.assets.length) return [cab(t), folha('Comece por aqui', h('ol', { class: 'passos', style: { margin: 0, padding: 0 } },
@@ -135,10 +144,10 @@ function visao(app, t) {
   return [cab(t, s.tx.length && seletorMes(app)), demoAviso(app),
     h('div', { class: 'visao' },
       h('div', { class: 'visao-topo' + (heroi ? '' : ' so-um') }, heroi, proximo),
-      atalhosVisao(app), novidades(app),
+      atalhosVisao(app),
       h('div', { class: 'visao-trio' }, contasCartao(app), caixinhasCartao(app), carteiraCartao(app, cot)),
-      s.tx.length > 0 && h('div', { class: 'visao-dupla' }, resumo, gastosCartao(app, sm)),
-      h('div', { class: 'visao-blocos' }, planoCartao(app), ...dir, ...blocos.values()), faixaExplorar(app))].filter(Boolean);
+      maisDaVisao(app, [novidades(app), s.tx.length > 0 && h('div', { class: 'visao-dupla' }, resumo, gastosCartao(app, sm)),
+        h('div', { class: 'visao-blocos' }, planoCartao(app), ...dir, ...blocos.values())]), faixaExplorar(app))].filter(Boolean);
 }
 /** Os cinco jeitos de lançar, em cartões (computador) ou ícones redondos (celular). */
 const atalhosVisao = app => h('section', { class: 'visao-atalhos nao-print', 'aria-label': 'Lançar' }, opcoesLancar(app, novoTx).slice(0, 5).map(([n, sub, ic, tom, f]) => h('button', { type: 'button', class: 'atalho-cartao', onclick: f }, h('span', { class: 'ic-tom', 'data-tom': tom }, icone(ic)), h('span', { class: 'atalho-txt' }, h('b', null, CURTO[n] || n), h('small', null, sub)))));

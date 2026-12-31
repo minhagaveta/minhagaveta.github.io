@@ -2,7 +2,7 @@ import { makeBackend } from './backend.js'; import { Session, Digital } from './
 import { h, toast, campo, icone, janela, confirmar, some, vibra, plural } from './ui.js'; import { TELAS, novoTx } from './telas.js'; import { lancarFalando, opcoesLancar, abrirNovaRegra } from './dia.js'; import { passoAPasso } from './planejar.js'; import * as Drive from './drive.js'; import { pendentes } from './dia.js'; import { summary, months } from './finance.js';
 import * as Merc from './mercado-calc.js';
 import { abrirBusca, buscaAberta } from './busca.js'; import { abrirDuvidas, botaoDuvidasLigado } from './ajuda.js';
-import { AREAS, HUBS, areaDe, cartoes, irmas, conhece } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
+import { AREAS, HUBS, areaDe, cartoes, irmas, conhece, abasDoGrupo } from './navegacao.js'; import * as Apr from './apresentacao.js'; import * as Ret from './retomada.js'; import { ganchos as ganchosAvisos } from './notificacoes.js';
 
 if (top !== self) { document.documentElement.replaceChildren(); throw new Error('A Gaveta não abre dentro de outra página.'); }
 const root = document.getElementById('app'), backend = makeBackend();
@@ -111,6 +111,7 @@ function tela() {
   const [titulo, fn] = entrada(id), main = h('main', { tabindex: -1, class: same ? '' : 'entra' }), miolo = h('div', { class: 'miolo' });
   miolo.append(...[fn(app, titulo)].flat().filter(x => x != null && x !== false));
   main.append(cabecalho(id, area, miolo), miolo);
+  try { const ga = abasDoGrupo(app, id); if (ga) miolo.prepend(ga); } catch (e) { console.error(e); }
   const base = h('nav', { class: 'base nao-print', 'aria-label': 'Navegação principal' }, BASE.map(k => { if (k === '+') return h('button', { type: 'button', class: 'lancar', 'aria-label': 'Lançar: saída, entrada, falar, colar, boleto ou extrato', onclick: lancar }, icone('mais2'));
     const a = AREAS.find(x => x.id === k), d = a.hub, n = alertas[k] || 0;
     return h('a', { href: '#' + d, 'aria-current': a === area && 'page', onclick: () => { app.params = {}; voltando = false; vibra(6); if (d === id) scrollTo({ top: 0, behavior: 'smooth' }); } }, h('span', { class: 'base-ic' }, icone(a.ic), n > 0 && h('b', { class: 'ponto' }, h('span', { class: 'vh' }, ', ' + txtAlerta[k]))), h('span', null, a.nome)); }));

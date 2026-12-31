@@ -35,7 +35,7 @@ function simula() {
   const p = await c.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', e => errs.push('pageerror: ' + e.message)); p.on('console', m => m.type() === 'error' && !/status of (401|404)/.test(m.text()) && !(nuvem.erro500 && /status of 500/.test(m.text())) && errs.push('console: ' + m.text()));
   p.on('request', q => nuvem.pedidos.push(q.url() + ' ' + (q.postData() || '')));
-  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('prumo-passo-a-passo-1', '1'); localStorage.setItem('gaveta-apresentacao-vista', '1'); localStorage.setItem('gaveta-visao-mais', '1'); localStorage.setItem('gaveta-novidades-vistas', '2026-12-30'); } catch {} });
   await p.addInitScript(simula);
   await p.route('**/js/config.js', r => r.fulfill({ contentType: 'text/javascript', body: `export const SUPABASE_URL="${NUVEM}",SUPABASE_ANON_KEY="sb_publishable_teste",LOCK_MINUTES=45,GOOGLE_CLIENT_ID="",VAPID_PUBLIC_KEY="";` }));
   await p.route(/^https:\/\/(economia\.awesomeapi\.com\.br|olinda\.bcb\.gov\.br|api\.bcb\.gov\.br|brapi\.dev|api\.coingecko\.com)\//, r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: r.request().url().includes('olinda') ? '{"value":[]}' : '{}' }));

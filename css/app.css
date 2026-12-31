@@ -628,3 +628,25 @@ body:has(dialog[open]) .bt-duvidas,#app:has(main .pers-rodape) .bt-duvidas{displ
 .pg-ex{min-height:44px;padding:8px 14px;border:1px solid var(--linha);border-radius:22px;background:var(--folha);color:var(--tinta);font:inherit;font-size:14px;font-weight:600;cursor:pointer;text-align:left}
 .pg-ex:hover{border-color:var(--tinta2)}
 @media screen and (max-width:640px){.pg-resp{margin:6px 4px 4px;padding:12px}.pg-valor{font-size:21px}.pg-acoes .bt{flex:1 1 auto;justify-content:center}}
+
+/* Abas das telas agrupadas num mesmo cartão */
+.grupo-abas{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding:2px 0 4px;-webkit-overflow-scrolling:touch}
+.grupo-abas::-webkit-scrollbar{display:none}
+.grupo-aba{flex:0 0 auto;padding:7px 14px;border-radius:999px;border:1px solid var(--linha);color:var(--tinta);text-decoration:none;font-size:.92rem;white-space:nowrap;background:var(--folha)}
+.grupo-aba[aria-current=page]{background:var(--pri);border-color:var(--pri);color:var(--folha);font-weight:600}
+.grupo-aba:focus-visible{outline:2px solid var(--ouro);outline-offset:2px}
+/* Funções que aparecem */
+.fn-lista{display:grid;gap:10px}
+.fn-item{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.fn-item input{margin-top:4px;flex:0 0 auto;width:20px;height:20px}
+.fn-item span{display:grid;gap:2px}
+.mostrar-mais[hidden]{display:none!important}
+/* Visão geral mais curta */
+.visao-mais{margin:6px 0 4px}
+.visao-mais>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:12px 16px;border:1px dashed var(--linha);border-radius:14px;background:var(--folha2);color:var(--tinta);font-weight:600}
+.visao-mais>summary::-webkit-details-marker{display:none}
+.visao-mais>summary small{font-weight:400}
+.visao-mais .mais-fecha,.visao-mais[open] .mais-abre{display:none}
+.visao-mais[open] .mais-fecha{display:inline}
+.visao-mais-corpo{display:grid;gap:16px;margin-top:14px}
+.tambem-mais>summary{cursor:pointer;color:var(--pri);font-weight:600;padding:6px 0}

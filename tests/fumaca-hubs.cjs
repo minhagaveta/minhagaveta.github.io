@@ -68,8 +68,11 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
 
   // 3. Faixa "Explore a Gaveta" na Visão geral.
   const faixa = p.locator('main .explorar a.explorar-item');
-  ok(await faixa.count() === 9, 'faixa com o Início e as quatro áreas');
-  await faixa.filter({ hasText: 'Relatório' }).click(); await espera(); ok(await h1() === 'Relatório', 'faixa abre o Relatório');
+  ok(await faixa.count() === 6, 'faixa com o Início e as quatro áreas');
+  await faixa.filter({ hasText: 'Fechamento' }).click(); await espera(); ok(await hash() === 'fechamento', 'faixa abre o Fechamento');
+  ok(await p.locator('main .grupo-aba').count() === 3, 'Fechamento com as abas Mês e ano, Nota e Relatório');
+  await p.locator('main .grupo-aba', { hasText: 'Relatório' }).click(); await espera(); ok(await h1() === 'Relatório', 'aba abre o Relatório');
+  ok(await p.locator('main .grupo-aba[aria-current=page]').innerText() === 'Relatório', 'aba atual marcada');
   ok(await p.locator('main .migalha').getAttribute('href') === '#visao', 'migalha do Relatório volta ao Início');
   await p.locator('main .migalha').click(); await espera(); ok(await h1() === 'Visão geral', 'migalha volta para a Visão geral');
 
@@ -95,34 +98,34 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ok: ' + m); };
       await card.click(); await espera(300);
       assert.equal(await hash(), alvo, `${nome} abre #${alvo}`); assert.equal(await p.locator('main .migalha').getAttribute('href'), '#' + a[0], `${nome}: migalha volta para ${a[1]}`);
       assert.ok((await p.locator('main .migalha').innerText()).includes(a[1].split(' ')[0]), `${nome}: migalha com o nome da área`);
-      telasVistas.add(alvo);
+      telasVistas.add(alvo); for (const l of await p.locator('main .grupo-aba').all()) telasVistas.add((await l.getAttribute('href')).slice(1));
       await p.goBack(); await espera(300); assert.equal(await hash(), a[0], `${nome}: voltar do navegador volta para a hub`);
     }
     ok(true, `${a[1]}: os ${n} cartões abrem a tela e o voltar volta para a hub`);
   }
-  ok(telasVistas.size >= 35, `${telasVistas.size} telas alcançadas pelos cartões`);
+  ok(telasVistas.size >= 48, `${telasVistas.size} telas alcançadas pelos cartões e abas`);
   // A migalha também volta quando a tela foi aberta direto (pela busca, por exemplo).
   await p.evaluate(() => { location.hash = 'anuais'; }); await espera(); await p.locator('main .migalha').click(); await espera();
   ok(await hash() === 'hub-planejar', 'migalha de uma tela aberta direto abre a hub');
   // Cartão com parâmetro: Sair das dívidas abre a ferramenta certa.
-  await p.locator('main a.hub-cartao', { hasText: 'Sair das dívidas' }).click(); await espera(); ok((await p.locator('main').innerText()).includes('Bola de neve'), 'cartão Sair das dívidas abre a ferramenta');
+  await p.locator('main a.hub-cartao', { hasText: 'Dívidas' }).click(); await espera(); ok((await p.locator('main').innerText()).includes('Bola de neve'), 'cartão Dívidas abre a ferramenta');
+  ok(await p.locator('main .grupo-aba[aria-current=page]').innerText() === 'Sair das dívidas', 'aba Sair das dívidas marcada');
+  await p.locator('main .grupo-aba', { hasText: 'Quem me deve' }).click(); await espera(); ok(await hash() === 'emprestimos', 'aba Quem me deve');
 
   // 5. Dados vivos com os dados fictícios.
   const vivo = async (hub, tela) => { await p.evaluate(h => { location.hash = h; }, hub); await espera(); return p.locator(`main a.hub-cartao[data-tela="${tela}"] .hub-vivo`).innerText().catch(() => ''); };
   ok(/lançamento/.test(await vivo('hub-dinheiro', 'lancamentos')), 'Lançamentos: ' + await vivo('hub-dinheiro', 'lancamentos'));
   ok(/Reserva cobre \d/.test(await vivo('hub-planejar', 'metas')), 'Reserva e caixinhas: ' + await vivo('hub-planejar', 'metas'));
   ok(/R\$\s[\d.]+ na carteira/.test(await vivo('hub-investir', 'carteira')), 'Carteira: ' + await vivo('hub-investir', 'carteira'));
-  ok(/Perfil|perguntas/.test(await vivo('hub-investir', 'perfil')), 'Perfil: ' + await vivo('hub-investir', 'perfil'));
-  ok(/\d+ termos explicados/.test(await vivo('hub-conta', 'glossario')), 'Glossário: ' + await vivo('hub-conta', 'glossario'));
-  ok(/Desligada|Ligada/.test(await vivo('hub-conta', 'trava')), 'Trava: ' + await vivo('hub-conta', 'trava'));
+  await p.evaluate(() => { location.hash = 'glossario'; }); await espera(); ok(await p.locator('main .grupo-aba').count() === 4 && await p.locator('main .grupo-aba[aria-current=page]').innerText() === 'Glossário', 'Glossário dentro de Ajuda, com 4 abas');
 
   // 6. Telas irmãs (computador): seletor compacto ao lado da migalha.
   if (!cel) {
     await p.evaluate(() => { location.hash = 'viagem'; }); await espera();
     const bt = p.locator('.irmas-bt'); ok(await bt.getAttribute('aria-expanded') === 'false', 'seletor de telas irmãs fechado');
-    await bt.click(); ok(await p.locator('.irmas-lista').isVisible() && await p.locator('.irmas-lista a[aria-current=page]').innerText() === 'Viagens', 'abre com a tela atual marcada');
+    await bt.click(); ok(await p.locator('.irmas-lista').isVisible() && await p.locator('.irmas-lista a[aria-current=page]').innerText() === 'Viagem e carro', 'abre com a tela atual marcada');
     await p.keyboard.press('Escape'); ok(!await p.locator('.irmas-lista').isVisible(), 'Esc fecha o seletor');
-    await bt.click(); await p.locator('.irmas-lista a', { hasText: 'Diário do carro' }).click(); await espera(); ok(await h1() === 'Diário do carro', 'seletor leva à tela irmã');
+    await bt.click(); await p.locator('.irmas-lista a', { hasText: 'Plano do mês' }).click(); await espera(); ok(await hash() === 'plano', 'seletor leva à tela irmã');
   } else ok(!await visivel('.irmas'), 'celular: sem o seletor, só voltar e título');
 
   // 7. Sair e voltar: quem já entrou vai direto ao formulário.

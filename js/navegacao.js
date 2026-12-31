@@ -52,54 +52,64 @@ export function vivo(app, tela) {
 
 /* ---------- As áreas e os cartões ---------- */
 // Cartão: { tela, nome, frase, ilu, params }
-const c = (tela, nome, frase, o = {}) => ({ tela, nome, frase, ilu: o.ilu || tela, params: o.params });
+import { aparece } from './funcoes-calc.js';
+const c = (tela, nome, frase, o = {}) => ({ tela, nome, frase, ilu: o.ilu || tela, params: o.params, quando: o.quando,
+  abas: o.abas ? o.abas.map(([t, rotulo, params, quando]) => ({ tela: t, rotulo, params: params || undefined, quando })) : null });
 export const AREAS = [
   { id: 'inicio', nome: 'Início', sub: 'Resumo e patrimônio', ic: 'casa', hub: 'visao', ilu: 'patrimonio', vivo: 'patrimonio', blocos: [['', [
-    c('visao', 'Visão geral', 'O mês num relance: quanto sobrou, o que vence e o próximo passo.'),
-    c('previsto', 'Saldo previsto', 'Quanto dá para gastar por dia até o salário e o saldo nos próximos 90 dias.'),
-    c('nota', 'Nota de saúde financeira', 'De 0 a 100, com seis pilares e o próximo passo para melhorar.'),
-    c('patrimonio', 'Patrimônio', 'Tudo o que você tem menos o que deve, mês a mês, e a taxa de poupança.'),
-    c('fechamento', 'Fechamento do mês e do ano', 'O mês ou o ano que passou em resumo e o plano do próximo.'),
-    c('relatorio', 'Relatório', 'Um retrato completo para ler com calma, imprimir ou guardar em PDF.')]]] },
+    c('visao', 'Visão geral', 'O mês num relance, o saldo previsto até o salário e o próximo passo.', { abas: [['visao', 'Resumo'], ['previsto', 'Saldo previsto']] }),
+    c('fechamento', 'Fechamento e nota', 'O mês ou o ano em resumo, a nota de saúde financeira e o relatório para guardar.', { abas: [['fechamento', 'Mês e ano'], ['nota', 'Nota de saúde'], ['relatorio', 'Relatório']] }),
+    c('patrimonio', 'Patrimônio', 'Tudo o que você tem menos o que deve, mês a mês, e a taxa de poupança.')]]] },
   { id: 'dinheiro', nome: 'Dinheiro', sub: 'Lançamentos e contas', ic: 'bolsa', hub: 'hub-dinheiro', ilu: 'a-dinheiro', vivo: 'lancamentos', frase: 'Tudo o que entra e sai: lançamentos, contas, cartões e o que vem do banco.', blocos: [
-    ['No dia a dia', [c('lancamentos', 'Lançamentos', 'Cada entrada e saída, separada por dia. Toque para corrigir.'), c('contas', 'Contas a vencer', 'Aluguel, luz e internet com aviso antes do vencimento.'),
-      c('cartoes', 'Cartões e parcelas', 'Parcelas de cada fatura, o melhor dia de compra e o custo real de parcelar.'), c('recorrentes', 'Lançamentos automáticos', 'Salário, aluguel e assinaturas entram sozinhos na data.'),
-      c('mercado', 'Mercado', 'Cupom fiscal pelo QR code, lista de compras, preços e saldo dos vales.'),
-      c('compras', 'Compras grandes', 'Fila de desejos com espera e preço em horas de trabalho, e as garantias de cada compra.')]],
-    ['Trazer do banco', [c('importar', 'Importar extrato', 'OFX, Excel, CSV ou a fatura em PDF, lidos neste aparelho.'), c('colar', 'Colar do banco', 'Cole o SMS, a notificação ou o comprovante e confira.'),
-      c('boleto', 'Ler boleto ou Pix', 'A câmera lê o código e cria a conta a vencer.'), c('bancos', 'Como exportar do banco', 'Onde baixar o extrato no app de cada banco, passo a passo.')]],
-    ['Organizar', [c('cobrancas', 'Conferir cobranças', 'Assinaturas, contas que subiram e tarifas e juros do banco.'), c('duplicados', 'Revisar duplicados', 'Lançamentos que parecem o mesmo gasto, para ficar com um só.'), c('centros', 'Centros de custo', 'As caixas onde cada gasto cai: moradia, mercado, lazer…')]]] },
-  { id: 'planejar', nome: 'Planejar', sub: 'Plano e caixinhas', ic: 'alvo', hub: 'hub-planejar', ilu: 'a-planejar', vivo: 'metas', frase: 'Decida para onde vai o dinheiro do mês, guarde para o que importa e cuide da casa e das dívidas.', blocos: [
-    ['Seu mês', [c('plano', 'Plano do mês', 'Kakebo, 50/30/20 ou o seu jeito, comparado com o que aconteceu.')]],
-    ['Guardar', [c('metas', 'Reserva e caixinhas', 'A reserva de emergência, as metas com data e modelos prontos de projetos de vida, como casamento, bebê e mudança.'), c('anuais', 'Despesas do ano', 'IPVA, IPTU, matrícula e seguros divididos em parcelas mensais.'),
-      c('desafios', 'Desafios e conquistas', 'Um desafio curto por vez, como um mês sem delivery, mais as 52 semanas e as suas conquistas.', { ilu: 'semanas' })]],
-    ['Dívidas, casa e família', [c('ferramentas', 'Sair das dívidas', 'Bola de neve ou avalanche, avaliar proposta de acordo e saber quando o nome sai do cadastro.', { ilu: 'dividas', params: { ferramenta: 'dividas' } }),
-      c('dividir', 'Dividir despesas', 'Contas da casa pela renda ou meio a meio, com o acordo de vocês, a conversa do mês e o Pix do acerto.'), c('mesada', 'Mesada dos filhos', 'Mesada por idade, potes para gastar, guardar e doar e as metas da criança.'), c('contratos', 'Aluguel e plano de saúde', 'Reajuste do aluguel e do plano, retroativo, faixa de idade e reembolsos, com o lançamento automático em dia.'), c('emprestimos', 'Quem me deve', 'Dinheiro emprestado a amigos e família, com devoluções e prazos.')]],
-    ['Projetos', [c('viagem', 'Viagens', 'Orçamento, quanto guardar até a data e os gastos da viagem.'), c('carro', 'Diário do carro', 'Abastecimentos, consumo, revisão e quanto custa ter o carro.'),
-      c('ferramentas', 'Todas as ferramentas', 'A lista completa, com busca, para achar qualquer cálculo.')]]] },
-  { id: 'investir', nome: 'Investir', sub: 'Carteira e cotações', ic: 'sobe', hub: 'hub-investir', ilu: 'cotacoes', vivo: 'carteira', frase: 'Sua carteira, as cotações, o que ela rende e o imposto, explicados sem economês.', blocos: [
-    ['Acompanhar', [c('carteira', 'Carteira', 'O total, a composição e se ela combina com o seu perfil.'), c('cotacoes', 'Cotações', 'Dólar, euro e outras moedas ao vivo, sem cadastro; ações e FIIs com atraso de 15 minutos.'), c('proventos', 'Proventos', 'Dividendos e rendimentos por mês e o calendário provável.')]],
-    ['Comparar', [c('rendafixa', 'Renda fixa e CDI', 'Selic, CDI e IPCA, compare de 2 a 4 ofertas já sem IR, IOF e custódia, e "ganhei do CDI?".'), c('imovel', 'Imóvel e grandes compras', 'SAC ou Price, alugar ou comprar, consórcio e carro ou aplicativo.'),
-      c('independencia', 'Independência financeira', 'Quanto juntar para viver de renda e em quanto tempo.')]],
-    ['Declarar e perfil', [c('impostos', 'IR das ações', 'Preço médio, DARF do mês e o texto da declaração.'), c('perfil', 'Perfil do investidor', 'Nove perguntas para saber quanto risco combina com você.')]]] },
-  { id: 'renda', nome: 'Renda e IR', sub: 'Salário, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês: holerite, MEI, INSS, declaração e dinheiro esquecido.', blocos: [['', [
-    c('clt', 'Salário e direitos', 'Salário líquido, férias, 13º, rescisão e a conferência do holerite e do FGTS.'),
+    ['No dia a dia', [c('lancamentos', 'Lançamentos', 'Cada entrada e saída, os duplicados para revisar e os centros de custo.', { abas: [['lancamentos', 'Lançamentos'], ['duplicados', 'Duplicados'], ['centros', 'Centros de custo']] }),
+      c('contas', 'Contas e cartões', 'Contas a vencer, faturas e parcelas e o que entra sozinho todo mês.', { abas: [['contas', 'A vencer'], ['cartoes', 'Cartões'], ['recorrentes', 'Automáticos']] }),
+      c('mercado', 'Mercado e compras', 'Cupom fiscal, lista e vales, a fila de desejos e as garantias.', { abas: [['mercado', 'Mercado'], ['compras', 'Desejos e garantias']] })]],
+    ['Trazer e conferir', [c('importar', 'Trazer do banco', 'Extrato, texto colado, boleto ou Pix pela câmera e o guia de cada banco.', { ilu: 'importar', abas: [['importar', 'Extrato'], ['colar', 'Colar'], ['boleto', 'Boleto ou Pix'], ['bancos', 'Como exportar']] }),
+      c('cobrancas', 'Conferir cobranças', 'Assinaturas, contas que subiram e tarifas e juros do banco.')]]] },
+  { id: 'planejar', nome: 'Planejar', sub: 'Plano e caixinhas', ic: 'alvo', hub: 'hub-planejar', ilu: 'a-planejar', vivo: 'metas', frase: 'Decida para onde vai o dinheiro do mês, guarde para o que importa e cuide da casa e das dívidas.', blocos: [['', [
+    c('plano', 'Plano do mês', 'Kakebo, 50/30/20 ou o seu jeito, comparado com o que aconteceu.'),
+    c('metas', 'Metas e projetos', 'Reserva, caixinhas, projetos de vida, despesas do ano e desafios.', { abas: [['metas', 'Metas'], ['anuais', 'Despesas do ano'], ['desafios', 'Desafios']] }),
+    c('ferramentas', 'Dívidas', 'Sair das dívidas, avaliar acordo e o dinheiro que emprestou a alguém.', { ilu: 'dividas', params: { ferramenta: 'dividas' }, abas: [['ferramentas', 'Sair das dívidas', { ferramenta: 'dividas' }], ['emprestimos', 'Quem me deve']] }),
+    c('dividir', 'Casa e família', 'Dividir as contas, a mesada dos filhos, o aluguel e o plano de saúde.', { abas: [['dividir', 'Dividir', null, 'casal'], ['mesada', 'Mesada', null, 'filhos'], ['contratos', 'Aluguel e plano', null, ['aluguel', 'plano']]] }),
+    c('viagem', 'Viagem e carro', 'Orçamento da viagem, o diário do carro e todas as ferramentas de cálculo.', { abas: [['viagem', 'Viagens'], ['carro', 'Carro', null, 'carro'], ['ferramentas', 'Ferramentas']] })]]] },
+  { id: 'investir', nome: 'Investir', sub: 'Carteira e cotações', ic: 'sobe', hub: 'hub-investir', ilu: 'cotacoes', vivo: 'carteira', frase: 'Sua carteira, as cotações, o que ela rende e o imposto, explicados sem economês.', blocos: [['', [
+    c('carteira', 'Carteira e cotações', 'O total e a composição, as moedas e ações ao vivo e os proventos.', { abas: [['carteira', 'Carteira', null, 'investe'], ['cotacoes', 'Cotações'], ['proventos', 'Proventos', null, 'investe']] }),
+    c('rendafixa', 'Comparar', 'Renda fixa e CDI, ofertas lado a lado, imóvel, financiamento e consórcio.', { abas: [['rendafixa', 'Renda fixa'], ['imovel', 'Imóvel e grandes compras']] }),
+    c('independencia', 'Independência financeira', 'Quanto juntar para viver de renda e em quanto tempo.'),
+    c('impostos', 'IR das ações e perfil', 'Preço médio, DARF do mês e o seu perfil de investidor.', { abas: [['impostos', 'IR das ações', null, 'investe'], ['perfil', 'Perfil do investidor']] })]]] },
+  { id: 'renda', nome: 'Renda e IR', sub: 'Salário, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês.', blocos: [['', [
+    c('clt', 'Salário e direitos', 'Salário líquido, férias, 13º, rescisão, holerite e "se eu perder o emprego".', { quando: 'clt', abas: [['clt', 'Salário e direitos', null, 'clt'], ['pouso', 'Se eu perder o emprego', null, 'clt']] }),
+    c('autonomo', 'Autônomo e MEI', 'Salário seguro para renda que varia, o limite e o DAS do MEI e o carnê-leão.', { quando: 'autonomo' }),
     c('irpf', 'Declaração do IR', 'Veja se precisa declarar, junte as despesas que abatem o imposto e compare simplificado e completo.', { ilu: 'impostos' }),
-    c('autonomo', 'Autônomo e MEI', 'Salário seguro para renda que varia, o limite e o DAS do MEI e o carnê-leão.'),
-    c('pouso', 'Se eu perder o emprego', 'Quantos meses você aguenta somando reserva, rescisão, FGTS e seguro-desemprego.'),
-    c('inss', 'Benefício do INSS', 'Confira todo mês se a aposentadoria, pensão ou BPC chegou certa, desconto por desconto.'),
-    c('esquecido', 'Dinheiro esquecido', 'Confira se tem dinheiro parado em seu nome: Valores a Receber, PIS, abono, FGTS, restituição.')]]] },
-  { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, senha e cópias', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [
-    ['Ajuda', [c('tutorial', 'Ajuda e tutorial', 'Trilhas curtas na própria tela e um chat que tira dúvidas.'), c('glossario', 'Glossário e guias', 'Cada palavra do mundo das finanças com exemplo em reais.'),
-      c('ajuda', 'Como usar', 'O caminho de cada ferramenta, do primeiro extrato ao relatório.'), c('sobre', 'Sobre a Gaveta', 'Por que ela existe e como cuida dos seus dados.')]],
-    ['Conta e segurança', [c('antigolpe', 'Kit antigolpe', 'Confira antes de um Pix e saiba o que fazer se caiu num golpe.'), c('conta', 'Segurança e dados', 'Senha, chave de recuperação, cópia cifrada, nuvem e grupos.'), c('trava', 'Trava com digital', 'Tranque a tela com a digital, o rosto ou um PIN.'), c('notificacoes', 'Notificações', 'Avisos de contas, fatura e metas, mesmo com o app fechado.'),
-      c('legal', 'Privacidade e termos', 'O resumo da Política de Privacidade, os Termos de Uso e o seu aceite.')]]] }];
+    c('esquecido', 'INSS e dinheiro esquecido', 'Confira o benefício do INSS e procure dinheiro parado em seu nome.', { abas: [['esquecido', 'Dinheiro esquecido'], ['inss', 'Benefício do INSS', null, 'inss']] })]]] },
+  { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, senha e cópias', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [['', [
+    c('tutorial', 'Ajuda', 'Tutorial, glossário, o caminho de cada ferramenta e sobre a Gaveta.', { abas: [['tutorial', 'Tutorial'], ['glossario', 'Glossário'], ['ajuda', 'Como usar'], ['sobre', 'Sobre']] }),
+    c('conta', 'Conta e segurança', 'Senha, cópias e grupos, trava com digital, kit antigolpe e as funções que aparecem.', { abas: [['conta', 'Segurança e dados'], ['trava', 'Trava'], ['antigolpe', 'Antigolpe'], ['funcoes', 'Funções que aparecem']] }),
+    c('notificacoes', 'Notificações', 'Avisos de contas, fatura e metas, mesmo com o app fechado.'),
+    c('legal', 'Privacidade e termos', 'O resumo da Política de Privacidade, os Termos de Uso e o seu aceite.')]]] }];
 let existe = () => true; // o app informa quais telas existem: um cartão de tela que ainda não existe não aparece
 export const conhece = f => { existe = f; };
 const doBloco = l => l.filter(k => existe(k.tela));
+/** As telas de um cartão: as abas, ou a própria tela. */
+export const membros = k => k.abas ? k.abas.filter(a => existe(a.tela)) : [{ tela: k.tela, rotulo: k.nome, params: k.params, quando: k.quando }];
+/** O cartão aparece se a pessoa marcou alguma das funções dele (ou ainda não escolheu, ou pediu todas). */
+const mostra = (app, k) => !k.quando && !k.abas ? true : (k.quando ? aparece(app.state, k.quando) : true) && membros(k).some(a => aparece(app.state, a.quando));
 export const cartoes = a => a.blocos.flatMap(([, l]) => doBloco(l));
 /** Área de uma tela (ou da própria hub). Telas fora do mapa ficam no Início. */
-export const areaDe = id => AREAS.find(a => a.hub === id) || AREAS.find(a => cartoes(a).some(k => k.tela === id)) || AREAS[0];
+export const areaDe = id => AREAS.find(a => a.hub === id) || AREAS.find(a => cartoes(a).some(k => k.tela === id)) || AREAS.find(a => cartoes(a).some(k => membros(k).some(m => m.tela === id))) || AREAS[0];
+/** O cartão com abas que contém a tela (a ferramenta de dívidas só quando aberta nela). */
+export function grupoDe(id, params = {}) {
+  for (const a of AREAS) for (const k of cartoes(a)) if (k.abas && membros(k).some(m => m.tela === id && (m.tela !== 'ferramentas' || (m.params?.ferramenta || '') === (params.ferramenta || '')))) return k;
+  return null;
+}
+/** Faixa de abas no topo das telas de um mesmo cartão. */
+export function abasDoGrupo(app, id) {
+  const k = grupoDe(id, app.params || {}); if (!k) return null;
+  const ms = membros(k).filter(m => m.tela === id || aparece(app.state, m.quando)); if (ms.length < 2) return null;
+  const atual = m => m.tela === id && (m.tela !== 'ferramentas' || (m.params?.ferramenta || '') === (app.params?.ferramenta || ''));
+  return h('nav', { class: 'grupo-abas nao-print', 'aria-label': k.nome }, ms.map(m => h('a', { href: '#' + m.tela, class: 'grupo-aba', 'aria-current': atual(m) ? 'page' : null,
+    onclick: e => { e.preventDefault(); if (atual(m)) return; vibra(6); app.ir(m.tela, { ...(m.params || {}) }); } }, m.rotulo)));
+}
 
 /* ---------- Ilustrações: grade de 64, traço e preenchimentos com as cores do tema (classes em css/app.css) ---------- */
 // Formas: ['r', x, y, w, h, rx, classe] ['c', cx, cy, r, classe] ['p', d, classe] ['l', x1, y1, x2, y2, classe]
@@ -181,7 +191,7 @@ function cartao(app, k) {
 function hubTela(app, a, t) {
   return [h('div', { class: 'cab' }, h('h1', null, t)), h('p', { class: 'hub-intro' }, a.frase),
     h('div', { class: 'hub' }, a.blocos.map(([nome, ks], i) => [nome, doBloco(ks), i]).filter(([, ks]) => ks.length).map(([nome, ks, i]) => h('section', { class: 'hub-bloco', 'aria-labelledby': nome ? `hb-${a.id}-${i}` : null, 'aria-label': nome ? null : `Telas de ${a.nome}` },
-      nome && h('h2', { class: 'hub-bloco-t', id: `hb-${a.id}-${i}` }, nome), h('div', { class: 'hub-grade' }, ks.map(k => cartao(app, k)))))),
+      nome && h('h2', { class: 'hub-bloco-t', id: `hb-${a.id}-${i}` }, nome), h('div', { class: 'hub-grade' }, ks.filter(k => mostra(app, k)).map(k => cartao(app, k)))))),
     a.id === 'conta' && h('p', { class: 'hub-rodape mudo peq' }, 'Leia também os ', h('a', { href: 'termos.html', target: '_blank', rel: 'noopener' }, 'Termos de Uso'), ' e a ', h('a', { href: 'privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de Privacidade'), ' (abrem em outra aba).')];
 }
 /** { 'hub-dinheiro': ['Dinheiro', fn], … } no mesmo formato de TELAS. */
