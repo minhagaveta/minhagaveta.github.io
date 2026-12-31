@@ -1,0 +1,53 @@
+/* Estilos de: autonomo (Autônomo e MEI: Salário seguro | MEI | Carnê-leão) e a faixa do modo crise no Plano do mês */
+.au-abas{overflow-x:auto;margin-bottom:18px;scrollbar-width:thin}.au-abas button{white-space:nowrap;min-height:44px}
+.au-check{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--linha);border-radius:8px;background:var(--folha);cursor:pointer}
+.au-check input{margin-top:3px;flex:none}
+.au-dica{display:block;font-weight:400;margin-top:2px}
+.au-campos{border:0;padding:0;margin:0;display:grid;gap:8px}.au-campos legend{font-weight:650;margin-bottom:6px}
+.au-grade-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.au-lista-intro{margin:0;padding-left:18px}
+.au-confirmar{background:var(--aviso);color:var(--ouro-t)}
+/* Seus meses */
+.au-meses{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.au-mes{display:grid;grid-template-columns:minmax(84px,auto) 1fr auto auto;align-items:center;gap:10px}
+.au-mes-nome{white-space:nowrap}
+.au-barra{display:block;height:12px;border-radius:99px;background:var(--trilho);overflow:hidden}.au-barra i{display:block;height:100%;border-radius:99px;background:var(--pri)}
+.au-mes.fora{opacity:.55}.au-mes.fora .au-barra i{background:var(--traco)}.au-mes.fora .num{text-decoration:line-through}
+/* Jeitos de calcular */
+.au-modos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.au-modo{display:grid;gap:4px;text-align:left;padding:12px 14px;border:1px solid var(--linha);border-radius:12px;background:var(--folha);color:var(--tinta);font:inherit;cursor:pointer;min-height:44px}
+.au-modo .num{font-size:20px}
+.au-modo.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.au-modo[disabled]{cursor:not-allowed;opacity:.6}
+.au-modo-nome{font-weight:700}
+/* Colchão e dia de se pagar */
+.au-dia{border:1px solid var(--latao);border-radius:12px;padding:12px 14px;background:var(--folha2)}
+.au-dia-frase{margin:0;font-weight:650}
+.au-feito{margin:0}
+.au-movs{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}.au-movs li{padding:3px 0;border-bottom:1px dashed var(--linha)}
+.au-como>summary{cursor:pointer;font-weight:650}
+/* MEI: termômetro do limite */
+.au-mei-cab{align-items:center;gap:8px}.au-mei-cab p{margin:0}
+.au-termo{position:relative;height:16px;border-radius:99px;background:var(--trilho)}
+.au-termo i{position:absolute;inset:0 auto 0 0;border-radius:99px;min-width:4px;max-width:100%}
+.au-termo .au-marca{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;background:var(--tinta);border-radius:1px}
+.au-verde i,i.au-verde{background:var(--ok)}.au-amarelo i,i.au-amarelo{background:var(--latao)}.au-laranja i,i.au-laranja{background:#d9822b}.au-vermelho i,i.au-vermelho{background:var(--erro)}.au-cinza i{background:var(--traco)}
+.au-legenda{display:flex;flex-wrap:wrap;gap:6px 14px}.au-legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.au-dases,.au-entradas,.au-numeros,.au-ano{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.au-das{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--linha)}
+.au-das.pago{opacity:.75}.au-das.atrasado strong.num{color:var(--erro)}
+/* Entradas para marcar */
+.au-entrada{display:grid;grid-template-columns:1fr auto minmax(130px,auto);align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--linha)}
+.au-entrada strong{overflow-wrap:anywhere}.au-entrada select{min-height:40px}
+.au-entrada.marcada select{border-color:var(--pri)}
+.au-numeros li{padding:4px 0;border-bottom:1px dashed var(--linha);gap:10px}
+.au-ano li{gap:10px;align-items:center}.au-ano li.atual{font-weight:700}
+/* Plano do mês: modo crise */
+.au-crise{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:12px;border:1px solid var(--latao);background:var(--aviso);color:var(--tinta)}
+.au-crise strong{font-size:16px}
+.au-crise-linha{display:grid;gap:4px;list-style:none}
+@media (max-width:560px){
+  .au-mes{grid-template-columns:1fr auto auto;row-gap:4px;padding-bottom:6px;border-bottom:1px solid var(--linha)}.au-mes-nome{grid-column:1;grid-row:1}.au-mes .num{grid-column:2;grid-row:1}.au-mes .bt{grid-column:3;grid-row:1;min-height:40px}.au-barra{grid-column:1/4;grid-row:2}
+  .au-entrada{grid-template-columns:1fr auto}.au-entrada select{grid-column:1/3}
+  .au-das{grid-template-columns:1fr auto}.au-das .chip{justify-self:start}
+}

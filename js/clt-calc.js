@@ -21,6 +21,13 @@ export const TABELAS = {
       fonte: 'Lei 15.270/2025 (art. 3º-A da Lei 9.250/1995) e exemplos da Receita Federal', data: '2025-12-22',
       link: 'https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/exemplos-de-aplicacao-da-lei-15-270-2025',
     },
+    // Seguro-desemprego: faixas da média dos 3 últimos salários [limite superior, % sobre o que passa do início da faixa, valor no início da faixa].
+    // Acima da última faixa paga o teto. Nunca menos que o salário mínimo do ano (Lei 7.998, art. 5º, §2º).
+    seguro: {
+      faixas: [[222217, 80, 0, 0], [370399, 50, 222217, 177774]], teto: 251865,
+      fonte: 'Ministério do Trabalho e Emprego, tabela do seguro-desemprego de 2026 (Agência Gov, 12/01/2026), vigente desde 11/01/2026', data: '2026-01-12',
+      link: 'https://agenciagov.ebc.com.br/noticias/202601/mte-reajusta-valores-do-beneficio-seguro-desemprego',
+    },
   },
 };
 /**
@@ -33,6 +40,8 @@ TABELAS[2027] = {
   inss: { ...TABELAS[2026].inss, provisorio: true, fonte: 'A confirmar: a portaria de 2027 ainda não saiu, então valem as faixas de 2026 (Portaria Interministerial MPS/MF nº 13, de 9 de janeiro de 2026)' },
   irrf: { ...TABELAS[2026].irrf, provisorio: true, fonte: 'A confirmar: sem tabela nova publicada para 2027, vale a de 2026 (Receita Federal, Lei 15.191/2025)' },
   reducao: TABELAS[2026].reducao,
+  // As faixas do seguro de 2027 saem em janeiro (corrigidas pelo INPC). Até lá: as de 2026, com o piso novo de R$ 1.743,00 (o salário mínimo).
+  seguro: { ...TABELAS[2026].seguro, provisorio: true, fonte: 'A confirmar: as faixas de 2027 ainda não saíram, então valem as de 2026 (MTE), com o piso no salário mínimo de 2027 (Decreto 13.219/2026)' },
 };
 /**
  * Divisor da jornada mensal (horas por mês) para o valor da hora. A EC 141/2026, regulamentada pelo Decreto 13.173/2026, reduz a jornada máxima:
@@ -250,9 +259,23 @@ export function anosCompletos(a, b) { let n = +b.slice(0, 4) - +a.slice(0, 4); i
 /* ---------- Estado: entradas lembradas (chave `clt`) ---------- */
 const V = v => Number.isSafeInteger(v) && v >= 0 && v < 1e11 ? v : 0;
 const N = (v, max) => Number.isInteger(v) && v >= 0 && v <= max ? v : 0;
-export const vazio = () => ({ salario: 0, media: 0, dependentes: 0, pensao: 0, outros: 0, vt: false, vtCusto: 0 });
-/** Só guarda o básico para não ter de digitar de novo: salário, média de variáveis, dependentes, pensão, outros descontos e VT. */
+export const vazio = () => ({ salario: 0, media: 0, dependentes: 0, pensao: 0, outros: 0, vt: false, vtCusto: 0, holerites: [] });
+export const MAX_HOLERITES = 24, TIPOS_HOLERITE = ['mensal', 'decimo1', 'decimo2', 'ferias'], STATUS_HOLERITE = ['ok', 'arred', 'atencao', 'aconfirmar', 'dif', 'parcial', 'sem'];
+const YM = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : '';
+/** Conferências de holerite: só números (centavos), nunca o texto colado, nome, CPF, PIS ou empresa. Uma por mês e tipo, as 24 mais recentes. */
+function holerites(v) {
+  const vistos = new Map();
+  for (const x of Array.isArray(v) ? v : []) {
+    if (!x || typeof x !== 'object' || !YM(x.mes)) continue;
+    const tipo = TIPOS_HOLERITE.includes(x.tipo) ? x.tipo : 'mensal';
+    const fv = x.fgtsVisto === null || x.fgtsVisto === undefined ? null : Number.isSafeInteger(x.fgtsVisto) && x.fgtsVisto >= 0 && x.fgtsVisto < 1e11 ? x.fgtsVisto : null;
+    const ano = Number.isInteger(x.ano_tabela) && x.ano_tabela >= 2000 && x.ano_tabela <= 2100 ? x.ano_tabela : +x.mes.slice(0, 4);
+    vistos.set(x.mes + '|' + tipo, { mes: x.mes, tipo, bruto: V(x.bruto), tributaveis: V(x.tributaveis), inssVisto: V(x.inssVisto), irVisto: V(x.irVisto), vtVisto: V(x.vtVisto), fgtsEsperado: V(x.fgtsEsperado), fgtsVisto: fv, status: STATUS_HOLERITE.includes(x.status) ? x.status : 'sem', ano_tabela: ano });
+  }
+  return [...vistos.values()].sort((a, b) => a.mes.localeCompare(b.mes) || TIPOS_HOLERITE.indexOf(a.tipo) - TIPOS_HOLERITE.indexOf(b.tipo)).slice(-MAX_HOLERITES);
+}
+/** Só guarda o básico para não ter de digitar de novo: salário, média de variáveis, dependentes, pensão, outros descontos e VT; e as conferências de holerite (só números). */
 export function normaliza(o) {
   const x = o && typeof o.clt === 'object' && o.clt && !Array.isArray(o.clt) ? o.clt : {};
-  return { clt: { salario: V(x.salario), media: V(x.media), dependentes: N(x.dependentes, 20), pensao: V(x.pensao), outros: V(x.outros), vt: x.vt === true, vtCusto: V(x.vtCusto) } };
+  return { clt: { salario: V(x.salario), media: V(x.media), dependentes: N(x.dependentes, 20), pensao: V(x.pensao), outros: V(x.outros), vt: x.vt === true, vtCusto: V(x.vtCusto), holerites: holerites(x.holerites) } };
 }

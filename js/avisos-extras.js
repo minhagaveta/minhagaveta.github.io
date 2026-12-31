@@ -7,6 +7,11 @@ import { lembretes as desafios } from './desafios-calc.js';
 import { lembretes as esquecido } from './esquecido-calc.js';
 import { lembretes as previsto } from './previsto-calc.js';
 import { lembretes as saida } from './saida-calc.js';
+import { lembretes as holerite } from './holerite-calc.js';
+import { lembretes as pouso } from './pouso-calc.js';
+import { lembretes as autonomo } from './autonomo-calc.js';
+import { lembretes as inss } from './inss-calc.js';
+import { lembretes as irpf } from './irpf-calc.js';
 
 const contaLigada = p => !!(p.conta && (p.conta.d0 || p.conta.d1 || p.conta.d3));
 const comTipo = (l, tipo) => ({ ...l, tipo: l.tipo || tipo, data: l.data || l.dia });
@@ -20,5 +25,11 @@ registraFonte((s, hoje, fim, p) => {
   junta(p.anual, () => compras(s, hoje, fim, o).filter(l => l.tipo === 'garantia'), 'garantia');
   junta(p.meta, () => desafios(s, hoje, fim, o), 'desafio');
   junta(p.anual, () => esquecido(s, hoje, fim, o), 'esquecido');
+  junta(contaLigada(p), () => holerite(s, hoje, fim, o), 'fgts');
+  junta(contaLigada(p), () => pouso(s, hoje, fim, o), 'pouso');
+  junta(p.darf, () => autonomo(s, hoje, fim, o).filter(l => l.tipo !== 'salario'), 'das');
+  junta(p.meta, () => autonomo(s, hoje, fim, o).filter(l => l.tipo === 'salario'), 'salario');
+  junta(contaLigada(p), () => inss(s, hoje, fim, o), 'inss');
+  junta(p.anual, () => irpf(s, hoje, fim, o), 'irpf');
   return out;
 });

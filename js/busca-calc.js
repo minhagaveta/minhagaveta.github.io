@@ -53,6 +53,11 @@ export const SINONIMOS = {
   antigolpe: 'golpe golpes fraude med devolucao pix contestar contestacao estorno falsa central falso gerente conta segura mao fantasma falso advogado falso parente numero novo bo boletim ocorrencia delegacia virtual 145 banco central pix errado pix grande pausa sos deepfake',
   compras: 'desejo desejos quero comprar lista desejos fila desejos compra impulso black friday horas trabalho garantia garantias nota fiscal defeito conserto assistencia tecnica troca devolucao arrependimento 7 dias garantia estendida procon consumidor reclamar',
   desafios: 'desafio desafios conquista conquistas medalha selo mes sem delivery sem ifood semana sem gastar gastar menos economizar guardar por dia poupar todo dia pague se primeiro 52 semanas habito sequencia',
+  irpf: 'imposto renda irpf ir 2027 declaracao anual declarar preciso declarar obrigado restituicao malha fina despesas dedutiveis deducao despesa medica recibo plano saude educacao escola faculdade pgbl previdencia privada pensao alimenticia dependente desconto simplificado completo informe rendimentos bens direitos receita federal prazo',
+  autonomo: 'autonomo mei microempreendedor das dasn simei pgmei cnpj teto limite faturamento carne leao darf 0190 livro caixa aluguel recebido exterior pessoa fisica freela freelancer uber motorista aplicativo comissao pro labore renda variavel renda varia salario seguro colchao',
+  pouso: 'demissao desemprego perdi emprego fui demitido mandado embora pista pouso modo crise seguro desemprego quanto tempo aguento sem salario',
+  inss: 'inss meu inss aposentadoria aposentado pensao pensionista bpc loas beneficio extrato pagamento desconto indevido associacao sindicato contribuicao mensalidade consignado emprestimo consignado margem consignavel rmc rcc cartao consignado cartao beneficio juros consignado teto juros contestar nao reconheco 135 devolucao ressarcimento',
+  'clt:holerite': 'holerite contracheque folha pagamento desconto errado inss errado irrf fgts nao caiu deposito fgts extrato fgts dependentes conferir',
   esquecido: 'dinheiro esquecido valores receber svr banco central pis pasep pis antigo cotas abono abono salarial fgts inativo conta inativa restituicao restituicao nao resgatada lote nota fiscal paulista gaucha mineira cashback pontos milhas vale cartao presente consorcio dividendos esquecidos acoes esquecidas',
   'clt:salario': 'liquido inss imposto ir holerite',
   'clt:ferias': 'ferias decimo 13 terceiro',
@@ -152,7 +157,7 @@ export function buscarDuvidas(q, indice, n = 3) {
 
 /* ---------- Funções novas desta versão (selo "Novo") ---------- */
 /** Telas novas desta versão e a data em que chegaram. O selo some 60 dias depois. */
-export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31']]));
+export const NOVOS = Object.fromEntries(['duplicados', 'notificacoes', 'trava', 'tutorial', 'bancos', 'carro', 'viagem', 'emprestimos'].map(t => [t, '2026-12-30']).concat([['mercado', '2026-12-31'], ['esquecido', '2026-12-31'], ['fechamento', '2026-12-31'], ['previsto', '2026-12-31'], ['nota', '2026-12-31'], ['cobrancas', '2026-12-31'], ['antigolpe', '2026-12-31'], ['compras', '2026-12-31'], ['desafios', '2026-12-31'], ['irpf', '2026-12-31'], ['autonomo', '2026-12-31'], ['pouso', '2026-12-31'], ['inss', '2026-12-31']]));
 export const DIAS_NOVO = 60;
 export function ehNovo(tela, hoje = new Date().toISOString().slice(0, 10)) {
   const d = NOVOS[tela]; if (!d) return false;

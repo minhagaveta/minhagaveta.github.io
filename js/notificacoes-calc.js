@@ -19,7 +19,7 @@ export const TIPO_SERVIDOR = Object.freeze({
   garantia: 'anual', aluguel: 'anual', saude: 'anual', reajuste: 'anual', contrato: 'anual', inss: 'anual', abono: 'anual',
   imposto: 'darf', irpf: 'darf', carneleao: 'darf', mei: 'darf', das: 'darf',
   desejo: 'meta', desafio: 'meta', casal: 'meta', mesada: 'meta', projeto: 'meta', reserva: 'meta',
-  esquecido: 'resumo', golpe: 'resumo', fechamento: 'resumo', ano: 'resumo', holerite: 'resumo', fgts: 'resumo', alerta: 'resumo', dica: 'resumo',
+  esquecido: 'resumo', golpe: 'resumo', fechamento: 'resumo', ano: 'resumo', holerite: 'resumo', fgts: 'resumo', pouso: 'resumo', salario: 'meta', alerta: 'resumo', dica: 'resumo',
 });
 /** Tipo que vai para a fila do servidor. Tipo desconhecido vira 'resumo' (genérico), nunca o nome do aparelho. */
 export const tipoServidor = tipo => Object.hasOwn(TIPO_SERVIDOR, tipo) ? TIPO_SERVIDOR[tipo] : 'resumo';

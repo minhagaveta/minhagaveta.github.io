@@ -19,3 +19,16 @@
 .clt-tipos{margin:0;padding-left:20px}
 .clt-rodape{border-top:1px solid var(--linha);padding-top:12px}.clt-rodape p{margin:0}
 @media (max-width:640px){.clt-abas{flex-wrap:wrap;overflow:visible}.clt-abas button{padding:8px 10px}.clt-grande{font-size:21px}}
+/* Conferir holerite e FGTS */
+.clt-sem{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.clt-sem-l{display:grid;grid-template-columns:14px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--linha)}
+.clt-ponto{width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--campob)}
+.clt-ponto.ok{background:var(--ok)}.clt-ponto.amarelo{background:var(--ouro)}.clt-ponto.vermelho{background:var(--erro)}
+.clt-sem-t{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.clt-selo{font-size:12px;font-weight:600;padding:1px 9px;border-radius:10px;background:var(--claro);color:var(--tinta2);white-space:nowrap}
+.clt-selo.ok{background:var(--okf);color:var(--ok)}.clt-selo.amarelo{background:var(--aviso);color:var(--ouro-t)}.clt-selo.vermelho{background:var(--errof);color:var(--errot)}
+.clt-motivo{margin:0}
+.clt-h-frase{font-size:clamp(20px,2.4vw,26px);max-width:34ch}
+.clt-hist{list-style:none;margin:0;padding:0;display:grid}
+.clt-hist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--linha)}.clt-hist li .bt{margin-left:auto}
+#clt-h-texto,#clt-h-extrato{width:100%;box-sizing:border-box;font:inherit}

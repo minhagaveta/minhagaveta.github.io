@@ -1,5 +1,6 @@
 // Telas novas: Planejamento do mês, Ferramentas, Como usar, Sobre e o passo a passo do primeiro acesso.
 import { FERR_EXTRAS } from './extras.js';
+import * as AU from './autonomo.js';
 import { SINONIMOS, chaveItem, montarCatalogo, buscarItens, ehNovo } from './busca-calc.js';
 import { h, brl, brl0, dec, pct, mesNome, plural, toast, campo, janela, confirmar, icone } from './ui.js';
 import { parseMoney } from './parsers.js';
@@ -197,6 +198,7 @@ function ajustarRenda(app) {
   const s = app.state, k = P.metodoAtual(s), kak = k === 'kakebo', pg = k === 'pague', dia = s.planCustom?.pague?.dia || '';
   return janela('Renda e meta do mês', h('div', { class: 'pilha' },
     campo('Renda do mês', dinheiro('renda', s.plan.income), 'Deixe em branco para o app usar as receitas do mês ou, sem elas, a média dos últimos meses.'),
+    AU.botaoRendaVaria(app),
     kak && campo('Meta de poupança', dinheiro('meta', s.plan.save), 'Quanto você quer guardar por mês antes de gastar.'),
     pg && campo('Dia em que o salário cai (opcional)', h('input', { name: 'dia', type: 'number', min: 1, max: 31, inputmode: 'numeric', value: dia, placeholder: '5' }), 'É o dia de separar a parte do futuro, antes de gastar.')),
     { ok: 'Salvar', onOk: f => {
@@ -430,13 +432,14 @@ function plano(app, t) {
   if (app.params.personalizar && P.METODOS[app.params.personalizar]) return personalizar(app, t, app.params.personalizar);
   const m = P.METODOS[k], ym = app.mes || mesLocal(), r = P.planoDoMes(s, ym, k);
   if (!app.mes) app.mes = ym;
-  const origem = { informada: 'informada por você', mes: `receitas de ${mesNome(ym).toLowerCase()}`, tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' }[r.renda.origem];
+  const origem = { informada: 'informada por você', segura: 'salário seguro', mes: `receitas de ${mesNome(ym).toLowerCase()}`, tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' }[r.renda.origem] || 'renda do mês';
   const seletor = mesesDados(s).length > 0 && h('div', { class: 'mes' }, (() => { const ms = mesesDados(s), i = ms.indexOf(app.mes), vai = x => { app.mes = x; app.tela(); }; return [h('button', { class: 'bt', 'aria-label': 'Mês anterior', disabled: i <= 0, onclick: () => vai(ms[i - 1]) }, '‹'), h('select', { 'aria-label': 'Mês', value: app.mes, onchange: e => vai(e.target.value) }, [...ms].reverse().map(x => h('option', { value: x }, mesNome(x)))), h('button', { class: 'bt', 'aria-label': 'Próximo mês', disabled: i < 0 || i >= ms.length - 1, onclick: () => vai(ms[i + 1]) }, '›')]; })());
   const topo = h('div', { class: 'faixa-metodo' },
     h('div', { class: 'pilha j', style: { flex: '1 1 260px' } }, h('span', { class: 'mudo peq' }, r.personalizado ? 'Método em uso, do seu jeito' : 'Método em uso'), h('h2', null, termo(GID[k], m.nome)), h('span', { class: 'mudo peq' }, `Renda considerada: ${brl(r.renda.valor)} (${origem})`)),
     h('div', { class: 'linha' }, h('button', { class: 'bt', onclick: () => comoFunciona(app, k) }, 'Como funciona'), h('button', { class: 'bt', onclick: () => ajustarRenda(app) }, k === 'kakebo' ? 'Renda e meta' : k === 'pague' ? 'Renda e dia do salário' : 'Renda do mês'),
       h('button', { class: 'bt', onclick: () => abrirPersonalizar(app, k) }, 'Personalizar'), h('button', { class: 'bt txt', onclick: () => { app.params = { escolher: true }; app.tela(); } }, 'Trocar método')));
-  const corpo = k === 'kakebo' ? planoKakebo(app, r) : k === 'pague' ? planoPague(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r);
+  const crise = AU.planoEmCrise(app, ym);
+  const corpo = crise || (k === 'kakebo' ? planoKakebo(app, r) : k === 'pague' ? planoPague(app, r) : m.valores ? planoValores(app, r) : planoPercentuais(app, r));
   return [cab(t, seletor), h('div', { class: 'pilha' }, topo, !s.tx.length && h('p', { class: 'nota aviso' }, 'Importe seus lançamentos para comparar o plano com o que aconteceu.'), ...corpo)];
 }
 

@@ -1,0 +1,24 @@
+/* Estilos de: pouso (Se eu perder o emprego) */
+.po-caixa{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.po-caixa input{width:20px;height:20px;flex:none}
+.po-explica summary,.po-mais summary,.po-meses summary{cursor:pointer;font-weight:550;padding:8px 0;min-height:44px;display:flex;align-items:center}
+.po-explica p{margin:0}
+.po-grande{font:500 clamp(24px,3vw,32px)/1.15 Fraunces,Georgia,serif;letter-spacing:-.02em;margin:0;color:var(--traco)}
+.po-conta{list-style:none;margin:0;padding:0;display:grid}
+.po-l{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:9px 0;border-bottom:1px solid var(--linha)}
+.po-n{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;min-width:0}.po-n small{flex-basis:100%}
+.po-v{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:550}
+.po-l.menos .po-v{color:var(--errot)}
+.po-barras{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.po-barra{display:grid;grid-template-columns:88px 1fr auto;gap:4px 10px;align-items:center}
+.po-mes{font-size:13px;color:var(--tinta2);white-space:nowrap}
+.po-trilho{height:10px;border-radius:5px;background:var(--trilho);overflow:hidden}
+.po-cheio{display:block;height:100%;border-radius:5px;background:var(--ok)}
+.po-barra.acabou .po-v{color:var(--errot)}
+.po-es{grid-column:2/4}
+.po-colunas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.po-coluna{border:1px solid var(--linha);border-radius:8px;padding:10px 14px}.po-coluna h3{margin:0 0 6px;font-size:15px}
+.po-lista{list-style:none;margin:0;padding:0;display:grid;gap:4px}.po-lista li{display:flex;justify-content:space-between;gap:10px}
+.po-extra{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--linha);padding:4px 0}
+.po-rodape{border-top:1px solid var(--linha);padding-top:12px}.po-rodape p{margin:0}
+@media (max-width:640px){.po-grande{font-size:22px}.po-barra{grid-template-columns:70px 1fr auto}}
+.po-crise-frase{font-weight:650;font-size:17px;margin:0}

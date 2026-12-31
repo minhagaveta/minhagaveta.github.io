@@ -20,7 +20,7 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.getByText('Comece por aqui').waitFor(); await p.getByRole('button', { name: 'Explorar com dados fictícios' }).click(); await p.waitForTimeout(1500);
   for (const d of await p.locator('dialog[open]').all()) await d.evaluate(x => x.close());
   const foto = async n => shots && p.screenshot({ path: path.join(shots, `clt-${n}.png`), fullPage: true });
-  const main = p.locator('main'), semLixo = async () => assert.ok(!/undefined|NaN|null|\[object/.test(await main.innerText()), 'sem lixo na tela');
+  const main = p.locator('main'), semLixo = async () => assert.ok(!/undefined|NaN|null|\[object|\bfalse\b|\btrue\b/.test(await main.innerText()), 'sem lixo na tela');
 
   // Ferramentas: os três cartões abrem a aba certa.
   await p.evaluate(() => { location.hash = 'ferramentas'; }); await p.waitForTimeout(400);
@@ -67,6 +67,27 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await p.locator('#clt-d-meses').fill('13'); await main.getByText(/os meses trabalhados/).waitFor(); await p.locator('#clt-d-meses').fill('12');
   await semLixo(); await foto('decimo');
 
+  // Conferir holerite: texto colado de 6.000 com 2 dependentes e IR de quem não tem dependente → não bateu, motivo provável; FGTS casado no extrato.
+  await main.getByRole('tab', { name: 'Conferir holerite' }).click();
+  await main.getByText(/Cole o texto do holerite ou digite/).waitFor();
+  await p.locator('#clt-h-dep').fill('2');
+  await p.locator('#clt-h-texto').fill('Referência: 11/2026\nSALARIO BASE 30,00 6.000,00\nINSS 641,51\nIRRF 385,10\nBase INSS 6.000,00\nFGTS do mês 480,00\nLíquido 4.973,39');
+  await main.getByRole('button', { name: 'Ler o texto' }).click();
+  assert.equal(await p.locator('#clt-h-texto').inputValue(), '', 'o texto colado é descartado');
+  assert.equal(await p.locator('#clt-h-mes').inputValue(), '2026-11'); assert.equal(await p.locator('#clt-h-inss').inputValue(), '641,51');
+  await main.getByText(/Não bateu em 1 linha/).waitFor(); await main.getByText(/cadastrados no RH/).waitFor(); await main.getByText(/Esperado R\$\s?280,83, veio R\$\s?385,10/).waitFor();
+  await semLixo(); await foto('holerite');
+  await main.getByRole('button', { name: 'Guardar esta conferência' }).click(); await p.waitForTimeout(500);
+  await main.getByRole('heading', { name: 'Suas conferências' }).waitFor();
+  const hs = await p.evaluate(() => import('./js/app.js').then(m => m.app.state.clt.holerites)); assert.equal(hs.length, 1); assert.equal(hs[0].mes, '2026-11'); assert.equal(hs[0].status, 'dif'); assert.equal(hs[0].fgtsEsperado, 48000);
+  assert.ok(!JSON.stringify(hs).includes('SALARIO'), 'só números guardados');
+  await p.locator('#clt-h-extrato').fill('15/12/2026 DEPOSITO 112026 480,00 5.480,00\n16/12/2026 CREDITO DE JAM 12,00');
+  await main.getByRole('button', { name: 'Procurar o depósito' }).click(); await p.waitForTimeout(400);
+  await main.getByText(/Achei R\$\s?480,00 na competência 11\/2026/).waitFor(); await main.locator('.clt-selo', { hasText: /^Caiu$/ }).first().waitFor();
+  assert.equal(await p.evaluate(() => import('./js/app.js').then(m => m.app.state.clt.holerites[0].fgtsVisto)), 48000);
+  await semLixo(); await foto('holerite-fgts');
+  await main.getByRole('tab', { name: 'Conferir holerite' }).click(); await p.locator('#clt-h-dep').fill('0'); await p.waitForTimeout(200);
+
   // Rescisão sem justa causa: 10/03/2022 a 20/08/2026, R$ 4.000, FGTS 15.000, 1 período vencido.
   await main.getByRole('tab', { name: 'Rescisão' }).click();
   await main.getByText(/Preencha as datas/).waitFor();
@@ -81,8 +102,13 @@ const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'), 
   await main.getByText('Demissão por justa causa').click(); await main.getByText('Na justa causa não há aviso prévio.').waitFor(); assert.equal(await main.getByText(/13º salário proporcional/).count(), 0);
   await p.locator('#clt-r-sai').fill('2020-01-01'); await main.getByText('A data de saída vem antes da admissão.').waitFor();
   await semLixo(); await foto('rescisao-justa');
+  // Da rescisão para "Se eu perder o emprego", com as mesmas datas.
+  await main.getByText('Demissão sem justa causa (a empresa dispensou)').click(); await p.locator('#clt-r-sai').fill('2026-08-20');
+  await main.getByRole('button', { name: 'Quanto tempo isso me sustenta?' }).click(); await p.waitForTimeout(600);
+  assert.equal(await main.locator('h1').first().innerText(), 'Se eu perder o emprego');
+  assert.equal(await p.locator('#po-adm').inputValue(), '2022-03-10'); assert.equal(await p.locator('#po-sai').inputValue(), '2026-08-20'); assert.equal(await p.locator('#po-fgts').inputValue(), '15.000,00');
 
   await b.close(); srv.close();
   if (errs.length) { console.log('ERROS:\n' + [...new Set(errs)].join('\n')); process.exit(1); }
-  console.log('OK: quatro abas, cálculos, planejamento e Ferramentas, sem erros no console.');
+  console.log('OK: cinco abas (com Conferir holerite e FGTS), cálculos, planejamento, atalho para Se eu perder o emprego e Ferramentas, sem erros no console.');
 })().catch(e => { console.error(e); srv.close(); process.exit(1); });

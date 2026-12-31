@@ -1,0 +1,52 @@
+/* Estilos de: irpf (Declaração do IR) */
+.irpf-aviso{margin:0}
+.irpf-abas{overflow-x:auto;scrollbar-width:none}
+.irpf-abas button{white-space:nowrap}
+.irpf-confirmar{border:1px dashed currentColor;background:transparent}
+.irpf-perg{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.irpf-q{border:1px solid var(--linha);border-radius:8px;padding:10px 14px;background:var(--folha)}
+.irpf-q.sim{border-color:var(--ouro)}
+.irpf-q fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+.irpf-q legend{font-weight:600;padding:0;margin-bottom:2px}
+.irpf-q p{margin:0}
+.irpf-pista{color:var(--tinta2);border-left:3px solid var(--ouro);padding-left:8px}
+.irpf-resp{flex-wrap:wrap;gap:6px}
+.irpf-op{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--linha);border-radius:999px;cursor:pointer;background:var(--folha)}
+.irpf-op.marcado{background:var(--okf);border-color:var(--ok);font-weight:700}
+.irpf-op input{margin:0}
+.irpf-somas{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.irpf-somas li{border-bottom:1px dashed var(--linha);padding:6px 0}
+.irpf-somas p{margin:2px 0 0}
+.aviso-txt{color:var(--erro)}
+.irpf-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.irpf-cand{border:1px solid var(--linha);border-radius:8px;padding:8px 12px;background:var(--folha);display:grid;gap:6px}
+.irpf-desc{min-width:0;overflow-wrap:anywhere}
+.irpf-botoes{flex-wrap:wrap;gap:6px}
+.irpf-botoes select{flex:1 1 180px;min-height:40px}
+.irpf-botoes .bt{min-height:40px}
+.irpf-ok{gap:8px;padding:6px 0;border-bottom:1px dashed var(--linha)}
+.irpf-ok>span:first-child{min-width:0;overflow-wrap:anywhere}
+.irpf-grupos{flex-wrap:wrap;gap:6px}
+.irpf-fora ul{margin:6px 0;padding-left:18px}
+.irpf-busca{gap:6px}
+.irpf-busca input{flex:1 1 200px;min-width:0}
+.irpf-modelos{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.irpf-modelo{border:1px solid var(--linha);border-radius:10px;padding:12px 14px;background:var(--folha)}
+.irpf-modelo.melhor{border:2px solid var(--ok)}
+.irpf-modelo h3{margin:0 0 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.irpf-conta{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:0}
+.irpf-conta dt{color:var(--tinta2)}
+.irpf-conta dd{margin:0;text-align:right}
+.irpf-res{margin:10px 0 0;font-weight:700;font-size:17px}
+.irpf-datas{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+.irpf-datas dt{font-weight:600}
+.irpf-datas dd{margin:0}
+.irpf-docs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.irpf-check{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--linha);border-radius:6px;background:var(--folha);cursor:pointer}
+.irpf-check input{margin-top:3px;flex:none}
+.irpf-check.feito{background:var(--claro)}
+.irpf-dica{display:block;font-weight:400;margin-top:2px}
+.irpf-bloco{border-top:1px dashed var(--linha);padding-top:8px;display:grid;gap:4px}
+.irpf-bloco h3{margin:0;font-size:15px}
+.irpf-bloco p{margin:0}
+@media (max-width:480px){.irpf-abas{gap:12px}.irpf-abas button{font-size:13px}.irpf-datas{grid-template-columns:1fr}.irpf-op{flex:1 1 0;justify-content:center;padding:0 8px}.irpf-botoes .bt{flex:1 1 calc(50% - 6px)}}

@@ -2,7 +2,8 @@
 import { RECEITA, TRANSF, INVEST } from './state.js';
 import { summary, months, typical, mesLocal } from './finance.js';
 import { resumo as resumoAnual } from './anuais-calc.js';
-import { separadoNoMes } from './metas-calc.js';
+import { separadoNoMes, centrosEssenciais } from './metas-calc.js';
+import { rendaSegura } from './rendavaria-calc.js';
 
 /* ---------- Métodos ---------- */
 // grupos: [chave, nome, % sugerido ou null, ajuda, cor]. 'sobra' e 'futuro' = dinheiro para o futuro (o que não foi gasto, ou o que foi separado).
@@ -206,12 +207,48 @@ export function grupoDe(state, metodo, centro) {
   return ok.has(esc) ? esc : ok.has(m.padrao[centro]) ? m.padrao[centro] : m.resto;
 }
 
-/** Renda usada no plano: a informada, senão as receitas do mês, senão a mediana dos últimos meses. */
+/**
+ * Renda usada no plano: a informada, senão o salário seguro ("Minha renda muda todo mês", tela Autônomo e MEI),
+ * senão as receitas do mês, senão a mediana dos últimos meses.
+ */
 export function rendaBase(state, ym) {
   if (state.plan.income > 0) return { valor: state.plan.income, origem: 'informada' };
+  const sg = rendaSegura(state, ym); if (sg > 0) return { valor: sg, origem: 'segura' };
   const r = summary(state, ym).income; if (r > 0) return { valor: r, origem: 'mes' };
   const t = typical(state).income; if (t > 0) return { valor: t, origem: 'tipica' };
   return { valor: 0, origem: 'nenhuma' };
+}
+
+/** Rótulo da origem da renda, para "Renda considerada: R$ X (…)". */
+export const ORIGEM_RENDA = { informada: 'informada por você', segura: 'salário seguro', mes: 'receitas do mês', tipica: 'média dos últimos meses', nenhuma: 'sem receitas ainda' };
+/** Gasto do trabalho (renda que varia): centros e contas que a pessoa marcou como do trabalho. Só conta com o salário seguro em uso. */
+const trabalhoDoPlano = state => { const rv = state.rendaVaria; if (!rv?.ativo || state.plan.income > 0 || !(rv.centrosNegocio?.length || rv.contasNegocio?.length) || !(rendaSegura(state) > 0)) return null; const cs = new Set(rv.centrosNegocio), ct = new Set(rv.contasNegocio); return t => cs.has(t.cat) || (!!t.account && ct.has(t.account)); };
+/**
+ * O mês em números para o plano. Com o salário seguro em uso, os gastos do trabalho saem do gasto pessoal e das receitas
+ * (já estão descontados do salário seguro). Assim a sobra do mês não muda e o plano compara só os gastos da casa.
+ */
+export function resumoDoPlano(state, ym) {
+  const sm = summary(state, ym), eh = trabalhoDoPlano(state); if (!eh) return sm;
+  const r = { ...sm, byCenter: { ...sm.byCenter } }; let n = 0;
+  for (const t of state.tx) if (t.date.startsWith(ym) && t.cat !== RECEITA && t.cat !== TRANSF && t.cat !== INVEST && eh(t)) { n -= t.amount; r.byCenter[t.cat] = (r.byCenter[t.cat] || 0) + t.amount; if (!r.byCenter[t.cat]) delete r.byCenter[t.cat]; }
+  r.spend -= n; r.income -= n; r.trabalho = n; r.surplus = r.income - r.spend; return r;
+}
+
+/* ---------- Modo crise (Se eu perder o emprego) ---------- */
+// Quem liga e desliga é a tela "Se eu perder o emprego" (chave pouso). O plano só lê: com o modo crise ligado, mostra só o essencial
+// (limite de cada centro essencial = mediana dos últimos meses) e o que foi gasto fora dele. O método e a personalização continuam guardados.
+export const emCrise = state => state?.pouso?.crise?.ativo === true;
+/** Desliga o modo crise. Só muda state.pouso.crise.ativo: o plano anterior volta como estava. */
+export function desligaCrise(state) { if (state?.pouso?.crise) state.pouso.crise.ativo = false; }
+/** Plano do mês no modo crise: essenciais com limite, mínimos das dívidas e o que saiu fora do essencial. */
+export function planoCrise(state, ym, hoje = mesLocal()) {
+  let ess = []; try { ess = centrosEssenciais(state); } catch { ess = []; }
+  const sug = sugestaoPorCentro(state, hoje), sm = resumoDoPlano(state, ym), renda = rendaBase(state, ym), nome = Object.fromEntries(state.centers.map(c => [c.id, c.name])), E = new Set(ess);
+  const linhas = ess.map(c => ({ chave: c, nome: nome[c] || c, alvo: sug[c] || 0, real: sm.byCenter[c] || 0 }));
+  const fora = Object.entries(sm.byCenter).filter(([c, v]) => !E.has(c) && v > 0).map(([c, v]) => ({ chave: c, nome: nome[c] || c, real: v })).sort((a, b) => b.real - a.real);
+  const dividas = (state.tools?.debts || []).filter(d => d.balance > 0 && !d.quitada).reduce((s, d) => s + (d.min || 0), 0);
+  const essencial = linhas.reduce((s, l) => s + l.alvo, 0), gastoEss = linhas.reduce((s, l) => s + l.real, 0), foraTotal = fora.reduce((s, l) => s + l.real, 0);
+  return { ativo: true, desde: state.pouso?.crise?.desde || '', renda, linhas, fora, foraTotal, essencial, gastoEss, dividas, total: essencial + dividas, gasto: sm.spend, resta: essencial - gastoEss, semHistorico: !Object.keys(sug).length };
 }
 
 /** Semanas do mês: 1–7, 8–14, 15–21, 22–28 e 29 em diante. */
@@ -232,8 +269,8 @@ export function caixinhasDoMes(state, ym, hoje = mesLocal()) {
 
 /** Mês planejado: valores por grupo (ou por centro, nos métodos de valores) comparados ao que aconteceu. */
 export function planoDoMes(state, ym, metodo = metodoAtual(state)) {
-  const m = METODOS[metodo], sm = summary(state, ym), renda = rendaBase(state, ym), meta = state.plan.save, c = personal(state, metodo), modo = modoDe(metodo);
-  const out = { metodo, renda, gasto: sm.spend, sobra: sm.income - sm.spend, receitas: sm.income, investido: sm.invested, linhas: [], semanas: null, personalizado: !!c, caixinhas: caixinhasDoMes(state, ym) };
+  const m = METODOS[metodo], sm = resumoDoPlano(state, ym), renda = rendaBase(state, ym), meta = state.plan.save, c = personal(state, metodo), modo = modoDe(metodo);
+  const out = { metodo, renda, gasto: sm.spend, sobra: sm.income - sm.spend, receitas: sm.income, investido: sm.invested, linhas: [], semanas: null, personalizado: !!c, caixinhas: caixinhasDoMes(state, ym), crise: emCrise(state) ? planoCrise(state, ym) : null, ...(sm.trabalho && { trabalho: sm.trabalho }) };
   if (modo !== 'valor') {
     const gs = grupos(state, metodo), gasto = {}; for (const [k, v] of Object.entries(sm.byCenter)) { const g = grupoDe(state, metodo, k); gasto[g] = (gasto[g] || 0) + v; }
     const livre = metodo === 'kakebo' ? Math.max(0, renda.valor - meta) : 0;
@@ -250,7 +287,8 @@ export function planoDoMes(state, ym, metodo = metodoAtual(state)) {
     if (metodo === 'kakebo') {
       out.meta = meta; out.disponivel = livre; out.resta = livre - sm.spend;
       out.semanas = SEMANAS.map(() => Object.fromEntries(gs.map(g => [g.id, 0])));
-      for (const t of state.tx) if (t.date.startsWith(ym) && t.cat !== RECEITA && t.cat !== TRANSF && t.cat !== INVEST) out.semanas[semanaDoMes(t.date)][grupoDe(state, metodo, t.cat)] -= t.amount;
+      const eh = trabalhoDoPlano(state);
+      for (const t of state.tx) if (t.date.startsWith(ym) && t.cat !== RECEITA && t.cat !== TRANSF && t.cat !== INVEST && !(eh && eh(t))) out.semanas[semanaDoMes(t.date)][grupoDe(state, metodo, t.cat)] -= t.amount;
     }
   } else if (c) {
     // Envelopes e base zero personalizados: cada grupo junta um ou mais centros e tem um valor.

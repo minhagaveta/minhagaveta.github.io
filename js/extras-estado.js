@@ -32,8 +32,12 @@ import { normaliza as nota } from './nota-calc.js';
 import { normaliza as antigolpe } from './antigolpe-calc.js';
 import { normaliza as compras } from './compras-calc.js';
 import { normaliza as desafios } from './desafios-calc.js';
+import { normaliza as pouso } from './pouso-calc.js';
+import { normaliza as autonomo } from './autonomo-calc.js';
+import { normaliza as inss } from './inss-calc.js';
+import { normaliza as irpf } from './irpf-calc.js';
 
-const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos, legal, mercado, esquecido, previsto, cobrancas, nota, antigolpe, compras, desafios];
+const NORMS = [metas, cartoes, rendafixa, proventos, ir, patrimonio, dividir, recorrentes, colar, anuais, boleto, imovel, clt, cotacoes, duplicados, notificacoes, trava, fechamento, ajuda, carro, viagem, emprestimos, bancos, legal, mercado, esquecido, previsto, cobrancas, nota, antigolpe, compras, desafios, pouso, autonomo, inss, irpf];
 /** Recebe o objeto bruto (pode faltar tudo) e devolve só as chaves novas, já validadas. */
 export function normalizaExtras(o) {
   const src = o && typeof o === 'object' ? o : {}, out = {};

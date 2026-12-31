@@ -4,6 +4,7 @@ import { parseMoney } from './parsers.js';
 import { termo } from './glossario.js';
 import { avisoEstimativa } from './legal.js';
 import * as C from './clt-calc.js';
+import * as H from './holerite-calc.js';
 
 const cab = t => h('div', { class: 'cab' }, h('h1', null, t));
 const folha = (t, ...k) => h('section', { class: 'folha pilha' }, t && h('h2', null, t), k);
@@ -21,7 +22,7 @@ const explica = (titulo, ...ps) => h('details', { class: 'clt-explica' }, h('sum
 const linha = (nome, valor, { sinal = '', cls = '', etiqueta, nota } = {}) => h('li', { class: 'clt-l ' + cls },
   h('span', { class: 'clt-n' }, nome, etiqueta && h('span', { class: 'clt-tag' }, etiqueta), nota && h('small', { class: 'mudo peq' }, nota)), h('span', { class: 'clt-v num' }, sinal + brl(valor)));
 const conta = (...ls) => h('ul', { class: 'clt-conta' }, ls.flat().filter(Boolean));
-const ABAS = [['salario', 'Salário líquido'], ['ferias', 'Férias'], ['decimo', '13º salário'], ['rescisao', 'Rescisão']];
+const ABAS = [['salario', 'Salário líquido'], ['holerite', 'Conferir holerite'], ['ferias', 'Férias'], ['decimo', '13º salário'], ['rescisao', 'Rescisão']];
 const AVISO = 'Simulação com as regras gerais da CLT. Convenção coletiva, acordo da empresa, faltas, afastamentos e outros casos especiais podem mudar os valores. Confira sempre o seu holerite ou o termo de rescisão.';
 
 // Entradas lembradas no cofre (state.clt) e as desta visita (memória da tela, não gravadas).
@@ -36,7 +37,7 @@ function tela(app, t) {
   const mostra = k => {
     app.params = { ...app.params, aba: k };
     botoes.forEach(b => b.setAttribute('aria-selected', String(b.dataset.k === k)));
-    corpo.replaceChildren(...[{ salario, ferias, decimo, rescisao }[k](app, T)].flat().filter(Boolean));
+    corpo.replaceChildren(...[{ salario, holerite, ferias, decimo, rescisao }[k](app, T)].flat().filter(Boolean));
   };
   const lista = h('div', { class: 'abas clt-abas', role: 'tablist', 'aria-label': 'Calculadoras do trabalhador' }, ABAS.map(([k, n]) => { const b = h('button', { type: 'button', role: 'tab', id: 'clt-aba-' + k, 'data-k': k, onclick: () => mostra(k) }, n); botoes.push(b); return b; }));
   mostra(aba);
@@ -210,7 +211,7 @@ function rescisao(app, T) {
     if (falta.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${falta.join(', ')}.`)); return; }
     erro.replaceChildren(); Object.assign(b, { salario: sal, media, dependentes: dep }); Object.assign(mem, { fgts, adiant13: a13 }); guarda(app);
     if (!sal || !mem.admissao || !mem.saida) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Preencha as datas de admissão e de saída e o salário para ver a conta.')); return; }
-    try { saida.replaceChildren(...resultadoRescisao(C.rescisao({ tipo: mem.tipo, admissao: mem.admissao, saida: mem.saida, salario: sal, media, aviso: mem.aviso, vencidas: mem.vencidas, dobro: mem.dobro, fgts, adiantado13: a13, dependentes: dep }, T), T).filter(Boolean)); }
+    try { saida.replaceChildren(...resultadoRescisao(app, C.rescisao({ tipo: mem.tipo, admissao: mem.admissao, saida: mem.saida, salario: sal, media, aviso: mem.aviso, vencidas: mem.vencidas, dobro: mem.dobro, fgts, adiantado13: a13, dependentes: dep }, T), T).filter(Boolean)); }
     catch (e) { saida.replaceChildren(h('p', { class: 'nota erro' }, e.message)); }
   };
   for (const el of Object.values(f)) el.addEventListener(el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input', calcula);
@@ -226,7 +227,7 @@ function rescisao(app, T) {
     saida];
 }
 
-function resultadoRescisao(x, T) {
+function resultadoRescisao(app, x, T) {
   const tag = i => i.inc === 'isento' ? 'isento de IR' : i.inc === 'exclusivo' ? 'IR à parte' : 'INSS e IR', t = C.TIPOS[x.tipo];
   const fg = x.fgts, sim = x.tipo === 'semJusta', acordo = x.tipo === 'acordo';
   return [folha('O que você recebe',
@@ -255,13 +256,189 @@ function resultadoRescisao(x, T) {
     h('li', null, h('strong', null, 'Justa causa: '), 'só o saldo de salário e as férias vencidas com 1/3.'),
     h('li', null, h('strong', null, 'Fim da experiência no prazo: '), 'saldo, 13º e férias proporcionais com 1/3, e saque do FGTS sem multa. Se a experiência for encerrada antes do prazo, há uma indenização própria (arts. 479 e 480 da CLT) que esta conta não inclui.'))),
   h('p', { class: 'nota aviso' }, 'Para simplificar, nesta conta todo o 13º proporcional tem INSS (mesmo a parte do aviso indenizado), o saldo de salário não inclui a média de variáveis e o desconto do aviso não cumprido não tem limite. Adicionais como insalubridade e periculosidade entram na média.'),
+  folha('E depois da saída?', h('p', null, 'Veja quantos meses a rescisão, o FGTS, o seguro-desemprego e a sua reserva sustentam o gasto do mês.'),
+    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt pri', id: 'clt-r-pouso', onclick: () => irPouso(app, x) }, 'Quanto tempo isso me sustenta?'))),
   ];
+}
+/** Leva a rescisão simulada para a tela "Se eu perder o emprego" (mesmas datas, tipo e FGTS). */
+function irPouso(app, x) {
+  const p = app.state.pouso; if (p && typeof p === 'object') Object.assign(p, { tipo: x.tipo, admissao: x.admissao, saida: x.saida, fgts: x.fgts.saldo });
+  else app.state.pouso = { tipo: x.tipo, admissao: x.admissao, saida: x.saida, fgts: x.fgts.saldo };
+  try { app.session.save(); } catch {}
+  app.ir('pouso');
+}
+
+/* ---------- Conferir holerite e FGTS ---------- */
+const ST = { ok: ['Confere', 'ok'], arred: ['Arredondamento', 'ok'], atencao: ['Atenção', 'amarelo'], aconfirmar: ['A confirmar', 'amarelo'], parcial: ['Conferência parcial', 'amarelo'], dif: ['Não bateu', 'vermelho'], sem: ['Não informado', 'cinza'] };
+const SF = { caiu: ['Caiu', 'ok'], diferente: ['Caiu valor diferente', 'vermelho'], nao: ['Não caiu', 'vermelho'], aguarda: ['Ainda no prazo', 'cinza'], conferir: ['Falta conferir', 'amarelo'], sem: ['Sem depósito', 'cinza'] };
+const selo = ([t, c]) => h('span', { class: 'clt-selo ' + c }, t);
+const mesPassado = () => H.somaMes(hoje().slice(0, 7), -1);
+const nomeMes = ym => H.MESES[+ym.slice(5, 7) - 1] + ' de ' + ym.slice(0, 4);
+// Memória desta visita (não vai para o cofre): os campos digitados e o que foi lido.
+const hol = { mes: '', tipo: 'mensal', aprendiz: false, afastado: false, v: {}, base: null, depLido: null, lidoMsg: '', fgtsMsg: null };
+const CAMPOS_H = [['bruto', 'Salário bruto (o da carteira)', 'O salário-base, antes dos descontos.'], ['outras', 'Outras entradas com desconto', 'Horas extras, adicionais, comissões, DSR. Deixe em branco se não teve.'], ['inss', 'INSS descontado'], ['irrf', 'Imposto de renda descontado', 'Pode estar como IRRF. Se veio zero, digite 0.'], ['vt', 'Vale-transporte descontado (opcional)'], ['fgtsMes', 'FGTS do mês (opcional)', 'Fica no rodapé, como "FGTS do mês". Não é desconto.'], ['primeira', '1ª parcela do 13º já recebida', 'Só para a 2ª parcela.'], ['liquido', 'Líquido a receber (opcional)', 'Para usar no planejamento.']];
+
+function holerite(app, T0) {
+  const b = base(app); b.holerites ||= [];
+  if (!hol.mes) hol.mes = mesPassado();
+  const saida = h('div', { class: 'pilha', 'aria-live': 'polite' }), erro = h('div', { role: 'alert' }), lidoBox = h('div', { 'aria-live': 'polite' });
+  const mes = h('input', { id: 'clt-h-mes', type: 'month', value: hol.mes, max: hoje().slice(0, 7), 'aria-label': 'Mês do holerite' });
+  const tipo = h('select', { id: 'clt-h-tipo', 'aria-label': 'Tipo de holerite', value: hol.tipo }, Object.entries(H.TIPOS).map(([k, n]) => h('option', { value: k }, n)));
+  const dep = numero('clt-h-dep', b.dependentes, 0, 20, 'Dependentes para o imposto de renda');
+  const vt = caixa('clt-h-vtsim', b.vt, 'Tenho desconto de vale-transporte', () => calcula());
+  const apr = caixa('clt-h-aprendiz', hol.aprendiz, 'Sou aprendiz (FGTS de 2%)', () => calcula()), afa = caixa('clt-h-afastado', hol.afastado, 'Fiquei afastado por doença mais de 15 dias neste mês', () => calcula());
+  const f = Object.fromEntries(CAMPOS_H.map(([k, n]) => [k, dinheiro('clt-h-' + k, hol.v[k] ?? 0, n)]));
+  for (const k of ['inss', 'irrf']) if (hol.v[k] === 0) f[k].value = '0,00';
+  const linhaCampo = k => { const [, n, d] = CAMPOS_H.find(x => x[0] === k); return campo(n, f[k], d); };
+  const camposBox = h('div', { class: 'duas' });
+  const desenhaCampos = () => camposBox.replaceChildren(...['bruto', 'outras', 'inss', 'irrf', 'vt', 'fgtsMes', 'primeira', 'liquido'].filter(k => k !== 'primeira' || hol.tipo === 'decimo2').filter(k => hol.tipo === 'mensal' || hol.tipo === 'ferias' || !['outras', 'vt'].includes(k)).filter(k => hol.tipo !== 'decimo1' || !['inss', 'irrf'].includes(k)).map(linhaCampo));
+  const lerCampo = k => { const s = String(f[k].value ?? '').trim(); if (!s) return null; const n = parseMoney(s); return n == null || n < 0 ? NaN : n; };
+  const entrada = () => {
+    const v = Object.fromEntries(CAMPOS_H.map(([k]) => [k, lerCampo(k)])), d = +dep.value || 0;
+    const ruins = CAMPOS_H.filter(([k]) => Number.isNaN(v[k])).map(([, n]) => n.toLowerCase());
+    if (!Number.isInteger(d) || d < 0 || d > 20) ruins.push('os dependentes (0 a 20)');
+    if (!/^\d{4}-\d{2}$/.test(mes.value)) ruins.push('o mês');
+    return { ruins, h: { mes: mes.value, tipo: hol.tipo, bruto: v.bruto || 0, outras: v.outras || 0, primeira: v.primeira || 0, dependentes: d, pensao: b.pensao || 0, vt: vt.querySelector('input').checked, vtCusto: b.vtCusto || 0,
+      base: hol.base, aprendiz: hol.aprendiz, afastado: hol.afastado, inssVisto: v.inss, irVisto: v.irrf, vtVisto: v.vt, fgtsMes: v.fgtsMes }, liquido: v.liquido };
+  };
+  let atual = null;
+  const calcula = () => {
+    Object.assign(hol, { mes: mes.value, tipo: H.TIPOS[tipo.value] ? tipo.value : 'mensal', aprendiz: apr.querySelector('input').checked, afastado: afa.querySelector('input').checked, v: Object.fromEntries(CAMPOS_H.map(([k]) => [k, lerCampo(k)])) });
+    const { ruins, h: x, liquido } = entrada(); atual = null;
+    if (ruins.length) { erro.replaceChildren(h('p', { class: 'nota erro' }, `Confira ${ruins.join(', ')}. Use valores como 3.000,00.`)); return; }
+    erro.replaceChildren(); b.dependentes = x.dependentes; b.vt = x.vt; guarda(app);
+    if (!x.bruto && !(x.base?.inss > 0)) { saida.replaceChildren(h('p', { class: 'vazio' }, 'Cole o texto do holerite ou digite o salário bruto e os descontos para conferir.')); return; }
+    const c = H.conferir(x, H.tabelaDo(x.mes)); atual = { x, c, liquido };
+    saida.replaceChildren(...resultadoHolerite(app, x, c, liquido).filter(Boolean));
+  };
+  tipo.addEventListener('change', () => { hol.tipo = tipo.value; desenhaCampos(); calcula(); });
+  for (const el of [mes, dep]) el.addEventListener(el === mes ? 'change' : 'input', calcula);
+  for (const el of Object.values(f)) el.addEventListener('input', calcula);
+  // Ler o texto colado ou o PDF: só os números entram nos campos; o texto não é guardado.
+  const area = h('textarea', { id: 'clt-h-texto', rows: 5, maxlength: H.MAX_TEXTO, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Texto do holerite', placeholder: 'Cole aqui o texto do holerite (do app da empresa, do e-mail ou do PDF)' });
+  const preenche = (lido, origem) => {
+    if (!lido.achados) { lidoBox.replaceChildren(h('p', { class: 'nota erro' }, `Não achei valores de holerite ${origem}. Digite os campos abaixo.`)); return; }
+    const novo = { bruto: lido.bruto, outras: lido.outras, inss: lido.inss, irrf: lido.irrf, vt: lido.vt, fgtsMes: lido.fgtsMes, liquido: lido.liquido };
+    if (lido.tipo !== 'mensal' || hol.tipo === 'mensal') { hol.tipo = lido.tipo; tipo.value = lido.tipo; desenhaCampos(); }
+    if (lido.tipo === 'decimo2' && lido.bruto != null && !(lido.base.inss > 0)) { novo.primeira = null; }
+    if (lido.tipo === 'decimo2' && lido.base.inss > 0) { novo.bruto = lido.base.inss; novo.primeira = lido.bruto != null && lido.bruto < lido.base.inss ? lido.base.inss - lido.bruto : null; }
+    for (const [k, v] of Object.entries(novo)) if (f[k]) f[k].value = v == null ? '' : v === 0 ? '0,00' : reais(v);
+    if (lido.mes) mes.value = lido.mes;
+    hol.base = lido.tipo === 'mensal' && (lido.base.inss || lido.base.fgts) ? { inss: lido.base.inss || 0, fgts: lido.base.fgts || 0, irrf: lido.base.irrf || 0 } : null; hol.depLido = lido.dependentes;
+    area.value = '';
+    lidoBox.replaceChildren(...[h('p', { class: 'nota' }, `Li ${lido.achados} ${lido.achados === 1 ? 'valor' : 'valores'} ${origem}${lido.mes ? ` (referência ${nomeMes(lido.mes)})` : ''}. Confira os campos abaixo. O texto foi descartado.`),
+      hol.base && h('p', { class: 'mudo peq' }, `Do rodapé: base do INSS ${brl(hol.base.inss)}${hol.base.fgts ? `, base do FGTS ${brl(hol.base.fgts)}` : ''}. A conta parte delas.`),
+      lido.dependentes != null && lido.dependentes !== +dep.value && h('p', { class: 'nota aviso' }, `O holerite diz ${lido.dependentes} ${lido.dependentes === 1 ? 'dependente' : 'dependentes'} para o imposto de renda, e aqui está ${dep.value || 0}. A conta usa o número daqui.`)].filter(Boolean));
+    calcula();
+  };
+  const senhaBox = h('div', { class: 'pilha j' });
+  const abrePDF = async (bytes, senha = '') => {
+    try {
+      const { lerPDF } = await import('./pdf.js'), doc = await lerPDF(bytes, senha);
+      senhaBox.replaceChildren(); preenche(H.lerHolerite(doc.linhas.map(l => l.texto).join('\n')), 'no PDF');
+    } catch (e) {
+      if (e.codigo === 'senha' || e.codigo === 'senha-errada') {
+        const pw = h('input', { id: 'clt-h-senha', type: 'password', autocomplete: 'off', 'aria-label': 'Senha do PDF' });
+        senhaBox.replaceChildren(campo('Senha do PDF', pw, e.codigo === 'senha-errada' ? 'Essa senha não abriu. Tente de novo.' : 'O holerite em PDF costuma ter senha (muitas empresas usam parte do CPF). A senha não é guardada.'),
+          h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', onclick: () => abrePDF(bytes, pw.value) }, 'Abrir o PDF')));
+        pw.focus?.();
+      } else { senhaBox.replaceChildren(); lidoBox.replaceChildren(h('p', { class: 'nota erro' }, e.message || 'Não consegui ler este PDF.')); }
+    }
+  };
+  const arq = h('input', { type: 'file', id: 'clt-h-pdf', class: 'vh', accept: '.pdf,application/pdf', 'aria-label': 'PDF do holerite', onchange: async ev => { const fl = ev.target.files[0]; ev.target.value = ''; if (!fl) return; if (fl.size > 10 * 1024 * 1024) { lidoBox.replaceChildren(h('p', { class: 'nota erro' }, 'O arquivo passa de 10 MB.')); return; } abrePDF(new Uint8Array(await fl.arrayBuffer())); } });
+  desenhaCampos(); calcula();
+  return [folha('Qual holerite',
+    h('p', { class: 'mudo' }, 'Refaça as contas do seu holerite: a Gaveta confere o INSS, o imposto de renda, o vale-transporte e o FGTS do mês com as tabelas oficiais e diz se bateu.'),
+    h('div', { class: 'duas' }, campo('Mês do holerite', mes, 'O padrão é o mês passado.'), campo('Que holerite é', tipo), campo('Dependentes para o imposto de renda', dep, 'Os que você declarou ao RH.')),
+    vt, h('details', { class: 'clt-extra' }, h('summary', null, 'Casos especiais (opcional)'), h('div', { class: 'pilha j' }, apr, afa))),
+  folha('Copie do holerite',
+    h('div', { class: 'linha' }, h('label', { for: 'clt-h-pdf', class: 'bt', role: 'button', tabindex: 0, onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); arq.click(); } } }, 'Abrir o PDF do holerite'), arq),
+    senhaBox, area, h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', id: 'clt-h-ler', onclick: () => preenche(H.lerHolerite(area.value), 'no texto') }, 'Ler o texto')),
+    h('p', { class: 'mudo peq' }, 'O texto e o PDF são lidos aqui no aparelho e descartados. Ficam guardados só os números da conferência, sem nome, CPF, PIS ou empresa.'),
+    lidoBox, h('p', { class: 'mudo' }, 'Ou digite os valores:'), camposBox, erro),
+  saida, fgtsHolerite(app), historicoHolerites(app)];
+}
+
+function resultadoHolerite(app, x, c, liquido) {
+  const conta = c.linhas, ruins = conta.filter(l => l.status === 'dif').length, frase = {
+    ok: 'Bateu: os descontos conferem com as tabelas oficiais.', arred: 'Bateu: a diferença é só de arredondamento (centavos).',
+    atencao: 'Bateu, mas você pagou mais imposto do que precisava neste mês. Isso volta na declaração anual.',
+    aconfirmar: `Conferência provisória: as tabelas de ${c.outroAno || c.ano} ainda não saíram, então nada fica vermelho.`,
+    parcial: 'Conferência parcial: no mês de férias o imposto das férias é calculado à parte, e o abono não tem INSS, IR nem FGTS.',
+    dif: `Não bateu em ${ruins === 1 ? '1 linha' : ruins + ' linhas'}. Veja abaixo o motivo provável.`, sem: 'Digite os descontos do holerite para conferir.',
+  }[c.status];
+  return [folha('Resultado',
+    h('p', { class: 'frase clt-h-frase', id: 'clt-h-frase' }, frase),
+    h('ul', { class: 'clt-sem' }, conta.map(l => h('li', { class: 'clt-sem-l ' + ST[l.status][1] },
+      h('span', { class: 'clt-ponto ' + ST[l.status][1], 'aria-hidden': 'true' }),
+      h('div', { class: 'pilha j' },
+        h('div', { class: 'clt-sem-t' }, h('strong', null, l.nome), selo(ST[l.status])),
+        h('span', { class: 'mudo' }, l.visto == null ? `Esperado ${brl(l.esperado)}.` : `Esperado ${brl(l.esperado)}, veio ${brl(l.visto)}${l.status !== 'ok' && l.dif ? ` (${l.dif > 0 ? 'a mais' : 'a menos'}: ${brl(Math.abs(l.dif))})` : ''}.`),
+        l.motivos.map(m => h('p', { class: 'clt-motivo' }, h('strong', null, 'Motivo provável: '), m.texto)),
+        l.nota && h('small', { class: 'mudo peq' }, l.nota))))),
+    c.status === 'dif' && h('p', { class: 'mudo' }, 'Isso não quer dizer erro da empresa: pode ser um dado de cadastro ou uma verba que não aparece aqui. Se a diferença repetir, mostre esta conta ao RH e peça a memória de cálculo.'),
+    h('div', { class: 'linha' },
+      h('button', { type: 'button', class: 'bt pri', id: 'clt-h-salvar', onclick: () => salvarHolerite(app, x, c) }, 'Guardar esta conferência'),
+      liquido > 0 && h('button', { type: 'button', class: 'bt', onclick: () => usarNoPlano(app, liquido) }, 'Usar o líquido no planejamento')),
+    h('p', { class: 'mudo peq' }, `Tabelas de ${c.ano}${c.provisorio ? ' (a confirmar)' : ''}. Tolerância: até R$ 0,05 confere; até R$ 1,00 é arredondamento.`))];
+}
+function salvarHolerite(app, x, c) {
+  const b = base(app), antes = b.holerites.find(r => r.mes === x.mes && r.tipo === x.tipo);
+  b.holerites = H.guardar(b.holerites, H.registro(x, c, antes?.fgtsVisto ?? null), C.MAX_HOLERITES);
+  hol.fgtsSel = x.mes + '|' + x.tipo; app.salvar(); toast(`Conferência de ${nomeMes(x.mes)} guardada (só os números).`);
+}
+
+function fgtsHolerite(app) {
+  const b = base(app), lista = (b.holerites || []).filter(r => r.fgtsEsperado > 0);
+  if (!lista.length) return folha('Conferir o FGTS', h('p', { class: 'mudo' }, 'Guarde uma conferência de holerite para ver se o FGTS daquele mês caiu. A empresa deposita 8% do salário até o dia 20 do mês seguinte.'));
+  const k = r => r.mes + '|' + r.tipo, sel = h('select', { id: 'clt-h-fsel', 'aria-label': 'Qual conferência', value: lista.some(r => k(r) === hol.fgtsSel) ? hol.fgtsSel : k(lista.at(-1)) }, [...lista].reverse().map(r => h('option', { value: k(r) }, `${nomeMes(r.mes)} · ${H.TIPOS[r.tipo]}`)));
+  const box = h('div', { class: 'pilha', 'aria-live': 'polite' }), msg = h('div', { role: 'alert' });
+  const ext = h('textarea', { id: 'clt-h-extrato', rows: 4, maxlength: H.MAX_TEXTO, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Texto do extrato do FGTS', placeholder: 'Cole aqui o extrato do app FGTS' });
+  const caiu = dinheiro('clt-h-caiu', 0, 'Valor que caiu no FGTS');
+  const reg = () => lista.find(r => k(r) === sel.value);
+  const grava = v => { const r = reg(); if (!r) return; r.fgtsVisto = v; hol.fgtsSel = k(r); app.salvar(); };
+  const desenha = () => {
+    const r = reg(); if (!r) return; const st = H.situacaoFgts(r, hoje()), prazo = H.prazoFgts(r.mes);
+    box.replaceChildren(...[h('div', { class: 'clt-sem-t' }, h('strong', null, `FGTS de ${nomeMes(r.mes)}`), selo(SF[st])),
+      h('p', { class: 'mudo' }, `Esperado ${brl(r.fgtsEsperado)}${r.fgtsVisto != null ? `, caiu ${brl(r.fgtsVisto)}` : ''}. Prazo da empresa: até ${dia(prazo)}.`),
+      st === 'aguarda' && h('p', { class: 'mudo peq' }, `Ainda está no prazo. A Gaveta lembra de conferir no dia ${dia(H.diaAvisoFgts(r.mes))}, se os avisos estiverem ligados.`),
+      st === 'nao' && h('p', null, 'O depósito não apareceu no extrato. Às vezes ele cai com alguns dias de atraso; se passar mais um mês, vale perguntar ao RH.'),
+      st === 'diferente' && h('p', null, 'Caiu um valor diferente do esperado. Confira se horas extras ou adicionais entraram na base, ou se o depósito veio em duas partes.'),
+      hol.fgtsMsg && h('p', { class: 'nota' }, hol.fgtsMsg)].filter(Boolean));
+  };
+  sel.addEventListener('change', () => { hol.fgtsSel = sel.value; hol.fgtsMsg = null; desenha(); });
+  const procura = () => {
+    const r = reg(); if (!r) return; const x = H.lerExtratoFgts(ext.value, r.mes); ext.value = '';
+    if (!x.achouDepositos) { msg.replaceChildren(h('p', { class: 'nota erro' }, 'Não achei depósitos no texto. Copie a lista de lançamentos do app FGTS, com a competência (como 11/2026), ou digite o valor que caiu.')); return; }
+    msg.replaceChildren(); hol.fgtsMsg = x.valor == null ? `Li ${x.linhas.length} ${x.linhas.length === 1 ? 'depósito' : 'depósitos'}, nenhum da competência ${r.mes.slice(5)}/${r.mes.slice(0, 4)}.` : `Achei ${brl(x.valor)} na competência ${r.mes.slice(5)}/${r.mes.slice(0, 4)}. O texto foi descartado.`;
+    grava(x.valor == null ? 0 : x.valor);
+  };
+  const seguido = H.semDepositoSeguido(b.holerites);
+  desenha();
+  return folha('Conferir o FGTS',
+    h('p', { class: 'mudo' }, 'A empresa deposita o FGTS até o dia 20 do mês seguinte. No extrato, o depósito aparece com o mês de competência (o do salário), que é o que a Gaveta procura.'),
+    campo('Conferência', sel), box,
+    seguido && h('p', { class: 'nota aviso' }, `Nos meses de ${nomeMes(seguido.de)} e ${nomeMes(seguido.ate)} o depósito não apareceu no extrato. Vale conversar com o RH ou conferir no app FGTS se a empresa está em dia.`),
+    explica('Como copiar o extrato do app FGTS?', 'No aplicativo FGTS, abra a conta do emprego atual e toque em "Ver extrato". Selecione o texto, copie e cole aqui. Juros (JAM) e distribuição de resultado são ignorados.', 'A Gaveta não entra no app FGTS nem na Caixa: você copia e cola.'),
+    ext, h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', id: 'clt-h-procurar', onclick: procura }, 'Procurar o depósito')),
+    h('div', { class: 'duas' }, campo('Ou digite o valor que caiu', caiu)), msg,
+    h('div', { class: 'linha' }, h('button', { type: 'button', class: 'bt', id: 'clt-h-gravar', onclick: () => { const v = le(caiu.value); if (v == null) { msg.replaceChildren(h('p', { class: 'nota erro' }, 'Use um valor como 240,00.')); return; } hol.fgtsMsg = null; grava(v); } }, 'Guardar o valor'),
+      h('button', { type: 'button', class: 'bt txt', onclick: () => { hol.fgtsMsg = null; grava(0); } }, 'Não caiu')));
+}
+
+function historicoHolerites(app) {
+  const b = base(app), lista = [...(b.holerites || [])].reverse();
+  if (!lista.length) return null;
+  return folha('Suas conferências', h('ul', { class: 'clt-hist' }, lista.map(r => h('li', null,
+    h('span', null, h('strong', null, nomeMes(r.mes)), ' · ', H.TIPOS[r.tipo]), selo(ST[r.status] || ST.sem), r.fgtsEsperado > 0 && h('span', { class: 'mudo peq' }, 'FGTS: ', SF[H.situacaoFgts(r, hoje())][0].toLowerCase()),
+    h('button', { type: 'button', class: 'bt txt', 'aria-label': `Apagar a conferência de ${nomeMes(r.mes)}`, onclick: async () => { if (!await confirmar('Apagar conferência', `Apagar a conferência de ${nomeMes(r.mes)}? Só os números dela estão guardados.`, 'Apagar')) return; b.holerites = b.holerites.filter(x => x !== r); app.salvar(); } }, 'Apagar')))),
+    h('p', { class: 'mudo peq' }, `Ficam as ${C.MAX_HOLERITES} conferências mais recentes.`));
 }
 
 /* ---------- Fontes ---------- */
 function rodape(T) {
   return h('footer', { class: 'pilha j clt-rodape' }, avisoEstimativa('Simulação, não substitui o cálculo da empresa nem de um contador.'), h('p', { class: 'mudo peq' }, AVISO),
-    h('p', { class: 'mudo peq' }, `Tabelas de ${T.ano}${T.provisorio ? ' (a confirmar)' : ''}.${T.minimo ? ` Salário mínimo de ${brl(T.salarioMinimo)}: ${T.minimo.fonte}.` : ''} INSS: ${T.inss.fonte}, de ${dia(T.inss.data)}; teto de ${brl(T.inss.teto)}. Imposto de renda: ${T.irrf.fonte}, página atualizada em ${dia(T.irrf.data)}; dependente ${brl(T.irrf.dependente)}; desconto simplificado ${brl(T.irrf.simplificado)}. Redução: ${T.reducao.fonte}, de ${dia(T.reducao.data)}. Regras de aviso prévio: Lei 12.506/2011; férias, 13º e rescisão: CLT e Lei 4.090/1962; seguro-desemprego: Ministério do Trabalho e Emprego. Jornada mensal padrão (divisor da hora): ${C.JORNADA_FONTE.fonte}. Tabelas conferidas em 31/12/2026.`));
+    h('p', { class: 'mudo peq' }, `Tabelas de ${T.ano}${T.provisorio ? ' (a confirmar)' : ''}.${T.minimo ? ` Salário mínimo de ${brl(T.salarioMinimo)}: ${T.minimo.fonte}.` : ''} INSS: ${T.inss.fonte}, de ${dia(T.inss.data)}; teto de ${brl(T.inss.teto)}. Imposto de renda: ${T.irrf.fonte}, página atualizada em ${dia(T.irrf.data)}; dependente ${brl(T.irrf.dependente)}; desconto simplificado ${brl(T.irrf.simplificado)}. Redução: ${T.reducao.fonte}, de ${dia(T.reducao.data)}. FGTS: 8% até o dia 20 do mês seguinte (art. 15 da Lei 8.036/1990). Regras de aviso prévio: Lei 12.506/2011; férias, 13º e rescisão: CLT e Lei 4.090/1962; seguro-desemprego: Ministério do Trabalho e Emprego. Jornada mensal padrão (divisor da hora): ${C.JORNADA_FONTE.fonte}. Tabelas conferidas em 31/12/2026.`));
 }
 
 export const TELAS = { clt: ['Salário, férias, 13º e rescisão', tela] };
@@ -269,6 +446,15 @@ export const FERR = [
   ['clt', 'Salário líquido', 'Quanto cai na conta depois do INSS e do imposto de renda, com a isenção de até R$ 5 mil de 2026.', { aba: 'salario' }],
   ['clt', 'Férias e 13º', 'Quanto vêm as férias com o terço, a venda de 10 dias e as duas parcelas do 13º.', { aba: 'ferias' }],
   ['clt', 'Rescisão', 'O que você recebe ao sair do emprego, a multa do FGTS e se pode pedir o seguro-desemprego.', { aba: 'rescisao' }],
+  ['clt', 'Conferir holerite', 'Refaz o INSS, o imposto e o vale-transporte do holerite, diz se bateu e confere se o FGTS do mês caiu.', { aba: 'holerite' }],
 ];
-export function avisos() { return []; }
+/** Visão geral: FGTS que passou do prazo sem ser conferido, ou dois meses seguidos sem depósito. */
+export function avisos(app) {
+  if (app.session?.active) return [];
+  const l = app.state.clt?.holerites || []; if (!l.length) return [];
+  const ir = () => app.ir('clt', { aba: 'holerite' }), seguido = H.semDepositoSeguido(l);
+  if (seguido) return [[`Em dois meses seguidos o depósito do FGTS não apareceu no extrato. Vale conferir com o RH.`, 'Conferir o FGTS', ir, 60]];
+  const p = l.filter(r => H.situacaoFgts(r, hoje()) === 'conferir').at(-1);
+  return p ? [[`O FGTS de ${H.MESES[+p.mes.slice(5, 7) - 1]} já deveria estar no seu extrato. Quer conferir?`, 'Conferir o FGTS', ir, 75]] : [];
+}
 export function blocoVisao() { return null; }

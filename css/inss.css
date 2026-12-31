@@ -1,0 +1,55 @@
+/* Estilos de: inss (Benefício do INSS). Letra e botões grandes para quem lê com dificuldade; a cor nunca vem sozinha (sempre com o texto Certo, Confira ou Atenção). */
+.inss{font-size:17px;line-height:1.55}
+.inss p{max-width:62ch}
+.inss .bt{min-height:48px;font-size:16.5px}
+.inss .bt.txt{min-height:44px}
+.inss .campo label span{font-size:16px}
+.inss input:not([type=checkbox],[type=radio],[type=file]),.inss select,.inss textarea{min-height:48px;font-size:17px}
+.inss textarea{width:100%;padding:10px 12px;border:1px solid var(--campob);border-radius:6px;background:var(--campo);font:inherit;resize:vertical}
+.inss-grande{min-height:56px!important;font-size:18px!important;font-weight:700;padding-inline:22px}
+.inss-sub{margin-bottom:-6px;font-weight:600}
+.inss-passos{display:grid;gap:8px;padding-left:1.4em}
+.inss-passos li{padding-left:4px}
+.inss-links{flex-wrap:wrap;gap:8px}
+.inss-site{text-decoration:none}
+.inss-lista{display:grid;gap:10px}
+.inss-linha{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--linha);border-left-width:6px;border-radius:10px;background:var(--folha)}
+.inss-linha p{margin:0}
+.inss-verde{border-left-color:var(--ok)}
+.inss-amarelo{border-left-color:var(--latao);background:var(--aviso)}
+.inss-vermelho{border-left-color:var(--erro);background:var(--errof)}
+.inss-credito{border-left-color:var(--g3)}
+.inss-linha-cab{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.inss-desc{flex:1 1 180px;overflow-wrap:anywhere}
+.inss-valor{font-weight:700;font-size:18px}
+.inss-acoes{flex-wrap:wrap;gap:8px}
+.inss-meu{border-color:var(--ok)}
+.inss-nao{border-color:var(--erro);color:var(--erro)}
+.inss-selo{display:inline-flex;align-items:center;gap:5px;padding:2px 10px 2px 4px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;vertical-align:middle}
+.inss-selo>span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:13px}
+.inss-selo-verde{background:var(--okf);color:var(--ok)}.inss-selo-verde>span{background:var(--ok)}
+.inss-selo-amarelo{background:var(--aviso);color:var(--ouro-t)}.inss-selo-amarelo>span{background:var(--latao)}
+.inss-selo-vermelho{background:var(--errof);color:var(--errot)}.inss-selo-vermelho>span{background:var(--erro)}
+:root[data-tema=escuro] .inss-selo>span{color:var(--fundo)}
+.inss-legenda{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.inss-benef{list-style:none}
+.inss-tem-verm{border-color:var(--erro)}
+.inss-frase-b{font-size:19px;font-weight:600}
+.inss-botoes{flex-wrap:wrap;gap:8px}
+.inss-bloco{padding:12px 14px;border:1px solid var(--linha);border-radius:10px}
+.inss-contest{padding:12px 14px;border:1px solid var(--linha);border-radius:10px;background:var(--folha2)}
+.inss-margem{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--linha)}
+.inss-margem:last-child{border-bottom:0}
+.inss-margem .trilho{background:var(--trilho);border-radius:4px}
+.inss-passou .trilho i{background:var(--erro)}
+.inss-contrato{flex-wrap:wrap;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--linha)}
+.inss-contrato:last-child{border-bottom:0}
+.inss-taxa{justify-items:end}
+.inss-chip-verm{background:var(--errof);color:var(--errot)}
+.inss-confirmar{background:var(--aviso);color:var(--ouro-t)}
+.inss-tipo{border:0;padding:0;margin:0}
+.inss-tipo legend{font-weight:600;margin-bottom:6px}
+.inss-regras summary{font-size:15px}
+.inss-grupo .bt{min-height:44px}
+.inss-visao .linha{flex-wrap:wrap;gap:6px 10px}
+@media(max-width:560px){.inss .grade{grid-template-columns:1fr}.inss-grande{width:100%;justify-content:center}.inss-taxa{justify-items:start}}

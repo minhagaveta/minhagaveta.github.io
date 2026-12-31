@@ -81,8 +81,12 @@ export const AREAS = [
     ['Comparar', [c('rendafixa', 'Renda fixa e CDI', 'Selic, CDI e IPCA, comparador com imposto e "ganhei do CDI?".'), c('imovel', 'Imóvel e grandes compras', 'SAC ou Price, alugar ou comprar, consórcio e carro ou aplicativo.'),
       c('independencia', 'Independência financeira', 'Quanto juntar para viver de renda e em quanto tempo.')]],
     ['Declarar e perfil', [c('impostos', 'IR das ações', 'Preço médio, DARF do mês e o texto da declaração.'), c('perfil', 'Perfil do investidor', 'Nove perguntas para saber quanto risco combina com você.')]]] },
-  { id: 'renda', nome: 'Renda e IR', sub: 'Salário, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês.', blocos: [['', [
-    c('clt', 'Salário e direitos', 'Salário líquido, férias, 13º e rescisão pela CLT.'),
+  { id: 'renda', nome: 'Renda e IR', sub: 'Salário, direitos e imposto', ic: 'recibo', hub: 'hub-renda', ilu: 'clt', vivo: 'esquecido', frase: 'O que você ganha, os seus direitos e o imposto, conferidos sem economês: holerite, MEI, INSS, declaração e dinheiro esquecido.', blocos: [['', [
+    c('clt', 'Salário e direitos', 'Salário líquido, férias, 13º, rescisão e a conferência do holerite e do FGTS.'),
+    c('irpf', 'Declaração do IR', 'Veja se precisa declarar, junte as despesas que abatem o imposto e compare simplificado e completo.', { ilu: 'impostos' }),
+    c('autonomo', 'Autônomo e MEI', 'Salário seguro para renda que varia, o limite e o DAS do MEI e o carnê-leão.'),
+    c('pouso', 'Se eu perder o emprego', 'Quantos meses você aguenta somando reserva, rescisão, FGTS e seguro-desemprego.'),
+    c('inss', 'Benefício do INSS', 'Confira todo mês se a aposentadoria, pensão ou BPC chegou certa, desconto por desconto.'),
     c('esquecido', 'Dinheiro esquecido', 'Confira se tem dinheiro parado em seu nome: Valores a Receber, PIS, abono, FGTS, restituição.')]]] },
   { id: 'conta', nome: 'Ajuda e conta', sub: 'Ajuda, senha e cópias', ic: 'escudo', hub: 'hub-conta', ilu: 'conta', frase: 'Aprenda a usar a Gaveta, proteja o acesso, guarde cópias dos seus dados e escolha os avisos.', blocos: [
     ['Ajuda', [c('tutorial', 'Ajuda e tutorial', 'Trilhas curtas na própria tela e um chat que tira dúvidas.'), c('glossario', 'Glossário e guias', 'Cada palavra do mundo das finanças com exemplo em reais.'),
@@ -122,6 +126,9 @@ const ILU = {
   cobrancas: [['r', 10, 8, 30, 44, 4, 'b l'], ['l', 16, 18, 34, 18, 'l'], ['l', 16, 26, 30, 26, 'l'], ['l', 16, 34, 26, 34, 'l'], ['c', 42, 40, 10, 's l'], ['l', 49, 47, 56, 54, 'l'], ['c', 42, 40, 4, 'o']],
   compras: [['p', 'M14 22h36l-3 30H17z', 'b l'], ['p', 'M24 22v-4a8 8 0 0 1 16 0v4', 'l'], ['p', 'M44 30l10 4v6c0 6-4 9-10 11-6-2-10-5-10-11v-6z', 'o'], ['p', 'M40 40l3 3 5-6', 'w']],
   antigolpe: [['p', 'M32 8l20 7v14c0 13-9 21-20 25-11-4-20-12-20-25V15z', 'b l'], ['c', 32, 30, 9, 's'], ['p', 'M28 30l3 3 6-7', 'lo']],
+  autonomo: [['r', 10, 22, 44, 30, 5, 'b l'], ['p', 'M24 22v-5a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5', 'l'], ['c', 32, 37, 7, 'o'], ['l', 10, 30, 54, 30, 'l']],
+  pouso: [['p', 'M12 28a20 20 0 0 1 40 0z', 's l'], ['l', 14, 28, 30, 46, 'l'], ['l', 50, 28, 34, 46, 'l'], ['l', 32, 28, 32, 46, 'l'], ['r', 26, 46, 12, 9, 2, 'o'], ['l', 6, 58, 58, 58, 'l']],
+  inss: [['r', 12, 8, 32, 46, 5, 'b l'], ['c', 20, 20, 3, 'k'], ['l', 26, 20, 38, 20, 'l'], ['c', 20, 31, 3, 'o'], ['l', 26, 31, 38, 31, 'l'], ['c', 20, 42, 3, 's'], ['l', 26, 42, 36, 42, 'l'], ['c', 46, 46, 8, 's l'], ['l', 52, 52, 58, 58, 'l']],
   esquecido: [['c', 26, 30, 15, 'o'], ['c', 26, 30, 8, 'w'], ['c', 26, 30, 19, 'l'], ['l', 40, 44, 54, 58, 'l'], ['c', 48, 14, 4, 's']],
   mercado: [['p', 'M6 14h8l6 26h28l6-18H17', 'b l'], ['r', 22, 26, 26, 8, 2, 's'], ['c', 24, 48, 4, 'k'], ['c', 44, 48, 4, 'k'], ['c', 40, 15, 4, 'o']],
   carro: [['p', 'M8 44v-7l6-11h26l10 11h4a2 2 0 0 1 2 2v5z', 'b l'], ['p', 'M17 29h10v8H13z', 's'], ['p', 'M31 29h8l7 8H31z', 's'], ['r', 51, 39, 5, 3, 1, 'o'], ['c', 20, 45, 6, 'b l'], ['c', 45, 45, 6, 'b l'], ['c', 20, 45, 2, 'k'], ['c', 45, 45, 2, 'k']],
