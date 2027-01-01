@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 // Vídeos: tempo estimado, frases, escolha da voz, preferências e o formato de todos os vídeos (apresentação, tutoriais e aulas).
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import * as V from '../js/video.js';
@@ -58,19 +59,19 @@ test('conferência do formato acusa os erros', () => {
   assert.ok(V.problemas({ id: 'a', tipo: 'tutorial', titulo: 'T', resumo: 'R', cenas: [] }).some(x => x.includes('sem cenas')));
 });
 
-test('apresentação: 8 a 12 cenas, 60 a 90 segundos, ilustrações que existem (as telas de "Abrir" são conferidas na fumaça)', () => {
+test('apresentação: curta (6 a 10 cenas, 25 a 50 segundos), imagens e ilustrações que existem (as telas de "Abrir" são conferidas na fumaça)', () => {
   assert.equal(APR[0], APRESENTACAO); assert.equal(APRESENTACAO.tipo, 'apresentacao'); assert.equal(APRESENTACAO.id, 'apresentacao');
   assert.deepEqual(V.problemas(APRESENTACAO, { ilus: ILUS }), []);
   const n = APRESENTACAO.cenas.length, s = V.duracaoVideo(APRESENTACAO) / 1000;
-  assert.ok(n >= 8 && n <= 12, `${n} cenas`); assert.ok(s >= 60 && s <= 90, `${s} s`);
+  assert.ok(n >= 6 && n <= 10, `${n} cenas`); assert.ok(s >= 25 && s <= 50, `${s} s`);
   for (const c of APRESENTACAO.cenas) {
     assert.ok(V.frases(c.texto).length <= 3, 'até 3 frases: ' + c.texto);
-    assert.ok(!c.img || c.img === 'icon.svg', 'sem capturas de tela');
+    assert.ok(V.palavras(c.texto) <= 16, 'frases curtas: ' + c.texto);
+    if (c.img) assert.ok(existsSync(new URL('../' + c.img, import.meta.url)), 'imagem existe: ' + c.img);
   }
   const texto = APRESENTACAO.cenas.map(c => c.texto).join(' ');
-  for (const area of ['Início', 'Dinheiro', 'Planejar', 'Investir', 'Renda e IR', 'Ajuda e conta']) assert.ok(texto.includes(area), 'fala da área ' + area);
-  for (const t of ['extrato', 'contas', 'caixinhas', 'avisos', 'senha']) assert.ok(texto.includes(t), 'fala de ' + t);
-  assert.ok(!/você tem direito|melhor investimento|vale a pena/i.test(texto), 'sem frases proibidas');
+  for (const t of ['extrato', 'contas', 'caixinhas', 'senha']) assert.ok(texto.includes(t), 'fala de ' + t);
+  for (const x of ['vale a pena', 'melhor investimento', 'garantido', 'você tem direito']) assert.ok(!texto.toLowerCase().includes(x), 'sem: ' + x);
 });
 
 test('todos os vídeos seguem o formato e não repetem id', () => {

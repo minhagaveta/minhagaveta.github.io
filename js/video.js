@@ -129,7 +129,7 @@ export async function abrirVideo(video, { app = null, aoFechar, inicio = 0 } = {
   const btDeNovo = h('button', { type: 'button', class: 'vid-bt vid-denovo', onclick: () => deNovo() }, ic('denovo'), h('span', null, 'Ver de novo'));
   const fim = h('div', { class: 'vid-fim', hidden: true, role: 'group', 'aria-labelledby': 'vid-fim-t' }, h('p', { class: 'vid-fim-t', id: 'vid-fim-t' }, 'Fim do vídeo'), fimAviso,
     h('div', { class: 'vid-fim-acoes' }, btDeNovo, h('button', { type: 'button', class: 'vid-bt vid-fim-fechar', onclick: () => d.close() }, h('span', null, 'Fechar'))));
-  const d = h('dialog', { class: 'vid-player', 'aria-labelledby': 'vid-titulo', 'aria-describedby': 'vid-ajuda' },
+  const d = h('dialog', { class: 'vid-player', 'data-tipo': video.tipo || '', 'aria-labelledby': 'vid-titulo', 'aria-describedby': 'vid-ajuda' },
     h('div', { class: 'vid-topo' }, h('div', { class: 'vid-topo-txt' }, titulo, contador), btFechar),
     h('div', { class: 'vid-palco' }, cena, fim),
     h('div', { class: 'vid-baixo' }, h('div', { class: 'vid-legenda-caixa' }, legenda), aviso, barra,

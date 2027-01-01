@@ -12,4 +12,5 @@ select{width:100%;background:var(--folha);color:var(--tinta)}.linha{display:flex
 .legenda{background:#000b;border-radius:10px;padding:10px 12px;font-size:1.15rem;min-height:3.2em}
 .barra{height:6px;background:#fff3;border-radius:3px;margin:10px 0}.barra i{display:block;height:100%;width:0;background:var(--ouro);border-radius:3px;transition:width .3s}
 .aviso{font-size:.95rem;color:#ffd98a}
+#quadro{display:block;margin:10px auto 0;max-width:100%;max-height:52vh;border-radius:12px;background:#fff}#quadro.mexe{animation:aprox 6s ease-out both}@keyframes aprox{from{transform:scale(.94)}to{transform:scale(1.04)}}.grande.sobe{animation:sobe .5s ease-out both}@keyframes sobe{from{opacity:0;transform:translateY(14px)}}
 .meio{align-self:center}.curto{width:auto}.espaco{margin-top:12px}

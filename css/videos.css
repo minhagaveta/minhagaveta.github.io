@@ -104,3 +104,11 @@ dialog.vid-player::backdrop{background:#000}
 .vid-cena:has(.vid-grande:not(:empty)) .vid-fig-img .vid-img{max-height:min(52vh,560px,calc(100cqh - 110px))}
 .vid-fig-ilu{width:min(36vh,58vw,300px,calc(100cqh - 110px))}
 @media (max-width:600px){ .vid-controles{gap:8px} .vid-opcoes .vid-bt{padding:0 10px} .vid-abrir{flex:1 0 100%} }
+
+/* Apresentação: movimento leve nas telas (aproximação lenta) e texto grande com entrada mais viva. */
+.vid-player[data-tipo=apresentacao] .vid-cena.entra .vid-fig-img{animation:vidAproxima 6s ease-out both}
+.vid-player[data-tipo=apresentacao] .vid-cena.entra .vid-grande{animation:vidSobe .5s cubic-bezier(.2,.8,.2,1) both}
+.vid-player[data-tipo=apresentacao] .vid-grande{color:#E9C277}
+@keyframes vidAproxima{from{transform:scale(.94)}to{transform:scale(1.04)}}
+@keyframes vidSobe{from{opacity:0;transform:translateY(14px) scale(.96)}}
+@media (prefers-reduced-motion:reduce){ .vid-player[data-tipo=apresentacao] .vid-cena.entra .vid-fig-img,.vid-player[data-tipo=apresentacao] .vid-cena.entra .vid-grande{animation:none} }

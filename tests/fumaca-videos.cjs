@@ -52,19 +52,19 @@ const VOZ_FALSA = () => {
   await btApr.waitFor(); ok(await btApr.isVisible(), 'botão "Ver a apresentação em vídeo" na entrada'); await foto(p, 'entrada');
   await btApr.click(); await dlg(p).waitFor();
   ok(await dlg(p).locator('.vid-titulo').innerText() === 'Conheça a Gaveta', 'player abre com o título');
-  ok(await contador(p) === 'Cena 1 de 11', 'começa na cena 1 de 11');
+  ok(await contador(p) === 'Cena 1 de 8', 'começa na cena 1 de 8');
   const leg1 = await dlg(p).locator('.vid-legenda').innerText();
-  ok(/Esta é a Gaveta/.test(leg1) && await dlg(p).locator('.vid-legenda').getAttribute('aria-live') === 'polite', 'legenda da cena com aria-live');
+  ok(/O mês acabou/.test(leg1) && await dlg(p).locator('.vid-legenda').getAttribute('aria-live') === 'polite', 'legenda da cena com aria-live');
   ok(await dlg(p).locator('.vid-abrir').isHidden(), 'sem "Abrir esta tela" antes do login');
   ok(await espera(p, async () => (await fala(p)).falas.length > 0), 'a voz começa a falar');
-  let f = await fala(p); ok(f.falas[0].lang === 'pt-BR' && f.falas[0].voz === 'Luciana' && f.falas[0].texto === 'Esta é a Gaveta.', 'fala em pt-BR com a voz pt-BR, frase por frase');
-  ok(await espera(p, async () => await contador(p) === 'Cena 2 de 11'), 'ao terminar a fala, passa sozinho para a cena 2');
+  let f = await fala(p); ok(f.falas[0].lang === 'pt-BR' && f.falas[0].voz === 'Luciana' && f.falas[0].texto === 'O mês acabou e o dinheiro sumiu?', 'fala em pt-BR com a voz pt-BR, frase por frase');
+  ok(await espera(p, async () => await contador(p) === 'Cena 2 de 8'), 'ao terminar a fala, passa sozinho para a cena 2');
   await largura(p, 'player'); await foto(p, 'player');
   // pausa
   await dlg(p).getByRole('button', { name: 'Pausar', exact: true }).click();
   let e = await estado(p); ok(e.tocando === false, 'Pausar para'); const canc = (await fala(p)).cancelados, n0 = (await fala(p)).falas.length;
   ok(canc >= 1, 'pausar cancela a fala'); await p.waitForTimeout(1500);
-  ok(await contador(p) === 'Cena 2 de 11' && (await fala(p)).falas.length === n0, 'pausado não fala nem avança');
+  ok(await contador(p) === 'Cena 2 de 8' && (await fala(p)).falas.length === n0, 'pausado não fala nem avança');
   await dlg(p).getByRole('button', { name: 'Tocar', exact: true }).click(); ok((await estado(p)).tocando, 'Tocar continua');
   ok(await espera(p, async () => (await fala(p)).falas.length > n0), 'volta a falar depois do Tocar');
   // próxima e anterior (botões e setas)
@@ -107,7 +107,7 @@ const VOZ_FALSA = () => {
   ok((await p.evaluate(() => JSON.parse(localStorage.getItem('gaveta-video-prefs')))).vel === 1, 'velocidade volta a 1x');
   // até o fim
   await dlg(p).getByRole('button', { name: 'Pausar', exact: true }).click();
-  while ((await cn()) < 10) await p.keyboard.press('ArrowRight');
+  const ultima = await p.evaluate(() => import('./js/videos-apresentacao.js').then(m => m.APRESENTACAO.cenas.length - 1)); while ((await cn()) < ultima) await p.keyboard.press('ArrowRight');
   await dlg(p).getByRole('button', { name: 'Próxima cena' }).click();
   ok(await dlg(p).locator('.vid-fim').isVisible() && /Fim do vídeo/.test(await dlg(p).locator('.vid-fim').innerText()), 'fim do vídeo');
   ok(await dlg(p).getByRole('button', { name: 'Ver de novo' }).first().isVisible() && await dlg(p).locator('.vid-fim').getByRole('button', { name: 'Fechar' }).isVisible(), 'botões "Ver de novo" e "Fechar" no fim');
@@ -116,7 +116,7 @@ const VOZ_FALSA = () => {
   ok(await dlg(p).locator('.vid-progresso').getAttribute('aria-valuenow') === '100', 'barra de progresso em 100%');
   await largura(p, 'fim'); await foto(p, 'fim');
   await dlg(p).locator('.vid-fim').getByRole('button', { name: 'Ver de novo' }).click();
-  ok(await contador(p) === 'Cena 1 de 11' && (await estado(p)).tocando, '"Ver de novo" recomeça tocando');
+  ok(await contador(p) === 'Cena 1 de 8' && (await estado(p)).tocando, '"Ver de novo" recomeça tocando');
   await dlg(p).getByRole('button', { name: 'Fechar o vídeo' }).click(); await p.waitForTimeout(300); ok(await p.locator('dialog.vid-player').count() === 0, 'Fechar fecha');
   await c.close();
 
@@ -151,7 +151,7 @@ const VOZ_FALSA = () => {
   // apresentação pelo resumo do topo; "Abrir esta tela" leva à tela
   await main.getByRole('button', { name: /Ver a apresentação/ }).click(); await dlg(p).waitFor();
   await dlg(p).getByRole('button', { name: 'Pausar', exact: true }).click();
-  await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowRight');
   ok(await dlg(p).locator('.vid-abrir').isVisible(), '"Abrir esta tela" aparece na cena com tela');
   await dlg(p).getByRole('button', { name: 'Abrir esta tela' }).click(); await p.waitForTimeout(500);
   ok(await p.locator('dialog.vid-player').count() === 0 && await p.evaluate(() => location.hash) === '#visao', '"Abrir esta tela" fecha o player e abre a tela (Início)');

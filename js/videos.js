@@ -7,7 +7,7 @@ import { VIDEOS as TUTORIAIS } from './videos-tutoriais.js';
 import { VIDEOS as AULAS } from './videos-aulas.js';
 
 export const GRUPOS = [
-  ['apresentacao', 'Apresentação', 'O app inteiro em um minuto e meio.'],
+  ['apresentacao', 'Apresentação', 'O app em meio minuto.'],
   ['tutorial', 'Tutoriais', 'Como usar cada parte da Gaveta, passo a passo.'],
   ['aula', 'Videoaulas', 'Inteligência financeira com ideias de grandes investidores, explicadas com exemplos em reais.'],
 ];
