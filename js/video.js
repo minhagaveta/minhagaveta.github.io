@@ -33,7 +33,7 @@ export function escolheVoz(vozes, { online = true } = {}) {
 const K_PREFS = 'gaveta-video-prefs', K_VISTOS = 'gaveta-videos-vistos';
 const ler = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const grava = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-export function prefs() { const p = ler(K_PREFS, {}) || {}; return { voz: p.voz !== false, legenda: p.legenda !== false, vel: VELOCIDADES.includes(p.vel) ? p.vel : 1 }; }
+export function prefs() { const p = ler(K_PREFS, {}) || {}; return { voz: p.voz !== false, legenda: p.legenda !== false, vel: VELOCIDADES.includes(p.vel) ? p.vel : 1.25 }; }
 const salvaPrefs = p => grava(K_PREFS, { voz: !!p.voz, legenda: !!p.legenda, vel: p.vel });
 export const vistos = () => { const l = ler(K_VISTOS, []); return Array.isArray(l) ? l.filter(x => typeof x === 'string') : []; };
 export const foiVisto = id => vistos().includes(id);

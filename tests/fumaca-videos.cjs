@@ -90,7 +90,7 @@ const VOZ_FALSA = () => {
   await btApr.click(); await dlg(p).waitFor();
   await dlg(p).getByRole('button', { name: 'Voz ligada' }).click();
   ok(await dlg(p).locator('.vid-voz').getAttribute('aria-pressed') === 'false', 'Voz desligada');
-  await dlg(p).getByRole('button', { name: /^Velocidade/ }).click(); ok(await dlg(p).locator('.vid-vel').innerText() === '1,25x', 'velocidade 1,25x');
+  ok(await dlg(p).locator('.vid-vel').innerText() === '1,25x', 'velocidade padrão 1,25x');
   await dlg(p).getByRole('button', { name: /^Velocidade/ }).click(); ok(await dlg(p).locator('.vid-vel').innerText() === '1,5x', 'velocidade 1,5x');
   const nSem = (await fala(p)).falas.length, cSem = await cn();
   ok(await espera(p, async () => await cn() > cSem, 9000), 'com a voz desligada avança pelo tempo estimado');

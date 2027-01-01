@@ -41,10 +41,10 @@ test('voz: escolhe a melhor pt-BR e nenhuma quando não há', () => {
 test('preferências e vistos ficam no aparelho, sem dados pessoais', () => {
   const mem = new Map(); globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
   try {
-    assert.deepEqual(V.prefs(), { voz: true, legenda: true, vel: 1 });
+    assert.deepEqual(V.prefs(), { voz: true, legenda: true, vel: 1.25 });
     mem.set('gaveta-video-prefs', JSON.stringify({ voz: false, legenda: false, vel: 1.5 })); assert.deepEqual(V.prefs(), { voz: false, legenda: false, vel: 1.5 });
-    mem.set('gaveta-video-prefs', '{quebrado'); assert.deepEqual(V.prefs(), { voz: true, legenda: true, vel: 1 });
-    mem.set('gaveta-video-prefs', JSON.stringify({ vel: 3 })); assert.equal(V.prefs().vel, 1, 'velocidade fora da lista volta a 1x');
+    mem.set('gaveta-video-prefs', '{quebrado'); assert.deepEqual(V.prefs(), { voz: true, legenda: true, vel: 1.25 });
+    mem.set('gaveta-video-prefs', JSON.stringify({ vel: 3 })); assert.equal(V.prefs().vel, 1.25, "velocidade fora da lista volta a 1,25x");
     assert.equal(V.foiVisto('apresentacao'), false); V.marcaVisto('apresentacao'); V.marcaVisto('apresentacao');
     assert.equal(V.foiVisto('apresentacao'), true); assert.deepEqual(JSON.parse(mem.get('gaveta-videos-vistos')), ['apresentacao']);
   } finally { delete globalThis.localStorage; }
